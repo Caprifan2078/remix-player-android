@@ -136,7 +136,7 @@ s=s.replace(anchor,'''    fun transcribeQuality(c:Context,uri:Uri,stem:StemEngin
         require(current.weakRussian)
         checkMemory(c,spec)
         require(c.filesDir.usableSpace>spec.size+32L*1024*1024){"Недостаточно места для временной модели"}
-        val tmp=File.createTempFile("whisper-quality-",".bin",c.filesDir)
+        val tmp=File(c.filesDir,"whisper-quality-"+java.util.UUID.randomUUID()+".bin")
         try{
             status("Загрузка "+spec.id)
             WhisperDownload.fetch(spec,tmp){status("Whisper "+spec.id+": "+it+"%")}
