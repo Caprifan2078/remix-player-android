@@ -142,6 +142,37 @@ class DirectWhisperDownloadTest {
                 }
                 target.writeText(org.json.JSONObject().put("id",id).put("language","ru").put("experiments",rows).toString())
             }
+            if(id=="tiny"){
+                val retry=WhisperModelSpec.models.single{it.id=="small-q5_1"}
+                val file=File(c.filesDir,"mixes/qa-whisper-ru.wav")
+                val uri=FileProvider.getUriForFile(c,"app.remix.player.files",file)
+                fun verifyOriginal(){
+                    assertEquals(id,WhisperLocal.installed(c)?.id)
+                    assertTrue(VerifiedDownload.matches(model,spec.sha))
+                    assertTrue(c.filesDir.listFiles().orEmpty().none{it.name.startsWith("whisper-quality-")})
+                }
+                verifyOriginal()
+                var cancelled=false
+                Thread.currentThread().interrupt()
+                try{
+                    WhisperLocal.transcribeQuality(c,uri,null,retry){}
+                }catch(e:Exception){
+                    cancelled=true
+                }finally{Thread.interrupted()}
+                assertTrue("Cancellation must stop quality retry",cancelled)
+                verifyOriginal()
+                val lrc=WhisperLocal.transcribeQuality(c,uri,null,retry){println(it)}
+                val actual=tokens(Lrc.parse(lrc).joinToString(" "){WordLyrics.parse(it).text})
+                val expected=tokens("Музыка играет. Послушай песню сегодня. Это тест.")
+                val errors=edits(expected,actual)
+                verifyOriginal()
+                assertTrue("Quality retry exceeded original Russian accuracy gate: $errors",errors<=3)
+                File(c.filesDir,"qa-quality-retry.json").writeText(org.json.JSONObject()
+                    .put("installed",id).put("retry",retry.id).put("edits",errors)
+                    .put("transcript",actual.joinToString(" ")).put("cancelled",cancelled)
+                    .put("originalSha256",spec.sha).toString())
+                println("PASS QUALITY RETRY: verified alternate model, original Tiny unchanged, temporary files removed after cancellation and completion")
+            }
             println("PASS: Android downloaded publisher weights over HTTPS, verified SHA, activated native model, recognized fixture speech")
         }finally{model.delete()}
     }
