@@ -19,8 +19,28 @@ adb logcat -c
 status=0
 for test in actualFourStemDemucs actualSixStemDemucs actualAstClassifier actualWhisperTinySpeech; do
   log="model-results/$test.txt"
-  timeout 720 adb shell am instrument -w -r -e class "app.remix.player.RealModelAcceptanceTest#$test" app.remix.player.test/androidx.test.runner.AndroidJUnitRunner | tee "$log" || status=1
-  python3 model-qa/verify_model_log.py "$log" "$test" || status=1
+  # Retry only an isolated DNS failure; preserve the failed log and require
+  # the unchanged full instrumentation gate on the subsequent attempt.
+  passed=0
+  for attempt in 1 2 3; do
+    run_status=0
+    timeout 720 adb shell am instrument -w -r -e class "app.remix.player.RealModelAcceptanceTest#$test" app.remix.player.test/androidx.test.runner.AndroidJUnitRunner | tee "$log" || run_status=$?
+    if [[ "$run_status" == 0 ]] && python3 model-qa/verify_model_log.py "$log" "$test"; then
+      passed=1
+      break
+    fi
+    cp "$log" "model-results/$test-attempt-$attempt-failed.txt"
+    if [[ "$attempt" == 3 || "$run_status" == 124 || "$run_status" == 137 ]] ||
+       ! grep -Fq 'java.net.UnknownHostException: Unable to resolve host "huggingface.co"' "$log" ||
+       ! grep -Fq 'There was 1 failure:' "$log" ||
+       ! grep -Fq "Error in $test(app.remix.player.RealModelAcceptanceTest)" "$log"; then
+      break
+    fi
+    printf 'Transient model DNS failure in %s (attempt %s); retrying after backoff\n' "$test" "$attempt" | tee -a model-results/network-retries.txt
+    adb shell am force-stop app.remix.player
+    sleep "$((attempt * 10))"
+  done
+  if [[ "$passed" != 1 ]]; then status=1; fi
 done
 # Run direct download last; the preceding test cleans up the active model.
 for test in downloadActivateAndTranscribeOnDevice quantizedBaseSpeech fullBaseSpeech quantizedSmallSpeech fullSmallSpeech quantizedMediumSpeech turboSpeech fullLargeV3Speech; do
@@ -42,10 +62,16 @@ for test in downloadActivateAndTranscribeOnDevice quantizedBaseSpeech fullBaseSp
   esac
   report="model-results/whisper-$id.json"
   adb exec-out run-as app.remix.player cat "files/qa-whisper-$id.json" > "$report" || status=1
-  python3 model-qa/verify_benchmark.py "$report" "$id" >> model-results/whisper-benchmark.txt || status=1
+  if ! python3 model-qa/verify_benchmark.py "$report" "$id" en 2>&1 | tee -a model-results/whisper-benchmark.txt; then
+    printf 'FAIL accuracy/benchmark gate: %s (%s); see %s\n' "$id" "en" "$report" | tee -a model-results/whisper-benchmark.txt
+    status=1
+  fi
   report="model-results/whisper-$id-ru.json"
   adb exec-out run-as app.remix.player cat "files/qa-whisper-$id-ru.json" > "$report" || status=1
-  python3 model-qa/verify_benchmark.py "$report" "$id" ru >> model-results/whisper-benchmark.txt || status=1
+  if ! python3 model-qa/verify_benchmark.py "$report" "$id" ru 2>&1 | tee -a model-results/whisper-benchmark.txt; then
+    printf 'FAIL accuracy/benchmark gate: %s (%s); see %s\n' "$id" "ru" "$report" | tee -a model-results/whisper-benchmark.txt
+    status=1
+  fi
   case "$id" in
     tiny|base-q5_1|base)
       adb exec-out run-as app.remix.player cat "files/qa-quality-retry-$id.json" > "model-results/quality-retry-$id.json" || status=1
