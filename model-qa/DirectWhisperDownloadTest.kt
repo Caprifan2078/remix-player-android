@@ -140,9 +140,9 @@ class DirectWhisperDownloadTest {
                     row.put("inferenceMs",android.os.SystemClock.elapsedRealtime()-start)
                     rows.put(row)
                 }
-                target.writeText(org.json.JSONObject().put("id",id).put("language","ru").put("experiments",rows).toString())
+                target.writeText(org.json.JSONObject().put("id",id).put("language","ru").put("productionPrompt",spec.russianPrompt("ru")).put("experiments",rows).toString())
             }
-            if(id=="tiny"){
+            if(spec.weakRussian){
                 val retry=WhisperModelSpec.models.single{it.id=="small-q5_1"}
                 val file=File(c.filesDir,"mixes/qa-whisper-ru.wav")
                 val uri=FileProvider.getUriForFile(c,"app.remix.player.files",file)
@@ -167,11 +167,11 @@ class DirectWhisperDownloadTest {
                 val errors=edits(expected,actual)
                 verifyOriginal()
                 assertTrue("Quality retry exceeded original Russian accuracy gate: $errors",errors<=3)
-                File(c.filesDir,"qa-quality-retry.json").writeText(org.json.JSONObject()
+                File(c.filesDir,"qa-quality-retry-$id.json").writeText(org.json.JSONObject()
                     .put("installed",id).put("retry",retry.id).put("edits",errors)
                     .put("transcript",actual.joinToString(" ")).put("cancelled",cancelled)
                     .put("originalSha256",spec.sha).toString())
-                println("PASS QUALITY RETRY: verified alternate model, original Tiny unchanged, temporary files removed after cancellation and completion")
+                println("PASS QUALITY RETRY: verified alternate model, original $id unchanged, temporary files removed after cancellation and completion")
             }
             println("PASS: Android downloaded publisher weights over HTTPS, verified SHA, activated native model, recognized fixture speech")
         }finally{model.delete()}
