@@ -163,19 +163,29 @@ helper=r'''
         val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         fun memory()=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
         val info=memory()
-        val spec=WhisperModelSpec.qualityRetry(currentModel,info.availMem,info.lowMemory,filesDir.usableSpace)
-        if(spec==null){toast("Для более точной модели не хватает ресурсов");return}
-        sheet("Более точный черновик",spec.title+"\nБудет временно скачана модель "+(spec.size/1000000)+" МБ. Текущая "+currentModel.id+" останется установленной. Аудио не отправляется в сеть. Результат нужно проверить.",listOf("Скачать и распознать" to {
-            if(!stemBusy&&tracks.contains(original)&&original.lyrics==before&&WhisperLocal.installed(this)==currentModel){
-                stemWork("Whisper "+spec.id+"…",{WhisperLocal.transcribeQuality(this,Uri.parse(original.uri),stem,spec){updateWork(it)}}){raw->
-                    if(tracks.contains(original)&&original.lyrics==before){
-                        original.lyrics=raw
-                        if(t!==original&&tracks.contains(t)&&t.lyrics==targetBefore&&t.group==original.uri&&t.tempoRatio!=null)t.lyrics=TimeStretch.lyrics(raw,t.tempoRatio!!)
-                        save();toast("Черновик "+spec.id+" сохранён")
-                    }else toast("Текст или песня изменились; черновик не сохранён")
+        val options=WhisperModelSpec.qualityOptions(currentModel,info.availMem,info.lowMemory,filesDir.usableSpace)
+        if(options.isEmpty()){toast("Для более точной модели не хватает ресурсов");return}
+        val actions=options.mapIndexed{index,spec->
+            val tag=if(index==0)"Подходит · " else if(spec.id=="small-q5_1")"Меньше загрузка · " else ""
+            (tag+spec.title) to retry@{
+                val fresh=memory()
+                if(spec !in WhisperModelSpec.qualityOptions(currentModel,fresh.availMem,fresh.lowMemory,filesDir.usableSpace)){
+                    toast("Свободная память или место изменились");return@retry
                 }
-            }else toast("Состояние изменилось; повторите выбор")
-        }))
+                sheet(spec.title,spec.russianAdvice+"\nВременная загрузка: "+(spec.size/1000000)+" МБ. Текущая "+currentModel.id+" останется установленной. Аудио не отправляется в сеть. Результат нужно проверить.",listOf("Скачать и распознать" to {
+                    if(!stemBusy&&tracks.contains(original)&&original.lyrics==before&&WhisperLocal.installed(this)==currentModel){
+                        stemWork("Whisper "+spec.id+"…",{WhisperLocal.transcribeQuality(this,Uri.parse(original.uri),stem,spec){updateWork(it)}}){raw->
+                            if(tracks.contains(original)&&original.lyrics==before){
+                                original.lyrics=raw
+                                if(t!==original&&tracks.contains(t)&&t.lyrics==targetBefore&&t.group==original.uri&&t.tempoRatio!=null)t.lyrics=TimeStretch.lyrics(raw,t.tempoRatio!!)
+                                save();toast("Черновик "+spec.id+" сохранён")
+                            }else toast("Текст или песня изменились; черновик не сохранён")
+                        }
+                    }else toast("Состояние изменилось; повторите выбор")
+                }))
+            }
+        }
+        sheet("Более точный черновик","Выберите временную модель. Размер загрузки указан рядом с названием. Все подходящие варианты прошли исходный тест русской речи.",actions)
     }
 '''
 s=s[:start]+helper+s[start:]
