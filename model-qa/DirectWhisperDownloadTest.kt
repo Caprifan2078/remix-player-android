@@ -119,6 +119,29 @@ class DirectWhisperDownloadTest {
                     target.writeText(org.json.JSONObject().put("id",id).put("language","ru").put("experiments",rows).toString())
                 }
             }
+            if(id in listOf("tiny","base-q5_1","base")){
+                val target=File(c.filesDir,"qa-holdout-$id.json");target.delete()
+                val file=File(c.filesDir,"mixes/qa-whisper-ru-holdout.wav")
+                assertTrue(file.isFile)
+                val uri=FileProvider.getUriForFile(c,"app.remix.player.files",file)
+                val expected=tokens("Утром за окном светит солнце. Мы идём гулять в парк.")
+                val legacy=if(id=="tiny")1 else 3
+                val rows=org.json.JSONArray()
+                for(prompt in listOf(false,true)){
+                    val start=android.os.SystemClock.elapsedRealtime()
+                    val profile=WhisperModelSpec.DecodeProfile(legacy,false,prompt)
+                    val row=org.json.JSONObject().put("prompt",prompt).put("beam",legacy)
+                    val result=WhisperLocal.transcribeProfile(c,uri,null,"ru",profile){println(it)}
+                    val parsed=Lrc.parse(result)
+                    assertTrue(parsed.isNotEmpty()&&parsed.all{it.ms in 0L..19999L})
+                    val actual=tokens(parsed.joinToString(" "){WordLyrics.parse(it).text})
+                    val errors=edits(expected,actual)
+                    row.put("transcript",actual.joinToString(" ")).put("edits",errors).put("wer",errors.toDouble()/expected.size)
+                    row.put("inferenceMs",android.os.SystemClock.elapsedRealtime()-start)
+                    rows.put(row)
+                }
+                target.writeText(org.json.JSONObject().put("id",id).put("language","ru").put("experiments",rows).toString())
+            }
             println("PASS: Android downloaded publisher weights over HTTPS, verified SHA, activated native model, recognized fixture speech")
         }finally{model.delete()}
     }
