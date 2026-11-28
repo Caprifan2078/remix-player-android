@@ -8,9 +8,11 @@ adb shell am force-stop app.remix.player
 adb shell run-as app.remix.player mkdir -p files/mixes
 adb push model-fixtures/qa-whisper.wav /data/local/tmp/remix-qa-whisper.wav
 adb push model-fixtures/qa-whisper-ru.wav /data/local/tmp/remix-qa-whisper-ru.wav
+adb push model-fixtures/qa-whisper-ru-holdout.wav /data/local/tmp/remix-qa-whisper-ru-holdout.wav
 adb push model-fixtures/qa-whisper-tiny.bin /data/local/tmp/remix-qa-whisper-tiny.bin
 adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper.wav files/mixes/qa-whisper.wav
 adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper-ru.wav files/mixes/qa-whisper-ru.wav
+adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper-ru-holdout.wav files/mixes/qa-whisper-ru-holdout.wav
 adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper-tiny.bin files/mixes/qa-whisper-tiny.bin
 adb logcat -c
 # Run each independently so a model failure cannot hide the other results.
@@ -45,11 +47,17 @@ for test in downloadActivateAndTranscribeOnDevice quantizedBaseSpeech fullBaseSp
   adb exec-out run-as app.remix.player cat "files/qa-whisper-$id-ru.json" > "$report" || status=1
   python3 model-qa/verify_benchmark.py "$report" "$id" ru >> model-results/whisper-benchmark.txt || status=1
   case "$id" in
+    tiny|base-q5_1|base)
+      adb exec-out run-as app.remix.player cat "files/qa-holdout-$id.json" > "model-results/holdout-$id.json" || status=1
+      ;;
+  esac
+  case "$id" in
     tiny|base-q5_1|base|small-q5_1|small)
       adb exec-out run-as app.remix.player cat "files/qa-ablation-$id.json" > "model-results/ablation-$id.json" || status=1
       ;;
   esac
 done
+python3 model-qa/verify_holdout.py model-results > model-results/holdout-summary.txt || status=1
 python3 model-qa/verify_ablation.py model-results > model-results/ablation-summary.txt || status=1
 python3 model-qa/compare_qa30.py model-results > model-results/qa30-comparison.txt || status=1
 exit "$status"
