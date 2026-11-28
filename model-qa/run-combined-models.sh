@@ -46,6 +46,10 @@ for test in downloadActivateAndTranscribeOnDevice quantizedBaseSpeech fullBaseSp
   report="model-results/whisper-$id-ru.json"
   adb exec-out run-as app.remix.player cat "files/qa-whisper-$id-ru.json" > "$report" || status=1
   python3 model-qa/verify_benchmark.py "$report" "$id" ru >> model-results/whisper-benchmark.txt || status=1
+  if [ "$id" = tiny ]; then
+    adb exec-out run-as app.remix.player cat files/qa-quality-retry.json > model-results/quality-retry.json || status=1
+    python3 model-qa/verify_quality_retry.py model-results/quality-retry.json || status=1
+  fi
   case "$id" in
     tiny|base-q5_1|base)
       adb exec-out run-as app.remix.player cat "files/qa-holdout-$id.json" > "model-results/holdout-$id.json" || status=1
