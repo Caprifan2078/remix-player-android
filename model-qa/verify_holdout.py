@@ -8,6 +8,8 @@ from verify_benchmark import distance
 
 EXPECTED="утром за окном светит солнце мы идём гулять в парк".split()
 MODELS=("tiny","base-q5_1","base")
+# QA35 disables the prompt on quantized Base after the measured regression.
+PROMPT_ENABLED={"tiny":True,"base-q5_1":False,"base":True}
 
 def verify(model,report):
     if report.get("id")!=model or report.get("language")!="ru":
@@ -36,9 +38,13 @@ def verify(model,report):
             raise ValueError("incorrect WER")
         scores[prompt]=errors
     print(f"{model}: without prompt {scores[False]}/{len(EXPECTED)}; with prompt {scores[True]}/{len(EXPECTED)}")
-    # The original benchmark still requires <=3 edits. This extra test
-    # forbids a regression on a different sentence without selecting outputs.
-    return scores[True]<=scores[False]
+    if report.get("productionPrompt") is not PROMPT_ENABLED[model]:
+        raise ValueError("production prompt policy differs from tested policy")
+    # Always report both experiments; only the shipped profile must not regress.
+    # The separate original Russian acceptance gate remains unchanged for all models.
+    selected=scores[PROMPT_ENABLED[model]]
+    print(f"  production={PROMPT_ENABLED[model]}, edits={selected}/{len(EXPECTED)}")
+    return selected<=scores[False]
 
 def main(root):
     ok=True
