@@ -613,6 +613,7 @@ jobs:
           sudo apt-get install -y espeak-ng
           espeak-ng -v en-us -s 135 -w model-fixtures/qa-whisper.wav 'The music is playing. Listen to the song today. This is a test.'
           espeak-ng -v ru -s 135 -w model-fixtures/qa-whisper-ru.wav 'Музыка играет. Послушай песню сегодня. Это тест.'
+          espeak-ng -v ru -s 150 -p 42 -w model-fixtures/qa-whisper-ru-holdout.wav 'Утром за окном светит солнце. Мы идём гулять в парк.'
           curl --fail --location --retry 2 --max-time 240 --proto '=https' --proto-redir '=https' --max-filesize 80000000 -o model-fixtures/qa-whisper-tiny.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin
           printf '%s  %s\n' be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21 model-fixtures/qa-whisper-tiny.bin | sha256sum -c -
           test "$(stat -c %s model-fixtures/qa-whisper-tiny.bin)" = 77691713
