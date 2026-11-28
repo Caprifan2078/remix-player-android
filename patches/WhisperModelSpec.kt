@@ -64,11 +64,13 @@ object WhisperModelSpec {
         russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}.firstOrNull{fit(it,availableRam,lowMemory,freeStorage,installedId)==Fit.READY}
     /** Only a model that met the original Russian gate can be a quality retry.
      * Temporary weights do not replace the installed model. */
-    fun qualityRetry(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):Model? {
-        if(!current.weakRussian)return null
+    fun qualityOptions(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):List<Model> {
+        if(!current.weakRussian)return emptyList()
         return russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
-            .firstOrNull{!it.weakRussian&&it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
+            .filter{!it.weakRussian&&it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
     }
+    fun qualityRetry(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):Model? =
+        qualityOptions(current,availableRam,lowMemory,freeStorage).firstOrNull()
     val maxBytes get()=models.maxOf{it.size}
     fun bySize(size:Long)=models.singleOrNull{it.size==size}
     fun matches(size:Long,sha:String)=bySize(size)?.sha?.equals(sha,true)==true
