@@ -1,7 +1,7 @@
 import contextlib
 import io
 import unittest
-from verify_holdout import verify, EXPECTED, MODELS
+from verify_holdout import verify, EXPECTED, MODELS, PROMPT_ENABLED
 from verify_benchmark import distance
 
 class HoldoutTests(unittest.TestCase):
@@ -11,7 +11,7 @@ class HoldoutTests(unittest.TestCase):
             n=distance(EXPECTED,words)
             rows.append(dict(prompt=prompt,beam=1 if model=="tiny" else 3,
                              inferenceMs=100,transcript=" ".join(words),edits=n,wer=n/len(EXPECTED)))
-        return dict(id=model,language="ru",experiments=rows)
+        return dict(id=model,language="ru",productionPrompt=PROMPT_ENABLED[model],experiments=rows)
     def check(self,model,report):
         with contextlib.redirect_stdout(io.StringIO()):
             return verify(model,report)
@@ -21,6 +21,12 @@ class HoldoutTests(unittest.TestCase):
             self.assertTrue(self.check(model,self.report(model,EXPECTED,EXPECTED)))
     def test_regression(self):
         self.assertFalse(self.check("tiny",self.report("tiny",EXPECTED,EXPECTED[:-1])))
+    def test_disabled_experiment_not_production(self):
+        self.assertTrue(self.check("base-q5_1",self.report("base-q5_1",EXPECTED,EXPECTED[:-1])))
+    def test_wrong_production_policy(self):
+        r=self.report("base-q5_1",EXPECTED,EXPECTED)
+        r["productionPrompt"]=True
+        with self.assertRaises(ValueError):self.check("base-q5_1",r)
     def test_duplicate_condition(self):
         r=self.report("base",EXPECTED,EXPECTED)
         r["experiments"][1]["prompt"]=False
