@@ -148,6 +148,37 @@ replace('runCatching{WaveReader.read(app,Uri.parse(uri))}',r'''runCatching{WaveD
                 }
             }}''')
 replace('if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}','if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}')
+# Preserve the original manual recognition flow and add an explicitly requested
+# one-shot stronger Russian model. Do not overwrite the existing installed weights.
+start=s.index('    private fun recognizeWhisper(');end=s.index('\n    private fun ',start+10)
+part=s[start:end]
+anchor='.setPositiveButton("Распознать"){'
+assert part.count(anchor)==1
+part=part.replace(anchor,r'''.apply{if(codes[i]=="ru"&&WhisperLocal.installed(this@MainActivity)?.weakRussian==true)setNeutralButton("Точнее…"){_,_->recognizeWhisperQuality(t,original,stem,before,targetBefore)}}.setPositiveButton("Распознать"){''')
+s=s[:start]+part+s[end:]
+helper=r'''
+    private fun recognizeWhisperQuality(t:Track,original:Track,stem:StemEngine.Bundle?,before:String,targetBefore:String){
+        if(stemBusy)return
+        val currentModel=WhisperLocal.installed(this)?:return
+        val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        fun memory()=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
+        val info=memory()
+        val spec=WhisperModelSpec.qualityRetry(currentModel,info.availMem,info.lowMemory,filesDir.usableSpace)
+        if(spec==null){toast("Для более точной модели не хватает ресурсов");return}
+        sheet("Более точный черновик",spec.title+"\nБудет временно скачана модель "+(spec.size/1000000)+" МБ. Текущая "+currentModel.id+" останется установленной. Аудио не отправляется в сеть. Результат нужно проверить.",listOf("Скачать и распознать" to {
+            if(!stemBusy&&tracks.contains(original)&&original.lyrics==before&&WhisperLocal.installed(this)==currentModel){
+                stemWork("Whisper "+spec.id+"…",{WhisperLocal.transcribeQuality(this,Uri.parse(original.uri),stem,spec){updateWork(it)}}){raw->
+                    if(tracks.contains(original)&&original.lyrics==before){
+                        original.lyrics=raw
+                        if(t!==original&&tracks.contains(t)&&t.lyrics==targetBefore&&t.group==original.uri&&t.tempoRatio!=null)t.lyrics=TimeStretch.lyrics(raw,t.tempoRatio!!)
+                        save();toast("Черновик "+spec.id+" сохранён")
+                    }else toast("Текст или песня изменились; черновик не сохранён")
+                }
+            }else toast("Состояние изменилось; повторите выбор")
+        }))
+    }
+'''
+s=s[:start]+helper+s[start:]
 p.write_text(s)
 for name in ['LyricsLookup.kt','LyricsMatch.kt','WaveDiskCache.kt','LibrarySearch.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
 core=root/'tests/run-core.sh';coreText=core.read_text();assert coreText.count('TimedLineEdit,LibrarySearch,')==1;core.write_text(coreText.replace('TimedLineEdit,LibrarySearch,','TimedLineEdit,LibrarySearch,LyricsMatch,'))
