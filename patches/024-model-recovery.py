@@ -60,13 +60,19 @@ t=t.replace('    println("PASS:', '''    val mib=1024L*1024
         check(!m.preserveInput("ru",true))
         check(!m.preserveInput("en",false))
         check(!m.preserveInput("auto",false))
-        check(m.russianPrompt("ru")== (m.id in listOf("tiny","base-q5_1","base")))
+        check(m.russianPrompt("ru")== (m.id in listOf("tiny","base")))
         check(!m.russianPrompt("en")&&!m.russianPrompt("auto"))
         check(m.beamSize(m.minFreeRam+1024*mib,false,"en")==if(m.id=="tiny")1 else 3)
     }
     val turbo=models.single{it.id=="large-v3-turbo-q5_0"}
     val base=models.single{it.id=="base"}
     val smallQ=models.single{it.id=="small"}
+    check(WhisperModelSpec.qualityRetry(base,8L*1024*mib,false,8L*1024*mib)==turbo)
+    check(WhisperModelSpec.qualityRetry(base,2L*1024*mib,false,8L*1024*mib)==smallQ)
+    check(WhisperModelSpec.qualityRetry(base,1024*mib,false,8L*1024*mib)==null)
+    check(WhisperModelSpec.qualityRetry(base,8L*1024*mib,true,8L*1024*mib)==null)
+    check(WhisperModelSpec.qualityRetry(base,8L*1024*mib,false,0L)==null)
+    check(WhisperModelSpec.qualityRetry(turbo,8L*1024*mib,false,8L*1024*mib)==null)
     check(WhisperModelSpec.recommend(8L*1024*mib,false,8L*1024*mib,null)==turbo)
     check(WhisperModelSpec.recommend(2L*1024*mib,false,8L*1024*mib,null)==smallQ)
     check(WhisperModelSpec.recommend(8L*1024*mib,true,8L*1024*mib,null)==null)
@@ -113,10 +119,34 @@ replace("WhisperLocal.kt","availableProcessors().coerceIn(1,4))?:error","availab
 replace("WhisperLocal.kt","source.inputStream().buffered(65536).use{input->SubtitleCore.mono16k","val preserveInput=profile?.rawInput?:spec.preserveInput(language,stem!=null);source.inputStream().buffered(65536).use{input->SubtitleCore.mono16k")
 replace("WhisperLocal.kt","block[n++]=filter.sample(it)/32768f","block[n++]=if(preserveInput)it.toFloat()/32768f else filter.sample(it)/32768f")
 # Diagnostic-only profile override: production always uses measured default.
-replace("WhisperLocal.kt","    fun transcribe(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,status:(String)->Unit):String{",'''    fun transcribe(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,status:(String)->Unit):String=transcribeProfile(c,uri,stem,language,null,status)
-    internal fun transcribeProfile(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,profile:WhisperModelSpec.DecodeProfile?,status:(String)->Unit):String{
+replace("WhisperLocal.kt","    fun transcribe(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,status:(String)->Unit):String{",'''    fun transcribe(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,status:(String)->Unit):String=transcribeProfile(c,uri,stem,language,null,status=status)
+    internal fun transcribeProfile(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,profile:WhisperModelSpec.DecodeProfile?,status:(String)->Unit):String=transcribeFile(c,uri,stem,language,profile,model(c),status)
+    private fun transcribeFile(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,profile:WhisperModelSpec.DecodeProfile?,weights:File,status:(String)->Unit):String{
         if(profile!=null)require((c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0&&stem==null){"Диагностика доступна только в отладочной сборке"}
 ''')
+# A quality retry uses a private temporary verified model; the active file is untouched.
+replace("WhisperLocal.kt","val spec=installed(c)?:error(\"Установите Whisper\")","val spec=WhisperModelSpec.bySize(weights.length())?:error(\"Установите Whisper\")")
+replace("WhisperLocal.kt","handle=open(model(c).absolutePath);check(handle!=0L)","handle=open(weights.absolutePath);check(handle!=0L)")
+p=src/'WhisperLocal.kt';s=p.read_text()
+anchor='    private fun transcribeFile('
+assert s.count(anchor)==1
+s=s.replace(anchor,'''    fun transcribeQuality(c:Context,uri:Uri,stem:StemEngine.Bundle?,spec:WhisperModelSpec.Model,status:(String)->Unit):String{
+        require(available&&spec in WhisperModelSpec.models&&!spec.weakRussian)
+        val current=installed(c)?:error("Установите Whisper")
+        require(current.weakRussian)
+        checkMemory(c,spec)
+        require(c.filesDir.usableSpace>spec.size+32L*1024*1024){"Недостаточно места для временной модели"}
+        val tmp=File.createTempFile("whisper-quality-",".bin",c.filesDir)
+        try{
+            status("Загрузка "+spec.id)
+            WhisperDownload.fetch(spec,tmp){status("Whisper "+spec.id+": "+it+"%")}
+            check(tmp.length()==spec.size&&VerifiedDownload.matches(tmp,spec.sha)){"SHA-256 не совпадает"}
+            check(!Thread.currentThread().isInterrupted)
+            return transcribeFile(c,uri,stem,"ru",null,tmp,status)
+        }finally{tmp.delete()}
+    }
+'''+anchor)
+p.write_text(s)
 bridge=Path(sys.argv[1])/'native/whisper/bridge.cpp'
 s=bridge.read_text()
 def native(a,b):
