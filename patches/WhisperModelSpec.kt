@@ -13,8 +13,9 @@ object WhisperModelSpec {
             return if(id!="tiny"&&extra>=512L*1024*1024)3 else 1
         }
         // Experimental language-only prompt. No reference transcript or song metadata.
-        fun russianPrompt(language:String)=language=="ru"&&id in listOf("tiny","base-q5_1","base")
+        fun russianPrompt(language:String)=language=="ru"&&id in listOf("tiny","base")
         fun preserveInput(language:String,hasStem:Boolean)=language=="ru"&&!hasStem&&id=="small"
+        val weakRussian get()=id in listOf("tiny","base-q5_1","base")
         val russianAdvice get()=when(id){
             "tiny","base-q5_1","base"->"Русский: низкая точность в QA30; для быстрого черновика"
             "small-q5_1"->"Русский: 3 ошибки из 7 слов в QA30; 4 в QA32"
@@ -61,6 +62,13 @@ object WhisperModelSpec {
     private val russianOrder=listOf("large-v3-turbo-q5_0","medium-q5_0","large-v3-q5_0","small","small-q5_1","base","base-q5_1","tiny")
     fun recommend(availableRam:Long,lowMemory:Boolean,freeStorage:Long,installedId:String?):Model? =
         russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}.firstOrNull{fit(it,availableRam,lowMemory,freeStorage,installedId)==Fit.READY}
+    /** Only a model that met the original Russian gate can be a quality retry.
+     * Temporary weights do not replace the installed model. */
+    fun qualityRetry(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):Model? {
+        if(!current.weakRussian)return null
+        return russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
+            .firstOrNull{!it.weakRussian&&it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
+    }
     val maxBytes get()=models.maxOf{it.size}
     fun bySize(size:Long)=models.singleOrNull{it.size==size}
     fun matches(size:Long,sha:String)=bySize(size)?.sha?.equals(sha,true)==true
