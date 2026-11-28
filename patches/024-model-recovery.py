@@ -68,6 +68,10 @@ t=t.replace('    println("PASS:', '''    val mib=1024L*1024
     val base=models.single{it.id=="base"}
     val smallQ=models.single{it.id=="small"}
     check(WhisperModelSpec.qualityRetry(base,8L*1024*mib,false,8L*1024*mib)==turbo)
+    check(WhisperModelSpec.qualityOptions(base,8L*1024*mib,false,8L*1024*mib).size==5)
+    check(WhisperModelSpec.qualityOptions(base,2L*1024*mib,false,8L*1024*mib).map{it.id}==listOf("small","small-q5_1"))
+    check(WhisperModelSpec.qualityOptions(base,2L*1024*mib,false,250*mib).map{it.id}==listOf("small-q5_1"))
+    check(WhisperModelSpec.qualityOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE).isEmpty())
     check(WhisperModelSpec.qualityRetry(base,2L*1024*mib,false,8L*1024*mib)==smallQ)
     check(WhisperModelSpec.qualityRetry(base,1024*mib,false,8L*1024*mib)==null)
     check(WhisperModelSpec.qualityRetry(base,8L*1024*mib,true,8L*1024*mib)==null)
