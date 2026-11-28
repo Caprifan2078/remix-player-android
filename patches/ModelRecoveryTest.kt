@@ -1,6 +1,20 @@
 package app.remix.player
 import java.net.URI
 fun main(){
+ var attempts=0;val waits=mutableListOf<Long>()
+ check(ModelDnsRetry.run({waits.add(it)}){if(++attempts<3)throw java.net.UnknownHostException("test");42}==42)
+ check(attempts==3&&waits==listOf(2000L,5000L))
+ attempts=0;waits.clear()
+ check(runCatching{ModelDnsRetry.run({waits.add(it)}){attempts++;throw java.net.UnknownHostException("test")}}.exceptionOrNull() is java.net.UnknownHostException)
+ check(attempts==3&&waits.size==2)
+ for(failure in listOf(IllegalArgumentException("checksum"),java.net.SocketTimeoutException("timeout"),javax.net.ssl.SSLException("tls"))){
+  attempts=0;waits.clear();check(runCatching{ModelDnsRetry.run({waits.add(it)}){attempts++;throw failure}}.exceptionOrNull()===failure);check(attempts==1&&waits.isEmpty())
+ }
+ attempts=0;Thread.currentThread().interrupt()
+ try{check(runCatching{ModelDnsRetry.run({error("no delay")}){attempts++}}.isFailure);check(attempts==0)}finally{Thread.interrupted()}
+ attempts=0
+ try{check(runCatching{ModelDnsRetry.run({throw InterruptedException()}){attempts++;throw java.net.UnknownHostException("test")}}.exceptionOrNull() is InterruptedException);check(attempts==1&&Thread.currentThread().isInterrupted)}finally{Thread.interrupted()}
+ println("PASS DNS retries, exhaustion, no retry on integrity/TLS/timeout, cancellation before/during backoff")
  val mb=1024L*1024
  val min=ModelMemoryBudget.MIN_FREE
  val cases=listOf(

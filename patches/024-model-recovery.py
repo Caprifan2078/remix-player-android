@@ -9,6 +9,35 @@ replace("ModelCatalog.kt",'Entry("ast-gtzan-int8","AST · 10 музыкальн�
 replace("ModelCatalog.kt","/onnx/model_int8.onnx","/onnx/model.onnx")
 replace("ModelCatalog.kt",',90,"BSD-3-Clause (метаданные издателя)","f7322d9c9a0d40e01bb4fc2feb303864bbfb93b0264e654e2a37f413b86a31bf"',',345,"BSD-3-Clause (метаданные издателя)","71bbd4bd350fdee6c6940778a5a9c85471628cec91a505bad1d4f5cd6b3fb673"')
 replace("CatalogDownload.kt","val max=if(entry.kind==ModelCatalog.Kind.SEPARATOR)600L*1024*1024 else 128L*1024*1024","val max=when(entry.kind){ModelCatalog.Kind.SEPARATOR->600L*1024*1024;ModelCatalog.Kind.GENRE->400L*1024*1024;ModelCatalog.Kind.SPEECH->128L*1024*1024}")
+# DNS recovery in both model downloaders; integrity and cancellation errors are not retried.
+p=src/'VerifiedDownload.kt'
+s=p.read_text()
+assert 'object ModelDnsRetry' not in s
+p.write_text(s+'''
+/** Retry DNS resolution failures only; keep validation and cancellation fail-closed. */
+internal object ModelDnsRetry {
+    fun <T> run(pause:(Long)->Unit={Thread.sleep(it)},block:()->T):T {
+        for(attempt in 0..2){
+            check(!Thread.currentThread().isInterrupted){"Отменено"}
+            try{return block()}catch(e:java.net.UnknownHostException){
+                if(attempt==2||Thread.currentThread().isInterrupted)throw e
+                try{pause(if(attempt==0)2000L else 5000L)}catch(cancel:InterruptedException){
+                    Thread.currentThread().interrupt();throw cancel
+                }
+            }
+        }
+        error("Unreachable DNS retry state")
+    }
+}
+''')
+replace("CatalogDownload.kt",'''    fun fetch(entry:ModelCatalog.Entry,file:File,progress:(Int)->Unit){''','''    fun fetch(entry:ModelCatalog.Entry,file:File,progress:(Int)->Unit){
+        require(entry in ModelCatalog.entries&&!file.exists())
+        var high=-1
+        ModelDnsRetry.run {
+            fetchOnce(entry,file){p->if(p>high){high=p;progress(p)}}
+        }
+    }
+    private fun fetchOnce(entry:ModelCatalog.Entry,file:File,progress:(Int)->Unit){''')
 # Real Android logcat showed the app killed under severe memory pressure on both Demucs variants.
 # A conservative free-memory preflight is a safety guard, not a proven peak usage bound.
 p=src/'StemEngine.kt';s=p.read_text()
