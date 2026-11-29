@@ -26,6 +26,124 @@ class DirectWhisperDownloadTest {
         }
         return prior.last()
     }
+    /**
+     * Opt-in, offline, real singing benchmark. On a dedicated debug test device,
+     * install pinned Whisper and Demucs weights first; stage licensed, independently
+     * annotated clips under files/mixes/qa-song/manifest.json via run-as.
+     * Invoke this test explicitly with -e qaSongBenchmark true
+     * -e qaSongModel <installed id> -e qaSongRoute mix|vocals.
+     * Manifest is an array of {id, language, genre, audio, sha256, reference}.
+     * Route must be chosen BEFORE seeing holdout scores. Never choose per-song
+     * by reference WER. Repeat for every model and both Demucs configurations.
+     * No fixtures or downloads are silently substituted. Report stays on device.
+     */
+    @Test fun realSingingMixVersusDemucs(){
+        val args=InstrumentationRegistry.getArguments()
+        org.junit.Assume.assumeTrue("Manual real-song benchmark requires licensed fixtures",args.getString("qaSongBenchmark")=="true")
+        val c=InstrumentationRegistry.getInstrumentation().targetContext
+        val id=args.getString("qaSongModel")?:error("Specify qaSongModel")
+        val route=args.getString("qaSongRoute")?:error("Specify predeclared qaSongRoute")
+        require(route in listOf("mix","vocals"))
+        val spec=WhisperModelSpec.models.single{it.id==id}
+        val weights=WhisperLocal.model(c)
+        assertEquals(id,WhisperLocal.installed(c)?.id)
+        assertTrue(VerifiedDownload.matches(weights,spec.sha))
+        val separator=StemEngine.model(c)
+        val demucs=ModelCatalog.entries.single{it.id==(args.getString("qaDemucsModel")?:error("Specify qaDemucsModel"))}
+        require(demucs.id in listOf("htdemucs-fp16","htdemucs-6s-fp16"))
+        assertTrue(VerifiedDownload.matches(separator,demucs.sha256!!))
+        val folder=File(c.filesDir,"mixes/qa-song")
+        val manifest=File(folder,"manifest.json")
+        val output=File(c.filesDir,"qa-song-$id-"+demucs.id+"-$route.json")
+        output.delete()
+        assertTrue("Missing real singing manifest",manifest.isFile)
+        val entries=org.json.JSONArray(manifest.readText())
+        val rows=(0 until entries.length()).map{entries.getJSONObject(it)}
+        require(rows.size>=6&&rows.map{it.getString("id")}.distinct().size==rows.size)
+        require(rows.map{it.getString("sha256").lowercase(java.util.Locale.ROOT)}.distinct().size==rows.size)
+        require(rows.all{it.getString("language") in listOf("ru","en")})
+        for(lang in listOf("ru","en")){
+            val subset=rows.filter{it.getString("language")==lang}
+            require(subset.size>=3&&subset.map{it.getString("genre").lowercase(java.util.Locale.ROOT)}.distinct().size>=3)
+        }
+        val results=org.json.JSONArray()
+        val report=org.json.JSONObject().put("model",id).put("modelSha256",spec.sha)
+            .put("demucs",demucs.id).put("demucsSha256",demucs.sha256)
+            .put("route",route).put("device",android.os.Build.MODEL)
+            .put("sdk",android.os.Build.VERSION.SDK_INT).put("results",results)
+        val totals=mutableMapOf("ru" to longArrayOf(0,0),"en" to longArrayOf(0,0))
+        val worst=mutableMapOf("ru" to 0.0,"en" to 0.0)
+        for(row in rows){
+            val song=row.getString("id")
+            require(song.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+            val lang=row.getString("language")
+            val audio=File(folder,row.getString("audio")).canonicalFile
+            require(audio.parentFile==folder.canonicalFile&&audio.isFile)
+            require(VerifiedDownload.matches(audio,row.getString("sha256")))
+            val expected=tokens(row.getString("reference"))
+            require(expected.size>=30){"At least 30 independently annotated sung words per clip"}
+            val uri=FileProvider.getUriForFile(c,"app.remix.player.files",audio)
+            val raw=File(folder,"qa-song-decoded-"+java.util.UUID.randomUUID()+".pcm")
+            var bundle:StemEngine.Bundle?=null
+            try{
+                val frames=StemEngine.decode(c,uri,raw)
+                require(frames in 44100L*20..44100L*90){"Use 20-90 second clips"}
+                val durationMs=frames*1000/44100
+                val splitStart=android.os.SystemClock.elapsedRealtime()
+                val stem=StemEngine.separateDecoded(c,uri,raw){println("SONG Demucs $song $it")}
+                bundle=stem
+                assertEquals(frames,stem.frames)
+                assertEquals(if(demucs.id=="htdemucs-fp16")4 else 6,stem.count)
+                assertTrue(StemEngine.matchesSource(stem,raw))
+                val result=org.json.JSONObject().put("id",song).put("language",lang)
+                    .put("genre",row.getString("genre")).put("audioSha256",row.getString("sha256"))
+                    .put("words",expected.size).put("durationMs",durationMs)
+                    .put("separationMs",android.os.SystemClock.elapsedRealtime()-splitStart)
+                for(input in listOf("mix","vocals")){
+                    val start=android.os.SystemClock.elapsedRealtime()
+                    val lrc=WhisperLocal.transcribe(c,uri,if(input=="vocals")stem else null,lang){println("SONG Whisper $song $input $it")}
+                    val elapsed=android.os.SystemClock.elapsedRealtime()-start
+                    val parsed=Lrc.parse(lrc)
+                    assertTrue("Invalid timestamps $song $input",parsed.all{it.ms in 0L..durationMs}&&parsed.zipWithNext().all{(a,b)->a.ms<=b.ms})
+                    val recognized=tokens(parsed.joinToString(" "){WordLyrics.parse(it).text})
+                    val errors=edits(expected,recognized)
+                    val wer=errors.toDouble()/expected.size
+                    result.put(input,org.json.JSONObject().put("edits",errors).put("wer",wer)
+                        .put("inferenceMs",elapsed).put("transcript",recognized.joinToString(" ")))
+                    if(input==route){
+                        val total=totals.getValue(lang)
+                        total[0]+=errors.toLong();total[1]+=expected.size.toLong()
+                        worst[lang]=maxOf(worst.getValue(lang),wer)
+                    }
+                }
+                results.put(result)
+                output.writeText(report.toString(2))
+            }finally{
+                // Dedicated QA fixtures only. Do not delete installed models or user songs.
+                bundle?.dir?.deleteRecursively()
+                StemEngine.discardPending(c,uri)
+                raw.delete()
+            }
+        }
+        assertTrue(VerifiedDownload.matches(weights,spec.sha))
+        assertTrue(VerifiedDownload.matches(separator,demucs.sha256!!))
+        val summary=org.json.JSONObject()
+        for(lang in listOf("ru","en")){
+            val total=totals.getValue(lang)
+            val wer=total[0].toDouble()/total[1]
+            summary.put(lang,org.json.JSONObject().put("wer",wer).put("worstClipWer",worst.getValue(lang)))
+        }
+        report.put("summary",summary)
+        output.writeText(report.toString(2))
+        // Provisional music quality targets, additional to ALL existing speech gates.
+        // This is not sufficient for release: independent holdout, timing, local-only
+        // and physical-device manual acceptance remain mandatory.
+        for(lang in listOf("ru","en")){
+            val score=summary.getJSONObject(lang)
+            assertTrue("Real singing $id $route $lang corpus WER > 25%",score.getDouble("wer")<=0.25)
+            assertTrue("Real singing $id $route $lang worst clip WER > 40%",score.getDouble("worstClipWer")<=0.40)
+        }
+    }
     private fun benchmark(id:String){
         val c=InstrumentationRegistry.getInstrumentation().targetContext
         val spec=WhisperModelSpec.models.single{it.id==id}
