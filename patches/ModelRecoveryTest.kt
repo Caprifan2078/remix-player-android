@@ -1,6 +1,21 @@
 package app.remix.player
 import java.net.URI
 fun main(){
+ for(m in WhisperModelSpec.models){
+  check(m.fixedTemperature("ru",false)==(m.id=="base"))
+  check(!m.fixedTemperature("ru",true)&&!m.fixedTemperature("en",false)&&!m.fixedTemperature("auto",false))
+ }
+ val speech=floatArrayOf(0.2f,-0.2f,0.2f,-0.2f)
+ val original=speech.copyOf()
+ check(WhisperModelSpec.emphasizeSpeech(speech,false)===speech)
+ val shaped=WhisperModelSpec.emphasizeSpeech(speech,true)
+ check(shaped.size==speech.size&&speech.contentEquals(original)&&kotlin.math.abs(shaped[1])>kotlin.math.abs(speech[1]))
+ check(WhisperModelSpec.emphasizeSpeech(FloatArray(32){0.25f},true).all{it==0.25f})
+ check(WhisperModelSpec.emphasizeSpeech(floatArrayOf(-1f,1f,-1f),true).all{kotlin.math.abs(it)<=0.980001f})
+ check(runCatching{WhisperModelSpec.emphasizeSpeech(floatArrayOf(Float.NaN),true)}.isFailure)
+ Thread.currentThread().interrupt()
+ try{check(runCatching{WhisperModelSpec.emphasizeSpeech(speech,true)}.isFailure)}finally{Thread.interrupted()}
+ println("PASS: QA37 emphasis bounds, sample count, cancellation and language-specific Base policy")
  var attempts=0;val waits=mutableListOf<Long>()
  check(ModelDnsRetry.run({waits.add(it)}){if(++attempts<3)throw java.net.UnknownHostException("test");42}==42)
  check(attempts==3&&waits==listOf(2000L,5000L))

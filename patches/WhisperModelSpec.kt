@@ -15,6 +15,8 @@ object WhisperModelSpec {
         // Experimental language-only prompt. No reference transcript or song metadata.
         fun russianPrompt(language:String)=language=="ru"&&id in listOf("tiny","base")
         fun preserveInput(language:String,hasStem:Boolean)=language=="ru"&&!hasStem&&id=="small"
+        // QA36: full Base alone improved on the original phrase, with no regression on the holdout.
+        fun fixedTemperature(language:String,hasStem:Boolean)=language=="ru"&&!hasStem&&id=="base"
         val weakRussian get()=id in listOf("tiny","base-q5_1","base")
         val russianAdvice get()=when(id){
             "tiny"->"Русская синтетическая речь (QA35): 7 ошибок из 7; только черновик"
@@ -50,8 +52,27 @@ object WhisperModelSpec {
         Model("large-v3-turbo-q5_0",574041195L,"394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",3072L*1024*1024,"0b364b566045a405be7225ee1e415a073e04da77"),
         Model("large-v3-q5_0",1081140203L,"d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1",4096L*1024*1024,"fb5ed9369c26eaf08392504d8446da431e0fffb9")
     )
-    data class DecodeProfile(val beam:Int,val rawInput:Boolean,val russianPrompt:Boolean=false,val noTemperatureFallback:Boolean=false){
+    data class DecodeProfile(val beam:Int,val rawInput:Boolean,val russianPrompt:Boolean=false,val noTemperatureFallback:Boolean=false,val speechEmphasis:Boolean=false){
         init{require(beam in listOf(1,3,5))}
+    }
+    /** Experimental, length-preserving mild high-frequency emphasis. Disabled is identity. */
+    fun emphasizeSpeech(input:FloatArray,enabled:Boolean):FloatArray {
+        if(!enabled)return input
+        check(!Thread.currentThread().isInterrupted){"Отменено"}
+        if(input.isEmpty())return input.copyOf()
+        val out=FloatArray(input.size)
+        var prev=input[0];var peak=0f
+        for(i in input.indices){
+            if(i%8192==0)check(!Thread.currentThread().isInterrupted){"Отменено"}
+            val x=input[i];require(x.isFinite()&&kotlin.math.abs(x)<=1f)
+            val y=x+0.35f*(x-prev);out[i]=y;peak=maxOf(peak,kotlin.math.abs(y));prev=x
+        }
+        if(peak>0.98f){val gain=0.98f/peak;for(i in out.indices){
+            if(i%8192==0)check(!Thread.currentThread().isInterrupted){"Отменено"}
+            out[i]*=gain
+        }}
+        check(!Thread.currentThread().isInterrupted){"Отменено"}
+        return out
     }
     enum class Fit { READY, LOW_RAM, LOW_STORAGE }
     /** Evaluate the same temporary-file and free-memory limits as activation.

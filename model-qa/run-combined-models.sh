@@ -78,6 +78,7 @@ for test in downloadActivateAndTranscribeOnDevice quantizedBaseSpeech fullBaseSp
       python3 model-qa/verify_quality_retry.py "model-results/quality-retry-$id.json" "$id" || status=1
       adb exec-out run-as app.remix.player cat "files/qa-holdout-$id.json" > "model-results/holdout-$id.json" || status=1
       adb exec-out run-as app.remix.player cat "files/qa-temperature-$id.json" > "model-results/temperature-$id.json" || status=1
+      adb exec-out run-as app.remix.player cat "files/qa-emphasis-$id.json" > "model-results/emphasis-$id.json" || status=1
       ;;
   esac
   case "$id" in
@@ -90,4 +91,5 @@ python3 model-qa/verify_holdout.py model-results > model-results/holdout-summary
 python3 model-qa/verify_ablation.py model-results > model-results/ablation-summary.txt || status=1
 python3 model-qa/compare_qa30.py model-results > model-results/qa30-comparison.txt || status=1
 python3 model-qa/verify_temperature.py model-results | tee model-results/temperature-summary.txt || status=1
+python3 model-qa/verify_emphasis.py model-results | tee model-results/emphasis-summary.txt || status=1
 exit "$status"

@@ -145,12 +145,13 @@ p.write_text(s)
 # Give larger Whisper models a bounded beam search when there is additional free memory.
 replace("WhisperLocal.kt","private external fun recognize(handle:Long,pcm:FloatArray,language:String,threads:Int):ByteArray?","private external fun recognize(handle:Long,pcm:FloatArray,language:String,threads:Int,beam:Int,russianPrompt:Boolean,noTemperatureFallback:Boolean):ByteArray?")
 replace("WhisperLocal.kt","handle=open(model(c).absolutePath);check(handle!=0L)","checkMemory(c,spec);val memory=android.app.ActivityManager.MemoryInfo();(c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memory);val beam=profile?.beam?:spec.beamSize(memory.availMem,memory.lowMemory,language);if(profile!=null)require(!memory.lowMemory&&memory.availMem>=spec.minFreeRam+(if(beam==5)1024L else if(beam==3)512L else 0L)*1024*1024);status(if(beam>1)\"Whisper · точный поиск\" else \"Whisper · обычный поиск\");handle=open(model(c).absolutePath);check(handle!=0L)")
-replace("WhisperLocal.kt","availableProcessors().coerceIn(1,4))?:error","availableProcessors().coerceIn(1,4),beam,language==\"ru\"&&(profile?.russianPrompt?:spec.russianPrompt(language)),profile?.noTemperatureFallback==true)?:error")
+replace("WhisperLocal.kt","availableProcessors().coerceIn(1,4))?:error","availableProcessors().coerceIn(1,4),beam,language==\"ru\"&&(profile?.russianPrompt?:spec.russianPrompt(language)),(profile?.noTemperatureFallback?:spec.fixedTemperature(language,stem!=null)))?:error")
 # Keep native speech transients for the small Russian models, without changing
 # English or the heavy Russian path that passed QA30. Separate vocal stems
 # retain their existing conditioning.
 replace("WhisperLocal.kt","source.inputStream().buffered(65536).use{input->SubtitleCore.mono16k","val preserveInput=profile?.rawInput?:spec.preserveInput(language,stem!=null);source.inputStream().buffered(65536).use{input->SubtitleCore.mono16k")
 replace("WhisperLocal.kt","block[n++]=filter.sample(it)/32768f","block[n++]=if(preserveInput)it.toFloat()/32768f else filter.sample(it)/32768f")
+replace("WhisperLocal.kt","recognize(handle,prepared,language","recognize(handle,WhisperModelSpec.emphasizeSpeech(prepared,profile?.speechEmphasis==true),language")
 # Diagnostic-only profile override: production always uses measured default.
 replace("WhisperLocal.kt","    fun transcribe(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,status:(String)->Unit):String{",'''    fun transcribe(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,status:(String)->Unit):String=transcribeProfile(c,uri,stem,language,null,status=status)
     internal fun transcribeProfile(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,profile:WhisperModelSpec.DecodeProfile?,status:(String)->Unit):String=transcribeFile(c,uri,stem,language,profile,model(c),status)
