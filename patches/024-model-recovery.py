@@ -143,9 +143,9 @@ s=s[:a]+'''            return activate(c,tmp)
 '''+s[b:]
 p.write_text(s)
 # Give larger Whisper models a bounded beam search when there is additional free memory.
-replace("WhisperLocal.kt","private external fun recognize(handle:Long,pcm:FloatArray,language:String,threads:Int):ByteArray?","private external fun recognize(handle:Long,pcm:FloatArray,language:String,threads:Int,beam:Int,russianPrompt:Boolean):ByteArray?")
+replace("WhisperLocal.kt","private external fun recognize(handle:Long,pcm:FloatArray,language:String,threads:Int):ByteArray?","private external fun recognize(handle:Long,pcm:FloatArray,language:String,threads:Int,beam:Int,russianPrompt:Boolean,noTemperatureFallback:Boolean):ByteArray?")
 replace("WhisperLocal.kt","handle=open(model(c).absolutePath);check(handle!=0L)","checkMemory(c,spec);val memory=android.app.ActivityManager.MemoryInfo();(c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memory);val beam=profile?.beam?:spec.beamSize(memory.availMem,memory.lowMemory,language);if(profile!=null)require(!memory.lowMemory&&memory.availMem>=spec.minFreeRam+(if(beam==5)1024L else if(beam==3)512L else 0L)*1024*1024);status(if(beam>1)\"Whisper · точный поиск\" else \"Whisper · обычный поиск\");handle=open(model(c).absolutePath);check(handle!=0L)")
-replace("WhisperLocal.kt","availableProcessors().coerceIn(1,4))?:error","availableProcessors().coerceIn(1,4),beam,language==\"ru\"&&(profile?.russianPrompt?:spec.russianPrompt(language)))?:error")
+replace("WhisperLocal.kt","availableProcessors().coerceIn(1,4))?:error","availableProcessors().coerceIn(1,4),beam,language==\"ru\"&&(profile?.russianPrompt?:spec.russianPrompt(language)),profile?.noTemperatureFallback==true)?:error")
 # Keep native speech transients for the small Russian models, without changing
 # English or the heavy Russian path that passed QA30. Separate vocal stems
 # retain their existing conditioning.
@@ -187,8 +187,8 @@ def native(a,b):
  assert s.count(a)==1,("Whisper JNI",a[:80],s.count(a))
  s=s.replace(a,b)
 native('starts.size()<2||starts.size()>200','starts.empty()||starts.size()>200')
-native('jstring language,jint threads){','jstring language,jint threads,jint beam,jboolean russianPrompt){')
-native('auto p=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);','const int width=std::clamp(int(beam),1,5);const bool accurate=width>1;auto p=whisper_full_default_params(accurate?WHISPER_SAMPLING_BEAM_SEARCH:WHISPER_SAMPLING_GREEDY);if(accurate){p.beam_search.beam_size=width;p.greedy.best_of=width;} if(russianPrompt){p.initial_prompt="Русская речь. Кириллица.";}')
+native('jstring language,jint threads){','jstring language,jint threads,jint beam,jboolean russianPrompt,jboolean noTemperatureFallback){')
+native('auto p=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);','const int width=std::clamp(int(beam),1,5);const bool accurate=width>1;auto p=whisper_full_default_params(accurate?WHISPER_SAMPLING_BEAM_SEARCH:WHISPER_SAMPLING_GREEDY);if(accurate){p.beam_search.beam_size=width;p.greedy.best_of=width;} if(russianPrompt){p.initial_prompt="Русская речь. Кириллица.";} if(noTemperatureFallback){p.temperature_inc=0.0f;}')
 bridge.write_text(s)
 p=src/'MainActivity.kt';s=p.read_text()
 a=s.index('    private fun whisperModelDialog(){')

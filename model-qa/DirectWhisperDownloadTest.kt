@@ -142,6 +142,34 @@ class DirectWhisperDownloadTest {
                 }
                 target.writeText(org.json.JSONObject().put("id",id).put("language","ru").put("productionPrompt",spec.russianPrompt("ru")).put("experiments",rows).toString())
             }
+            // QA36: paired diagnostic only; never select output by reference words.
+            // Compare the identical decoder profile with and without temperature fallback
+            // on both the original phrase and independent holdout.
+            if(spec.weakRussian){
+                val target=File(c.filesDir,"qa-temperature-$id.json");target.delete()
+                val rows=org.json.JSONArray()
+                val beam=if(id=="tiny")1 else 3
+                for((fixture,reference) in listOf(
+                    "qa-whisper-ru.wav" to "Музыка играет. Послушай песню сегодня. Это тест.",
+                    "qa-whisper-ru-holdout.wav" to "Утром за окном светит солнце. Мы идём гулять в парк."
+                )){
+                    val uri=FileProvider.getUriForFile(c,"app.remix.player.files",File(c.filesDir,"mixes/$fixture"))
+                    val expected=tokens(reference)
+                    for(disabled in listOf(false,true)){
+                        val start=android.os.SystemClock.elapsedRealtime()
+                        val profile=WhisperModelSpec.DecodeProfile(beam,spec.preserveInput("ru",false),spec.russianPrompt("ru"),disabled)
+                        val result=WhisperLocal.transcribeProfile(c,uri,null,"ru",profile){println(it)}
+                        val parsed=Lrc.parse(result)
+                        assertTrue(parsed.isNotEmpty()&&parsed.all{it.ms in 0L..19999L}&&parsed.zipWithNext().all{(a,b)->a.ms<=b.ms})
+                        val actual=tokens(parsed.joinToString(" "){WordLyrics.parse(it).text})
+                        val errors=edits(expected,actual)
+                        rows.put(org.json.JSONObject().put("fixture",fixture).put("disabled",disabled).put("beam",beam)
+                            .put("transcript",actual.joinToString(" ")).put("edits",errors).put("wer",errors.toDouble()/expected.size)
+                            .put("inferenceMs",android.os.SystemClock.elapsedRealtime()-start))
+                        target.writeText(org.json.JSONObject().put("id",id).put("experiments",rows).toString())
+                    }
+                }
+            }
             if(spec.weakRussian){
                 val retry=WhisperModelSpec.models.single{it.id=="small-q5_1"}
                 val file=File(c.filesDir,"mixes/qa-whisper-ru.wav")
