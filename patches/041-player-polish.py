@@ -154,27 +154,27 @@ start=s.index('    private fun recognizeWhisper(');end=s.index('\n    private fu
 part=s[start:end]
 anchor='.setPositiveButton("Распознать"){'
 assert part.count(anchor)==1
-part=part.replace(anchor,r'''.apply{if(codes[i]=="ru"&&WhisperLocal.installed(this@MainActivity)?.weakRussian==true){setMessage("Установленная модель даёт много ошибок даже на тестовой русской речи. Для русского вокала выбирайте более сильную модель; текущий вариант — только черновик. Аудио не отправляется в сеть.");setNeutralButton("Точнее…"){_,_->recognizeWhisperQuality(t,original,stem,before,targetBefore)}}}.setPositiveButton(if(codes[i]=="ru"&&WhisperLocal.installed(this@MainActivity)?.weakRussian==true)"Черновик" else "Распознать"){''')
+part=part.replace(anchor,r'''.apply{if(codes[i] in listOf("ru","en","auto")){setMessage("Для песни результат зависит от модели и входа. Точный текст не гарантирован. Аудио остаётся на устройстве.");setNeutralButton("Варианты качества…"){_,_->recognizeWhisperQuality(t,original,stem,before,targetBefore,codes[i])}}}.setPositiveButton(if(codes[i] in listOf("ru","auto")&&WhisperLocal.installed(this@MainActivity)?.weakRussian==true)"Черновик" else "Распознать"){''')
 s=s[:start]+part+s[end:]
 helper=r'''
-    private fun recognizeWhisperQuality(t:Track,original:Track,stem:StemEngine.Bundle?,before:String,targetBefore:String){
+    private fun recognizeWhisperQuality(t:Track,original:Track,stem:StemEngine.Bundle?,before:String,targetBefore:String,language:String){
         if(stemBusy)return
         val currentModel=WhisperLocal.installed(this)?:return
         val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         fun memory()=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
         val info=memory()
-        val options=WhisperModelSpec.qualityOptions(currentModel,info.availMem,info.lowMemory,filesDir.usableSpace)
-        if(options.isEmpty()){toast("Для более точной модели не хватает ресурсов");return}
+        val options=WhisperModelSpec.musicOptions(currentModel,info.availMem,info.lowMemory,filesDir.usableSpace)
+        if(options.isEmpty()&&stem==null){toast("Нет доступной более сильной модели или выделенного вокала");return}
         val actions=options.mapIndexed{index,spec->
             val tag=if(index==0)"Подходит · " else if(spec.id=="small-q5_1")"Меньше загрузка · " else ""
             (tag+spec.title) to retry@{
                 val fresh=memory()
-                if(spec !in WhisperModelSpec.qualityOptions(currentModel,fresh.availMem,fresh.lowMemory,filesDir.usableSpace)){
+                if(spec !in WhisperModelSpec.musicOptions(currentModel,fresh.availMem,fresh.lowMemory,filesDir.usableSpace)){
                     toast("Свободная память или место изменились");return@retry
                 }
-                sheet(spec.title,spec.russianAdvice+"\nВременная загрузка: "+(spec.size/1000000)+" МБ. Текущая "+currentModel.id+" останется установленной. Аудио не отправляется в сеть. Результат нужно проверить.",listOf("Скачать и распознать" to {
+                fun run(input:StemEngine.Bundle?){
                     if(!stemBusy&&tracks.contains(original)&&original.lyrics==before&&WhisperLocal.installed(this)==currentModel){
-                        stemWork("Whisper "+spec.id+"…",{WhisperLocal.transcribeQuality(this,Uri.parse(original.uri),stem,spec){updateWork(it)}}){raw->
+                        stemWork("Whisper "+spec.id+"…",{WhisperLocal.transcribeQuality(this,Uri.parse(original.uri),input,spec,language){updateWork(it)}}){raw->
                             if(tracks.contains(original)&&original.lyrics==before){
                                 original.lyrics=raw
                                 if(t!==original&&tracks.contains(t)&&t.lyrics==targetBefore&&t.group==original.uri&&t.tempoRatio!=null)t.lyrics=TimeStretch.lyrics(raw,t.tempoRatio!!)
@@ -182,14 +182,70 @@ helper=r'''
                             }else toast("Текст или песня изменились; черновик не сохранён")
                         }
                     }else toast("Состояние изменилось; повторите выбор")
-                }))
+                }
+                val inputs=mutableListOf<Pair<String,()->Unit>>()
+                if(stem!=null)inputs.add("Выделенный вокал · скачать и распознать" to {run(stem)})
+                inputs.add("Оригинальный микс · скачать и распознать" to {run(null)})
+                sheet(spec.title,spec.russianAdvice+"\nВременная загрузка: "+(spec.size/1000000)+" МБ. Текущая "+currentModel.id+" останется установленной. Сравнивайте входы; результат песни требует проверки.",inputs)
             }
         }
-        sheet("Более точный черновик","Выберите временную модель. Размер загрузки указан рядом с названием. Все подходящие варианты прошли исходный тест русской речи.",actions)
+        val local=if(stem==null)emptyList() else listOf<Pair<String,()->Unit>>("Текущая модель · оригинальный микс (без загрузки)" to {
+            if(!stemBusy&&tracks.contains(original)&&original.lyrics==before&&WhisperLocal.installed(this)==currentModel){
+                stemWork("Whisper · оригинал…",{WhisperLocal.transcribe(this,Uri.parse(original.uri),null,language){updateWork(it)}}){raw->
+                    if(tracks.contains(original)&&original.lyrics==before){
+                        original.lyrics=raw
+                        if(t!==original&&tracks.contains(t)&&t.lyrics==targetBefore&&t.group==original.uri&&t.tempoRatio!=null)t.lyrics=TimeStretch.lyrics(raw,t.tempoRatio!!)
+                        save();toast("Черновик сохранён")
+                    }else toast("Текст или песня изменились; черновик не сохранён")
+                }
+            }else toast("Состояние изменилось; повторите выбор")
+        })
+        sheet("Варианты качества песни","Сравните вокал и оригинальный микс. Временные модели не заменяют установленную. Точность пения пока не подтверждена.",local+actions)
     }
 '''
 s=s[:start]+helper+s[start:]
 p.write_text(s)
+
+# QA41: extend the opt-in retry to songs in either supported language or auto.
+# Preserve the old Russian policy and its tests; no model is removed or downgraded.
+specFile=src/'WhisperModelSpec.kt'
+specText=specFile.read_text()
+specAnchor='    val maxBytes get()=models.maxOf{it.size}'
+assert specText.count(specAnchor)==1
+specText=specText.replace(specAnchor,'''    // Candidate order from speech evidence and resource cost, not a singing claim.
+    fun musicOptions(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):List<Model> {
+        if(current !in models)return emptyList()
+        val order=listOf("large-v3-q5_0","large-v3-turbo-q5_0","medium-q5_0","small","small-q5_1","base","base-q5_1","tiny")
+        val rank=order.indexOf(current.id)
+        return russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
+            .filter{!it.weakRussian&&order.indexOf(it.id)<rank&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
+    }
+'''+specAnchor)
+specFile.write_text(specText)
+whisperFile=src/'WhisperLocal.kt'
+whisperText=whisperFile.read_text()
+for old,new in [
+ ('spec:WhisperModelSpec.Model,status:(String)->Unit):String{','spec:WhisperModelSpec.Model,language:String="ru",status:(String)->Unit):String{'),
+ ('require(current.weakRussian)','require(language in listOf("ru","en","auto"))\\n        require(spec in WhisperModelSpec.musicOptions(current,Long.MAX_VALUE,false,Long.MAX_VALUE))'),
+ ('return transcribeFile(c,uri,stem,"ru",null,tmp,status)','return transcribeFile(c,uri,stem,language,null,tmp,status)')
+]:
+    # Scope signature edit to transcribeQuality only (the download method has a different signature).
+    assert whisperText.count(old)==1,(old,whisperText.count(old))
+    whisperText=whisperText.replace(old,new)
+whisperFile.write_text(whisperText)
+qaFile=root/'tests/WhisperModel62Test.kt'
+qaText=qaFile.read_text()
+qaAnchor='    check(WhisperModelSpec.qualityOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE).isEmpty())'
+assert qaText.count(qaAnchor)==1
+qaText=qaText.replace(qaAnchor,qaAnchor+'''
+    check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,false,Long.MAX_VALUE).size==5)
+    check(WhisperModelSpec.musicOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE).map{it.id}==listOf("large-v3-q5_0"))
+    check(WhisperModelSpec.musicOptions(models.last(),Long.MAX_VALUE,false,Long.MAX_VALUE).isEmpty())
+    check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,true,Long.MAX_VALUE).isEmpty())
+    check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,false,0).isEmpty())
+    check(WhisperModelSpec.musicOptions(base,2*1024*mib,false,250*mib).map{it.id}==listOf("small-q5_1"))
+''')
+qaFile.write_text(qaText)
 for name in ['LyricsLookup.kt','LyricsMatch.kt','WaveDiskCache.kt','LibrarySearch.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
 core=root/'tests/run-core.sh';coreText=core.read_text();assert coreText.count('TimedLineEdit,LibrarySearch,')==1;core.write_text(coreText.replace('TimedLineEdit,LibrarySearch,','TimedLineEdit,LibrarySearch,LyricsMatch,'))
 styles=res/'values/styles.xml';xml=styles.read_text()
