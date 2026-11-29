@@ -226,7 +226,7 @@ whisperFile=src/'WhisperLocal.kt'
 whisperText=whisperFile.read_text()
 for old,new in [
  ('spec:WhisperModelSpec.Model,status:(String)->Unit):String{','spec:WhisperModelSpec.Model,language:String="ru",status:(String)->Unit):String{'),
- ('require(current.weakRussian)','require(language in listOf("ru","en","auto"))\\n        require(spec in WhisperModelSpec.musicOptions(current,Long.MAX_VALUE,false,Long.MAX_VALUE))'),
+ ('require(current.weakRussian)','require(language in listOf("ru","en","auto"))\n        require(spec in WhisperModelSpec.musicOptions(current,Long.MAX_VALUE,false,Long.MAX_VALUE))'),
  ('return transcribeFile(c,uri,stem,"ru",null,tmp,status)','return transcribeFile(c,uri,stem,language,null,tmp,status)')
 ]:
     # Scope signature edit to transcribeQuality only (the download method has a different signature).
