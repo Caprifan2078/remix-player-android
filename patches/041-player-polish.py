@@ -165,6 +165,27 @@ helper=r'''
         val info=memory()
         val options=WhisperModelSpec.musicOptions(currentModel,info.availMem,info.lowMemory,filesDir.usableSpace)
         if(options.isEmpty()&&stem==null){toast("Нет доступной более сильной модели или выделенного вокала");return}
+        fun unchanged()=tracks.contains(original)&&original.lyrics==before&&WhisperLocal.installed(this)==currentModel
+        fun saveCandidate(raw:String,tag:String){
+            if(!unchanged()){toast("Текст или песня изменились; черновик не сохранён");return}
+            if(Lrc.parse(raw).none{WordLyrics.parse(it).text.isNotBlank()}){toast("Нет распознанных слов");return}
+            original.lyrics=raw
+            if(t!==original&&tracks.contains(t)&&t.lyrics==targetBefore&&t.group==original.uri&&t.tempoRatio!=null)t.lyrics=TimeStretch.lyrics(raw,t.tempoRatio!!)
+            save();toast("Черновик "+tag+" сохранён")
+        }
+        fun preview(candidates:List<Pair<String,String>>){
+            if(!unchanged()){toast("Текст или песня изменились");return}
+            val valid=candidates.filter{(_,raw)->Lrc.parse(raw).any{WordLyrics.parse(it).text.isNotBlank()}}
+            if(valid.isEmpty()){toast("Ни один вариант не содержит распознанных слов");return}
+            val actions=valid.map{(tag,raw)->
+                tag to {
+                    val lines=Lrc.parse(raw)
+                    val full=lines.joinToString("\n"){WordLyrics.parse(it).text}
+                    sheet(tag,full.take(12000)+(if(full.length>12000)"\n… (предпросмотр сокращён)" else ""),listOf("Сохранить этот черновик" to {saveCandidate(raw,tag)}))
+                }
+            }
+            sheet("Результаты распознавания","Выберите и прочитайте текст перед сохранением. Модели могут ошибаться; прежний текст пока не изменён.",actions)
+        }
         val actions=options.mapIndexed{index,spec->
             val tag=if(index==0)"Подходит · " else if(spec.id=="small-q5_1")"Меньше загрузка · " else ""
             (tag+spec.title) to retry@{
@@ -173,31 +194,36 @@ helper=r'''
                     toast("Свободная память или место изменились");return@retry
                 }
                 fun run(input:StemEngine.Bundle?){
-                    if(!stemBusy&&tracks.contains(original)&&original.lyrics==before&&WhisperLocal.installed(this)==currentModel){
+                    if(!stemBusy&&unchanged()){
                         stemWork("Whisper "+spec.id+"…",{WhisperLocal.transcribeQuality(this,Uri.parse(original.uri),input,spec,language){updateWork(it)}}){raw->
-                            if(tracks.contains(original)&&original.lyrics==before){
-                                original.lyrics=raw
-                                if(t!==original&&tracks.contains(t)&&t.lyrics==targetBefore&&t.group==original.uri&&t.tempoRatio!=null)t.lyrics=TimeStretch.lyrics(raw,t.tempoRatio!!)
-                                save();toast("Черновик "+spec.id+" сохранён")
-                            }else toast("Текст или песня изменились; черновик не сохранён")
+                            preview(listOf((if(input==null)"Оригинальный микс" else "Выделенный вокал")+" · "+spec.id to raw))
                         }
                     }else toast("Состояние изменилось; повторите выбор")
                 }
                 val inputs=mutableListOf<Pair<String,()->Unit>>()
-                if(stem!=null)inputs.add("Выделенный вокал · скачать и распознать" to {run(stem)})
+                if(stem!=null){
+                    inputs.add("Сравнить оба · одна загрузка модели" to {
+                        if(!stemBusy&&unchanged()){
+                            stemWork("Whisper · два входа…",{WhisperLocal.transcribeQualityPair(this,Uri.parse(original.uri),stem,spec,language){updateWork(it)}}){pair->
+                                preview(listOf("Оригинальный микс" to pair.first,"Выделенный вокал" to pair.second))
+                            }
+                        }else toast("Состояние изменилось; повторите выбор")
+                    })
+                    inputs.add("Выделенный вокал · скачать и распознать" to {run(stem)})
+                }
                 inputs.add("Оригинальный микс · скачать и распознать" to {run(null)})
                 sheet(spec.title,spec.russianAdvice+"\nВременная загрузка: "+(spec.size/1000000)+" МБ. Текущая "+currentModel.id+" останется установленной. Сравнивайте входы; результат песни требует проверки.",inputs)
             }
         }
-        val local=if(stem==null)emptyList() else listOf<Pair<String,()->Unit>>("Текущая модель · оригинальный микс (без загрузки)" to {
-            if(!stemBusy&&tracks.contains(original)&&original.lyrics==before&&WhisperLocal.installed(this)==currentModel){
-                stemWork("Whisper · оригинал…",{WhisperLocal.transcribe(this,Uri.parse(original.uri),null,language){updateWork(it)}}){raw->
-                    if(tracks.contains(original)&&original.lyrics==before){
-                        original.lyrics=raw
-                        if(t!==original&&tracks.contains(t)&&t.lyrics==targetBefore&&t.group==original.uri&&t.tempoRatio!=null)t.lyrics=TimeStretch.lyrics(raw,t.tempoRatio!!)
-                        save();toast("Черновик сохранён")
-                    }else toast("Текст или песня изменились; черновик не сохранён")
-                }
+        val local=if(stem==null)emptyList() else listOf<Pair<String,()->Unit>>("Текущая модель · сравнить оба входа офлайн" to {
+            if(!stemBusy&&unchanged()){
+                stemWork("Whisper · два входа…",{
+                    val uri=Uri.parse(original.uri)
+                    val mix=WhisperLocal.transcribe(this,uri,null,language){updateWork("Оригинал · "+it)}
+                    check(!Thread.currentThread().isInterrupted)
+                    val vocals=WhisperLocal.transcribe(this,uri,stem,language){updateWork("Вокал · "+it)}
+                    mix to vocals
+                }){pair->preview(listOf("Оригинальный микс" to pair.first,"Выделенный вокал" to pair.second))}
             }else toast("Состояние изменилось; повторите выбор")
         })
         sheet("Варианты качества песни","Сравните вокал и оригинальный микс. Временные модели не заменяют установленную. Точность пения пока не подтверждена.",local+actions)
@@ -232,6 +258,26 @@ for old,new in [
     # Scope signature edit to transcribeQuality only (the download method has a different signature).
     assert whisperText.count(old)==1,(old,whisperText.count(old))
     whisperText=whisperText.replace(old,new)
+# QA42: reuse one verified download for a two-input comparison, never choose by reference.
+qualityStart=whisperText.index('    fun transcribeQuality(')
+qualityEnd=whisperText.index('    private fun transcribeFile(',qualityStart)
+quality=whisperText[qualityStart:qualityEnd]
+signature='    fun transcribeQuality(c:Context,uri:Uri,stem:StemEngine.Bundle?,spec:WhisperModelSpec.Model,language:String="ru",status:(String)->Unit):String{'
+assert quality.count(signature)==1
+quality=quality.replace(signature,'''    fun transcribeQuality(c:Context,uri:Uri,stem:StemEngine.Bundle?,spec:WhisperModelSpec.Model,language:String="ru",status:(String)->Unit):String =
+        withQualityWeights(c,spec,language,status){weights->transcribeFile(c,uri,stem,language,null,weights,status)}
+    fun transcribeQualityPair(c:Context,uri:Uri,stem:StemEngine.Bundle,spec:WhisperModelSpec.Model,language:String,status:(String)->Unit):Pair<String,String> =
+        withQualityWeights(c,spec,language,status){weights->
+            val mix=transcribeFile(c,uri,null,language,null,weights){status("Оригинал · "+it)}
+            check(!Thread.currentThread().isInterrupted)
+            val vocals=transcribeFile(c,uri,stem,language,null,weights){status("Вокал · "+it)}
+            mix to vocals
+        }
+    private fun <T> withQualityWeights(c:Context,spec:WhisperModelSpec.Model,language:String,status:(String)->Unit,work:(File)->T):T{''')
+oldReturn='return transcribeFile(c,uri,stem,language,null,tmp,status)'
+assert quality.count(oldReturn)==1
+quality=quality.replace(oldReturn,'return work(tmp)')
+whisperText=whisperText[:qualityStart]+quality+whisperText[qualityEnd:]
 whisperFile.write_text(whisperText)
 qaFile=root/'tests/WhisperModel62Test.kt'
 qaText=qaFile.read_text()
