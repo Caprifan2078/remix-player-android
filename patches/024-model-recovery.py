@@ -65,6 +65,7 @@ s=s.replace(old,'require(entry.kind==ModelCatalog.Kind.SEPARATOR&&entry.sha256!=
 p.write_text(s)
 # Install the extended multilingual artifact catalogue before compiling either app or host tests.
 (src/'WhisperModelSpec.kt').write_bytes((Path(__file__).parent/'WhisperModelSpec.kt').read_bytes())
+(src/'WhisperPcmWave.kt').write_bytes((Path(__file__).parent/'WhisperPcmWave.kt').read_bytes())
 test=Path(sys.argv[1])/'tests/WhisperModel62Test.kt'
 t=test.read_text()
 old='check(models.map{it.id}==listOf("tiny","base","small"))'
@@ -152,6 +153,10 @@ replace("WhisperLocal.kt","availableProcessors().coerceIn(1,4))?:error","availab
 replace("WhisperLocal.kt","source.inputStream().buffered(65536).use{input->SubtitleCore.mono16k","val preserveInput=profile?.rawInput?:spec.preserveInput(language,stem!=null);source.inputStream().buffered(65536).use{input->SubtitleCore.mono16k")
 replace("WhisperLocal.kt","block[n++]=filter.sample(it)/32768f","block[n++]=if(preserveInput)it.toFloat()/32768f else filter.sample(it)/32768f")
 replace("WhisperLocal.kt","recognize(handle,prepared,language","recognize(handle,WhisperModelSpec.emphasizeSpeech(prepared,profile?.speechEmphasis==true),language")
+# Direct native-rate mono WAV avoids the generic 44.1 kHz stereo conversion.
+replace("WhisperLocal.kt",'''try{if(tmp!=null){status("Декодирование…");StemEngine.decode(c,uri,tmp)};val source=tmp?:File(stem!!.dir,"3.pcm");require(source.length() in 4..(900L*44100*4)&&source.length()%4==0L);''','''try{var direct=false;if(tmp!=null){status("Декодирование…");direct=c.contentResolver.openInputStream(uri)?.buffered(65536)?.use{WhisperPcmWave.copyMono16k(it,tmp)}?:false;if(direct)status("Whisper · PCM 16 кГц") else StemEngine.decode(c,uri,tmp)};val source=tmp?:File(stem!!.dir,"3.pcm");if(direct)require(source.length() in 2..(900L*16000*2)&&source.length()%2==0L) else require(source.length() in 4..(900L*44100*4)&&source.length()%4==0L);''')
+replace("WhisperLocal.kt",'''source.inputStream().buffered(65536).use{input->SubtitleCore.mono16k(input,adaptive=true){block[n++]=if(preserveInput)it.toFloat()/32768f else filter.sample(it)/32768f;fresh++;if(n==block.size)flush(true)}}''','''fun accept(sample:Short){block[n++]=if(preserveInput)sample.toFloat()/32768f else filter.sample(sample)/32768f;fresh++;if(n==block.size)flush(true)}
+            source.inputStream().buffered(65536).use{input->if(direct)WhisperPcmWave.emitMono16k(input,source.length(),::accept) else SubtitleCore.mono16k(input,adaptive=true,emit=::accept)}''')
 # Diagnostic-only profile override: production always uses measured default.
 replace("WhisperLocal.kt","    fun transcribe(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,status:(String)->Unit):String{",'''    fun transcribe(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,status:(String)->Unit):String=transcribeProfile(c,uri,stem,language,null,status=status)
     internal fun transcribeProfile(c:Context,uri:Uri,stem:StemEngine.Bundle?,language:String,profile:WhisperModelSpec.DecodeProfile?,status:(String)->Unit):String=transcribeFile(c,uri,stem,language,profile,model(c),status)

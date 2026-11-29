@@ -14,6 +14,10 @@ adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper.wav files/
 adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper-ru.wav files/mixes/qa-whisper-ru.wav
 adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper-ru-holdout.wav files/mixes/qa-whisper-ru-holdout.wav
 adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper-tiny.bin files/mixes/qa-whisper-tiny.bin
+for fixture in qa-whisper-ru qa-whisper-ru-holdout; do
+  adb push "model-fixtures/$fixture-16k.wav" "/data/local/tmp/remix-$fixture-16k.wav"
+  adb shell run-as app.remix.player cp "/data/local/tmp/remix-$fixture-16k.wav" "files/mixes/$fixture-16k.wav"
+done
 adb logcat -c
 # Run each independently so a model failure cannot hide the other results.
 status=0
@@ -79,6 +83,7 @@ for test in downloadActivateAndTranscribeOnDevice quantizedBaseSpeech fullBaseSp
       adb exec-out run-as app.remix.player cat "files/qa-holdout-$id.json" > "model-results/holdout-$id.json" || status=1
       adb exec-out run-as app.remix.player cat "files/qa-temperature-$id.json" > "model-results/temperature-$id.json" || status=1
       adb exec-out run-as app.remix.player cat "files/qa-emphasis-$id.json" > "model-results/emphasis-$id.json" || status=1
+      adb exec-out run-as app.remix.player cat "files/qa-direct-pcm-$id.json" > "model-results/direct-pcm-$id.json" || status=1
       ;;
   esac
   case "$id" in
@@ -92,4 +97,5 @@ python3 model-qa/verify_ablation.py model-results > model-results/ablation-summa
 python3 model-qa/compare_qa30.py model-results > model-results/qa30-comparison.txt || status=1
 python3 model-qa/verify_temperature.py model-results | tee model-results/temperature-summary.txt || status=1
 python3 model-qa/verify_emphasis.py model-results | tee model-results/emphasis-summary.txt || status=1
+python3 model-qa/verify_direct_pcm.py model-results | tee model-results/direct-pcm-summary.txt || status=1
 exit "$status"

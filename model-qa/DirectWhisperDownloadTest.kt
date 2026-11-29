@@ -198,6 +198,37 @@ class DirectWhisperDownloadTest {
                     }
                 }
             }
+            // QA38: compare the same synthetic source via generic decode and direct 16 kHz PCM.
+            // Existing accuracy gates still use the original WAV files.
+            if(spec.weakRussian){
+                val target=File(c.filesDir,"qa-direct-pcm-$id.json");target.delete()
+                val rows=org.json.JSONArray()
+                val beam=if(id=="tiny")1 else 3
+                for((fixture,reference) in listOf(
+                    "qa-whisper-ru.wav" to "Музыка играет. Послушай песню сегодня. Это тест.",
+                    "qa-whisper-ru-holdout.wav" to "Утром за окном светит солнце. Мы идём гулять в парк."
+                )){
+                    val expected=tokens(reference)
+                    for(direct in listOf(false,true)){
+                        val name=if(direct)fixture.removeSuffix(".wav")+"-16k.wav" else fixture
+                        val file=File(c.filesDir,"mixes/$name");assertTrue(file.isFile)
+                        val uri=FileProvider.getUriForFile(c,"app.remix.player.files",file)
+                        var directSeen=false
+                        val start=android.os.SystemClock.elapsedRealtime()
+                        val profile=WhisperModelSpec.DecodeProfile(beam,spec.preserveInput("ru",false),spec.russianPrompt("ru"),spec.fixedTemperature("ru",false))
+                        val result=WhisperLocal.transcribeProfile(c,uri,null,"ru",profile){if(it=="Whisper · PCM 16 кГц")directSeen=true;println(it)}
+                        assertEquals("Unexpected audio pipeline: $name",direct,directSeen)
+                        val parsed=Lrc.parse(result)
+                        assertTrue(parsed.isNotEmpty()&&parsed.all{it.ms in 0L..19999L}&&parsed.zipWithNext().all{(a,b)->a.ms<=b.ms})
+                        val actual=tokens(parsed.joinToString(" "){WordLyrics.parse(it).text})
+                        val errors=edits(expected,actual)
+                        rows.put(org.json.JSONObject().put("fixture",fixture).put("direct",direct).put("directSeen",directSeen).put("beam",beam)
+                            .put("transcript",actual.joinToString(" ")).put("edits",errors).put("wer",errors.toDouble()/expected.size)
+                            .put("inferenceMs",android.os.SystemClock.elapsedRealtime()-start))
+                        target.writeText(org.json.JSONObject().put("id",id).put("experiments",rows).toString())
+                    }
+                }
+            }
             if(spec.weakRussian){
                 val retry=WhisperModelSpec.models.single{it.id=="small-q5_1"}
                 val file=File(c.filesDir,"mixes/qa-whisper-ru.wav")
