@@ -87,7 +87,7 @@ s=s.replace(anchor,r'''    private val expandedSettings=mutableSetOf<String>()
             state();toggle.setOnClickListener{
                 if(!expandedSettings.add(name))expandedSettings.remove(name)
                 panel.visibility=if(name in expandedSettings)View.VISIBLE else View.GONE
-                glyph.rotation=if(name in expandedSettings)90f else 0f;state()
+                glyph.animate().cancel();glyph.animate().rotation(if(name in expandedSettings)90f else 0f).setDuration(160L).start();state()
             }
             body.addView(toggle,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
             body.addView(panel)
@@ -96,3 +96,57 @@ s=s.replace(anchor,r'''    private val expandedSettings=mutableSetOf<String>()
     private fun settingsScreen(){''',1)
 p.write_text(s)
 print("PASS: default-on adaptive overlap, explicit off preserved, themed legacy dialogs and quick presets")
+
+# QA43: keep expensive waveform checks tied to geometry changes, not playback frames.
+edit('WaveSeekBar.kt','private var geometryDirty=true','''private var geometryDirty=true
+    private var incompleteWave=false
+    internal var geometryBuildCount=0
+        private set''')
+edit('WaveSeekBar.kt','        geometry.reset()','''        geometry.reset()
+        geometryBuildCount++
+        incompleteWave=readyBins<values.size||values.any{!it.isFinite()}''')
+edit('WaveSeekBar.kt','if(readyBins<values.size||values.any{!it.isFinite()}){','if(incompleteWave){')
+# Decoder hot loop: no temporary List allocation for every PCM buffer.
+edit('WaveReader.kt','encoding !in listOf(AudioFormat.ENCODING_PCM_16BIT,AudioFormat.ENCODING_PCM_FLOAT)','(encoding!=AudioFormat.ENCODING_PCM_16BIT&&encoding!=AudioFormat.ENCODING_PCM_FLOAT)')
+# Progress listener already invalidates the native waveform on changed progress.
+edit('MainActivity.kt','if(seek.progress!=progress){seek.progress=progress;seek.invalidate()}','if(seek.progress!=progress)seek.progress=progress')
+# Capture handoff failure context without logging on every playback tick.
+edit('LiveOverlap.kt','if(!queueMatches()){abort(true);return false}\n            val elapsed=now-handoffAt','if(!queueMatches()){debug("handoff queue changed");abort(true);return false}\n            val elapsed=now-handoffAt')
+edit('LiveOverlap.kt','if(!correctItem||!queueMatches()||!main.playWhenReady)return','if(!correctItem||!queueMatches()||!main.playWhenReady){debug("handoff correction blocked item="+correctItem+" ready="+main.playWhenReady);return}')
+edit('LiveOverlap.kt','HandoffGuard.Action.CUT_FORWARD->{forward();abort(false);return false}','HandoffGuard.Action.CUT_FORWARD->{debug("handoff timeout forward main="+main.currentPosition+" preview="+p.currentPosition+" ready="+previewReady);forward();abort(false);return false}')
+edit('LiveOverlap.kt','HandoffGuard.Action.CUT->{abort(false);return false}','HandoffGuard.Action.CUT->{debug("handoff cut main="+main.currentPosition+" preview="+p.currentPosition+" ready="+previewReady);abort(false);return false}')
+# Keep the original playback acceptance test intact; add a native rendering regression.
+qa=root/'app/src/androidTest/java/app/remix/player/PlaybackInstrumentedTest.kt'
+q=qa.read_text()
+anchor='    @Test fun localPlaybackSeekQueueAndPause(){'
+assert q.count(anchor)==1
+q=q.replace(anchor,r'''    @Test fun waveformGeometryIsReusedDuringPlayback(){
+        val inst=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val view=WaveSeekBar(inst.targetContext)
+            view.max=1000
+            val w=600;val h=96
+            view.measure(android.view.View.MeasureSpec.makeMeasureSpec(w,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY))
+            view.layout(0,0,w,h)
+            val bitmap=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas=android.graphics.Canvas(bitmap)
+            try{
+                val full=FloatArray(160){.5f}
+                view.setWaveform(full);view.draw(canvas)
+                val initial=view.geometryBuildCount
+                org.junit.Assert.assertEquals(1,initial)
+                repeat(120){i->view.progress=i*8;view.draw(canvas)}
+                org.junit.Assert.assertEquals(initial,view.geometryBuildCount)
+                val partial=FloatArray(160){if(it<80).5f else Float.NaN}
+                view.setWaveformPreview(partial,80);view.draw(canvas)
+                org.junit.Assert.assertEquals(initial+1,view.geometryBuildCount)
+                repeat(120){i->view.progress=i*8;view.draw(canvas)}
+                org.junit.Assert.assertEquals(initial+1,view.geometryBuildCount)
+                view.setWaveform(full);view.draw(canvas)
+                org.junit.Assert.assertEquals(initial+2,view.geometryBuildCount)
+            }finally{bitmap.recycle()}
+        }
+    }
+'''+anchor)
+qa.write_text(q)
+print("PASS: cache waveform completeness with geometry; avoid duplicate invalidation and PCM buffer list allocation; handoff diagnostics and rendering regression installed")
