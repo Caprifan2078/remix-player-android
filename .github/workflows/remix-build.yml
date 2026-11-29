@@ -580,8 +580,8 @@ jobs:
           if-no-files-found: ignore
   candidate:
     name: Automated acceptance candidate (manual QA still required)
-    needs: [apk, host, native, smoke, lint, real-models]
-    if: ${{ always() && needs.apk.result == 'success' && needs.host.result == 'success' && needs.native.result == 'success' && needs.smoke.result == 'success' && needs.lint.result == 'success' && needs.real-models.result == 'success' }}
+    needs: [apk, host, native, smoke, lint, real-models, whisper-reference]
+    if: ${{ always() && needs.apk.result == 'success' && needs.host.result == 'success' && needs.native.result == 'success' && needs.smoke.result == 'success' && needs.lint.result == 'success' && needs.real-models.result == 'success' && needs.whisper-reference.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -594,6 +594,25 @@ jobs:
         with: {name: RemixPlayer-v0.66-arm64-QA-candidate, path: arm64/, if-no-files-found: error}
       - uses: actions/upload-artifact@v4
         with: {name: RemixPlayer-v0.66-automated-QA-candidate, path: candidate/, if-no-files-found: error}
+
+  whisper-reference:
+    name: Upstream whisper.cpp Russian reference (diagnostic)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install reference fixture tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng ffmpeg
+      - name: Independent upstream inference
+        run: bash model-qa/run-whisper-reference.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Whisper-upstream-reference
+          path: reference-results/
+          if-no-files-found: warn
 
   real-models:
     name: Real models on Android 15 (8 GiB emulator)

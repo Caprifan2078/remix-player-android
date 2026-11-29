@@ -103,7 +103,7 @@ section('    private fun whisperModelDialog(){','    private fun recognizeWhispe
         val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         fun memory()=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
         val info=memory();val disk=filesDir.usableSpace
-        val recommendation=WhisperModelSpec.recommend(info.availMem,info.lowMemory,disk,active?.id)
+        val recommendation=WhisperModelSpec.recommendRussian(info.availMem,info.lowMemory,disk,active?.id)
         fun fit(spec:WhisperModelSpec.Model,m:android.app.ActivityManager.MemoryInfo=info)=WhisperModelSpec.fit(spec,m.availMem,m.lowMemory,filesDir.usableSpace,WhisperLocal.installed(this)?.id)
         fun reason(f:WhisperModelSpec.Fit)=when(f){
             WhisperModelSpec.Fit.READY->"По оценке, ресурсов достаточно"
@@ -113,7 +113,7 @@ section('    private fun whisperModelDialog(){','    private fun recognizeWhispe
         val models=WhisperModelSpec.models.sortedWith(compareBy<WhisperModelSpec.Model>{if(it.id==active?.id)0 else if(it.id==recommendation?.id)1 else if(fit(it)==WhisperModelSpec.Fit.READY)2 else 3}.thenBy{it.size})
         val actions=models.map{spec->
             val prefix=when(spec.id){active?.id->"✓ ";recommendation?.id->"Подходит · ";else->""}
-            val suffix=if(fit(spec)!=WhisperModelSpec.Fit.READY)" · "+reason(fit(spec))else ""
+            val suffix=(if(spec.weakRussian)" · черновик RU" else "")+(if(fit(spec)!=WhisperModelSpec.Fit.READY)" · "+reason(fit(spec))else "")
             (prefix+spec.title+suffix) to {
                 val current=WhisperLocal.installed(this)
                 val fresh=memory()
@@ -133,7 +133,7 @@ section('    private fun whisperModelDialog(){','    private fun recognizeWhispe
                 sheet(spec.title,summary,choices)
             }
         }
-        val summary="Установлена: "+(active?.title?:"нет")+"\nСвободно ОЗУ: "+(info.availMem/1048576)+" МиБ · место: "+(disk/1048576)+" МиБ\n"+(recommendation?.let{"Для русского по QA30: "+it.id}?:"Сейчас нет модели, проходящей проверку ресурсов")
+        val summary="Установлена: "+(active?.title?:"нет")+"\nСвободно ОЗУ: "+(info.availMem/1048576)+" МиБ · место: "+(disk/1048576)+" МиБ\n"+(recommendation?.let{"Для русского: "+it.id+" (прошла базовый тест речи; пение не проверено)"}?:"Нет модели с подтверждённым базовым порогом RU и достаточными ресурсами. Лёгкие модели доступны как черновик.")
         sheet("Распознавание вокала",summary,actions+listOf("Импорт файла" to {whisperPicker.launch(arrayOf("*/*"))}))
     }
 ''')
@@ -154,7 +154,7 @@ start=s.index('    private fun recognizeWhisper(');end=s.index('\n    private fu
 part=s[start:end]
 anchor='.setPositiveButton("Распознать"){'
 assert part.count(anchor)==1
-part=part.replace(anchor,r'''.apply{if(codes[i]=="ru"&&WhisperLocal.installed(this@MainActivity)?.weakRussian==true)setNeutralButton("Точнее…"){_,_->recognizeWhisperQuality(t,original,stem,before,targetBefore)}}.setPositiveButton("Распознать"){''')
+part=part.replace(anchor,r'''.apply{if(codes[i]=="ru"&&WhisperLocal.installed(this@MainActivity)?.weakRussian==true){setMessage("Установленная модель даёт много ошибок даже на тестовой русской речи. Для русского вокала выбирайте более сильную модель; текущий вариант — только черновик. Аудио не отправляется в сеть.");setNeutralButton("Точнее…"){_,_->recognizeWhisperQuality(t,original,stem,before,targetBefore)}}}.setPositiveButton(if(codes[i]=="ru"&&WhisperLocal.installed(this@MainActivity)?.weakRussian==true)"Черновик" else "Распознать"){''')
 s=s[:start]+part+s[end:]
 helper=r'''
     private fun recognizeWhisperQuality(t:Track,original:Track,stem:StemEngine.Bundle?,before:String,targetBefore:String){

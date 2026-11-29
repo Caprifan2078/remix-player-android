@@ -19,9 +19,9 @@ object WhisperModelSpec {
         fun fixedTemperature(language:String,hasStem:Boolean)=language=="ru"&&!hasStem&&id=="base"
         val weakRussian get()=id in listOf("tiny","base-q5_1","base")
         val russianAdvice get()=when(id){
-            "tiny"->"Русская синтетическая речь (QA35): 7 ошибок из 7; только черновик"
-            "base-q5_1"->"Русская синтетическая речь (QA35): 6 ошибок из 7; только черновик"
-            "base"->"Русская синтетическая речь (QA35): 4 ошибки из 7; только черновик"
+            "tiny"->"Русская синтетическая речь (QA38): 7 ошибок из 7; только черновик"
+            "base-q5_1"->"Русская синтетическая речь (QA38): 6 ошибок из 7; только черновик"
+            "base"->"Русская синтетическая речь (QA38): 3 ошибки из 7; на второй фразе 6 из 10; только черновик"
             "small-q5_1"->"Русская синтетическая речь (QA35): 3 ошибки из 7"
             "small"->"Русская синтетическая речь (QA35): 2 ошибки из 7"
             "medium-q5_0"->"Русская синтетическая речь (QA35): 1 ошибка из 7"
@@ -52,7 +52,7 @@ object WhisperModelSpec {
         Model("large-v3-turbo-q5_0",574041195L,"394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",3072L*1024*1024,"0b364b566045a405be7225ee1e415a073e04da77"),
         Model("large-v3-q5_0",1081140203L,"d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1",4096L*1024*1024,"fb5ed9369c26eaf08392504d8446da431e0fffb9")
     )
-    data class DecodeProfile(val beam:Int,val rawInput:Boolean,val russianPrompt:Boolean=false,val noTemperatureFallback:Boolean=false,val speechEmphasis:Boolean=false){
+    data class DecodeProfile(val beam:Int,val rawInput:Boolean,val russianPrompt:Boolean=false,val noTemperatureFallback:Boolean=false,val speechEmphasis:Boolean=false,val directPcm:Boolean=false){
         init{require(beam in listOf(1,3,5))}
     }
     /** Experimental, length-preserving mild high-frequency emphasis. Disabled is identity. */
@@ -92,6 +92,9 @@ object WhisperModelSpec {
         return russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
             .filter{!it.weakRussian&&it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
     }
+    /** Never advertise a failed Russian smoke model as a quality recommendation. */
+    fun recommendRussian(availableRam:Long,lowMemory:Boolean,freeStorage:Long,installedId:String?):Model? =
+        russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}.firstOrNull{!it.weakRussian&&fit(it,availableRam,lowMemory,freeStorage,installedId)==Fit.READY}
     fun qualityRetry(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):Model? =
         qualityOptions(current,availableRam,lowMemory,freeStorage).firstOrNull()
     val maxBytes get()=models.maxOf{it.size}

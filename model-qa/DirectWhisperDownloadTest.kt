@@ -215,7 +215,7 @@ class DirectWhisperDownloadTest {
                         val uri=FileProvider.getUriForFile(c,"app.remix.player.files",file)
                         var directSeen=false
                         val start=android.os.SystemClock.elapsedRealtime()
-                        val profile=WhisperModelSpec.DecodeProfile(beam,spec.preserveInput("ru",false),spec.russianPrompt("ru"),spec.fixedTemperature("ru",false))
+                        val profile=WhisperModelSpec.DecodeProfile(beam,spec.preserveInput("ru",false),spec.russianPrompt("ru"),spec.fixedTemperature("ru",false),directPcm=direct)
                         val result=WhisperLocal.transcribeProfile(c,uri,null,"ru",profile){if(it=="Whisper · PCM 16 кГц")directSeen=true;println(it)}
                         assertEquals("Unexpected audio pipeline: $name",direct,directSeen)
                         val parsed=Lrc.parse(result)

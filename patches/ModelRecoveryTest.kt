@@ -1,6 +1,14 @@
 package app.remix.player
 import java.net.URI
 fun main(){
+ val mibQa39=1024L*1024
+ check(WhisperModelSpec.recommendRussian(1024*mibQa39,false,8*1024*mibQa39,"tiny")==null)
+ check(WhisperModelSpec.recommendRussian(2*1024*mibQa39,false,8*1024*mibQa39,"tiny")?.id=="small")
+ check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,false,0,"base")==null)
+ check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,false,0,"small")?.id=="small")
+ check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,true,8*1024*mibQa39,null)==null)
+ check(!WhisperModelSpec.DecodeProfile(1,false).directPcm)
+ println("PASS: conservative Russian quality recommendation and diagnostic PCM default")
  for(m in WhisperModelSpec.models){
   check(m.fixedTemperature("ru",false)==(m.id=="base"))
   check(!m.fixedTemperature("ru",true)&&!m.fixedTemperature("en",false)&&!m.fixedTemperature("auto",false))
