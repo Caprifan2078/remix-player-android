@@ -376,20 +376,21 @@ edit('MainActivity.kt','compactTransport.visibility=if(full)View.GONE else View.
 edit('MainActivity.kt','seek.visibility=if(full)View.VISIBLE else View.GONE','seek.visibility=if(player)View.VISIBLE else View.GONE;miniSeek.visibility=if(player)View.GONE else View.VISIBLE')
 edit('MainActivity.kt','timeRow.visibility=if(full)View.VISIBLE else View.GONE','timeRow.visibility=View.VISIBLE')
 edit('MainActivity.kt','transportControls.visibility=if(full)View.VISIBLE else View.GONE','transportControls.visibility=if(player)View.VISIBLE else View.GONE')
-edit('MainActivity.kt','compactTransport.addView(compactPlay);compactTransport.addView(iconButton','compactTransport.addView(iconButton(android.R.drawable.ic_media_previous,"Предыдущая композиция"){stopPreview();controller?.seekToPrevious()});compactTransport.addView(compactPlay);compactTransport.addView(iconButton')
+edit('MainActivity.kt','compactTransport.addView(compactPlay);compactTransport.addView(iconButton','compactTransport.addView(iconButton(R.drawable.remix_previous,"Предыдущая композиция"){stopPreview();controller?.seekToPrevious()});compactTransport.addView(compactPlay);compactTransport.addView(iconButton')
 print("PASS: device feedback navigation and mini transport")
 
 # Native in-app compact seek bar and bounded mini cover lookup using the existing artwork cache.
 shutil.copyfile(Path(__file__).parent/'MiniArtworkGate.kt',src/'MiniArtworkGate.kt')
 edit('MainActivity.kt','    private lateinit var compactTransport:LinearLayout',r'''    private lateinit var miniCover:ImageView
     private lateinit var miniArtist:TextView
+    private lateinit var miniInfo:LinearLayout
     private lateinit var miniSeek:SeekBar
     private val miniArtworkGate=MiniArtworkGate()
     private fun syncMiniArtwork(key:String?){
         if(!::miniCover.isInitialized)return
-        if(miniArtworkGate.select(key))miniCover.setImageResource(R.drawable.remix_artwork)
+        if(miniArtworkGate.select(key)){miniCover.scaleType=ImageView.ScaleType.CENTER_INSIDE;miniCover.setImageResource(R.drawable.remix_artwork)}
         if(key==null||miniArtworkGate.resolved)return
-        coverCache.get(key)?.let{miniCover.setImageBitmap(it);miniArtworkGate.resolve(key);return}
+        coverCache.get(key)?.let{miniCover.scaleType=ImageView.ScaleType.CENTER_CROP;miniCover.setImageBitmap(it);miniArtworkGate.resolve(key);return}
         if(missingCovers.get(key)!=null){miniArtworkGate.resolve(key);return}
         if(!uiStarted||isDestroyed||!miniArtworkGate.start(key))return
         try{
@@ -416,10 +417,10 @@ edit('MainActivity.kt','    private lateinit var compactTransport:LinearLayout',
         }catch(e:java.util.concurrent.RejectedExecutionException){miniArtworkGate.finish(key)}
     }
     private lateinit var compactTransport:LinearLayout''')
-edit('MainActivity.kt','compactTransport.addView(now,weight());bar.addView(compactTransport);now.minimumHeight=dp(48);',r'''miniCover=ImageView(this).apply{setImageResource(R.drawable.remix_artwork);scaleType=ImageView.ScaleType.CENTER_CROP;contentDescription="Обложка текущей песни";background=rounded(surface,8);clipToOutline=true;setOnClickListener{now.performClick()}}
+edit('MainActivity.kt','compactTransport.addView(now,weight());bar.addView(compactTransport);now.minimumHeight=dp(48);',r'''miniCover=ImageView(this).apply{setImageResource(R.drawable.remix_artwork);scaleType=ImageView.ScaleType.CENTER_INSIDE;contentDescription="Обложка текущей песни";background=rounded(surface,8);clipToOutline=true;setOnClickListener{miniInfo.performClick()}}
         compactTransport.addView(miniCover,LinearLayout.LayoutParams(dp(44),dp(44)).apply{marginEnd=dp(8)})
-        val miniInfo=column();now.minimumHeight=0;now.textSize=14f
-        miniArtist=label("",11,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;setOnClickListener{now.performClick()}}
+        miniInfo=column();miniInfo.minimumHeight=dp(48);miniInfo.gravity=Gravity.CENTER_VERTICAL;now.minimumHeight=0;now.textSize=14f
+        miniArtist=label("",11,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
         miniInfo.addView(now);miniInfo.addView(miniArtist);compactTransport.addView(miniInfo,weight());bar.addView(compactTransport);
         miniSeek=SeekBar(this).apply{
             max=1000;contentDescription="Перемотка мини-плеера"
