@@ -439,3 +439,80 @@ edit('MainActivity.kt','        compactPlay.contentDescription=if(play.text.toSt
             if(cached!=null&&miniCover.drawable !is android.graphics.drawable.BitmapDrawable)miniCover.setImageBitmap(cached)
         }''')
 print("PASS: compact metadata, real seek bar and artwork")
+
+# QA51: no 2000-track retention limit in local history. Migrate legacy JSON once,
+# update a single indexed row per checkpoint; keep archive parsing limits separate.
+(src/'StatsStore.kt').write_text(r'''
+package app.remix.player
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+
+internal class ListeningHistoryDb(context:Context,name:String,private val migrate:Boolean=false):
+    SQLiteOpenHelper(context.applicationContext,name,null,1) {
+    private val app=context.applicationContext
+    override fun onCreate(db:SQLiteDatabase){
+        db.execSQL("CREATE TABLE listening (id TEXT PRIMARY KEY NOT NULL, played INTEGER NOT NULL, last INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX listening_last ON listening(last DESC)")
+        if(migrate){
+            val raw=app.getSharedPreferences("listening_stats",Context.MODE_PRIVATE).getString("entries","[]")
+            val entries=runCatching{val a=JSONArray(raw);ListeningStats.recover(a.length()){val o=a.getJSONObject(it);ListeningStats.Entry(o.getString("id"),o.getLong("ms"),o.getLong("last"))}}.getOrDefault(emptyList())
+            for(e in entries)merge(db,e)
+        }
+    }
+    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){error("Unsupported history database version")}
+    private fun valid(e:ListeningStats.Entry)=e.id.isNotBlank()&&e.id.length<=8192&&e.playedMs>0&&e.lastMs>=0
+    private fun values(id:String,played:Long,last:Long)=ContentValues().apply{put("id",id);put("played",played);put("last",last)}
+    private fun merge(db:SQLiteDatabase,e:ListeningStats.Entry){
+        if(!valid(e))return
+        db.insertWithOnConflict("listening",null,values(e.id,e.playedMs,e.lastMs),SQLiteDatabase.CONFLICT_IGNORE)
+        db.execSQL("UPDATE listening SET played=max(played,?),last=max(last,?) WHERE id=?",arrayOf<Any>(e.playedMs,e.lastMs,e.id))
+    }
+    fun record(id:String,elapsed:Long,now:Long){
+        if(!valid(ListeningStats.Entry(id,elapsed,now))||elapsed>15000L)return
+        val db=writableDatabase
+        db.beginTransaction()
+        try{
+            db.insertWithOnConflict("listening",null,values(id,0,now),SQLiteDatabase.CONFLICT_IGNORE)
+            db.execSQL("UPDATE listening SET played=CASE WHEN played>? THEN ? ELSE played+? END,last=max(last,?) WHERE id=?",
+                arrayOf<Any>(Long.MAX_VALUE-elapsed,Long.MAX_VALUE,elapsed,now,id))
+            db.setTransactionSuccessful()
+        }finally{db.endTransaction()}
+    }
+    fun importRows(entries:List<ListeningStats.Entry>){
+        val db=writableDatabase;db.beginTransaction()
+        try{entries.forEach{merge(db,it)};db.setTransactionSuccessful()}finally{db.endTransaction()}
+    }
+    fun read():List<ListeningStats.Entry>{
+        val entries=ArrayList<ListeningStats.Entry>()
+        readableDatabase.query("listening",arrayOf("id","played","last"),null,null,null,null,"last DESC,id ASC").use{c->
+            while(c.moveToNext())entries.add(ListeningStats.Entry(c.getString(0),c.getLong(1),c.getLong(2)))
+        }
+        return entries
+    }
+}
+
+object StatsStore {
+    @Volatile var revision=0L;private set
+    @Volatile private var instance:ListeningHistoryDb?=null
+    @Synchronized private fun store(context:Context)=instance?:ListeningHistoryDb(context,"remix-listening.db",true).also{instance=it}
+    // Bounded work per listening checkpoint; no full history serialization.
+    fun record(context:Context,id:String,elapsed:Long,now:Long){
+        runCatching{store(context).record(id,elapsed,now)}.onFailure{android.util.Log.w("RemixHistory","History write failed",it)}
+    }
+    @Synchronized fun importHistory(context:Context,incoming:List<ListeningStats.Entry>){
+        store(context).importRows(incoming);revision++
+    }
+    fun read(context:Context):List<ListeningStats.Entry> = runCatching{store(context).read()}.onFailure{android.util.Log.w("RemixHistory","History read failed",it)}.getOrDefault(emptyList())
+    // Compatibility with existing callers: merge instead of deleting unseen rows.
+    fun save(context:Context,entries:List<ListeningStats.Entry>){importHistory(context,entries)}
+}
+''')
+edit('PlaybackService.kt','if(lastPlaying&&lastId!=null&&delta in 1..15000){history=ListeningStats.add(history,lastId!!,delta,System.currentTimeMillis());StatsStore.save(this,history)}','if(lastPlaying&&lastId!=null&&delta in 1..15000){StatsStore.record(this,lastId!!,delta,System.currentTimeMillis())}')
+edit('MainActivity.kt','История ограничена последними 2000 версиями.','История хранится локально без автоматического удаления.')
+edit('MainActivity.kt','    private fun historyScreen(){','    private var historyPage=50\n    private fun historyScreen(){')
+edit('MainActivity.kt','entries.take(50).forEach(::addEntry)','entries.take(historyPage).forEach(::addEntry);if(entries.size>historyPage)body.addView(btn("Показать ещё 50"){historyPage=(historyPage+50).coerceAtMost(entries.size);render()})')
+print("PASS: persistent indexed listening statistics and paging")
