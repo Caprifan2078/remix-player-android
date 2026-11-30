@@ -181,7 +181,11 @@ helper=r'''
                     sheet(tag,full.take(12000)+(if(full.length>12000)"\n… (предпросмотр сокращён)" else ""),listOf("Сохранить этот черновик" to {saveCandidate(raw,tag)}))
                 }
             }
-            sheet("Результаты распознавания","Выберите и прочитайте текст перед сохранением. Модели могут ошибаться; прежний текст пока не изменён.",actions)
+            val compare=if(before.isNotBlank())listOf<Pair<String,()->Unit>>("Прежний текст · оставить без изменений" to {
+                val text=Lrc.parse(before).joinToString("\n"){WordLyrics.parse(it).text}.ifBlank{before}
+                sheet("Прежний текст",text.take(12000)+(if(text.length>12000)"\n… (предпросмотр сокращён)" else ""),listOf("Оставить прежний текст" to {toast("Прежний текст не изменён")}))
+            })else emptyList()
+            sheet("Результаты распознавания","Сравните с прежним текстом и выберите лучший вариант. Модели могут ошибаться; ничего не заменяется автоматически.",compare+actions)
         }
         val actions=options.mapIndexed{index,spec->
             val tag=if(index==0)"Подходит · " else if(spec.id=="small-q5_1")"Меньше загрузка · " else ""
