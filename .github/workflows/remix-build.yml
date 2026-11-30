@@ -114,6 +114,15 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/diagnostics"
           bash scripts/build-mp3-android.sh 2>&1 | tee "$GITHUB_WORKSPACE/diagnostics/mp3.log"
           bash scripts/build-whisper-android.sh 2>&1 | tee "$GITHUB_WORKSPACE/diagnostics/whisper.log"
+      - name: Reduce Whisper native size without altering runtime bytes
+        working-directory: source/RemixPlayer_v0.66
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          tool="$sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy"
+          test -x "$tool"
+          python3 "$GITHUB_WORKSPACE/patches/strip-whisper-debug.py" "$tool" app/src/main | tee "$GITHUB_WORKSPACE/diagnostics/whisper-size.log"
       - name: Compile application
         working-directory: source/RemixPlayer_v0.66
         run: |
@@ -121,6 +130,22 @@ jobs:
           gradle --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/diagnostics/assemble.log"
           test -s app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk | tee "$GITHUB_WORKSPACE/diagnostics/apk.sha256"
+      - name: Confirm stripped Whisper binaries were packaged
+        working-directory: source/RemixPlayer_v0.66
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, runpy, zipfile
+          verify=runpy.run_path(os.environ["GITHUB_WORKSPACE"]+"/patches/strip-whisper-debug.py")["runtime_image"]
+          with zipfile.ZipFile("app/build/outputs/apk/debug/app-debug.apk") as apk:
+              for abi in ("arm64-v8a","x86_64"):
+                  path,= [p for p in pathlib.Path("app/src/main").rglob("libremixwhisper.so") if p.parent.name==abi]
+                  original=path.read_bytes()
+                  packaged=apk.read("lib/"+abi+"/libremixwhisper.so")
+                  assert len(packaged)<=len(original), "Packaged library grew"
+                  assert verify(original)==verify(packaged), "Packaged runtime data changed"
+                  print(abi, len(packaged), "bytes; packaged runtime verified")
+          PY
       - name: Save APK before further checks
         uses: actions/upload-artifact@v4
         with:
