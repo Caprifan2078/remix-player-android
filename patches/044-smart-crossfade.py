@@ -263,6 +263,7 @@ import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import androidx.media3.session.SessionError
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -304,17 +305,17 @@ internal open class SystemMediaControls(context:Context):MediaSession.Callback {
     override fun onCustomCommand(session:MediaSession,controller:MediaSession.ControllerInfo,customCommand:SessionCommand,args:Bundle):ListenableFuture<SessionResult>{
         val command=customCommand.customAction
         if(command!=SPEED&&command!=EFFECT)return super.onCustomCommand(session,controller,customCommand,args)
-        if(!allowedController(controller))return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+        if(!allowedController(controller))return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
         val p=session.player
         if(!SystemMediaPolicy.allowed(p.currentMediaItem?.mediaId,MixerSession.active||p.playerError!=null,p.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)))
-            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_INVALID_STATE))
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
         val preset=if(command==SPEED){
             val speed=SystemMediaPolicy.nextSpeed(p.playbackParameters.speed)
             if(speed==1f)Presets.all.first()else Preset("Скорость ×"+speed,speed,1f)
         }else{
             val name=SystemMediaPolicy.nextEffect(Presets.active.name,Presets.all.map{it.name}.toSet())
             Presets.all.firstOrNull{it.name==name}
-        }?:return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+        }?:return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         Presets.active=preset
         p.playbackParameters=PlaybackParameters(preset.speed,preset.pitch)
         PulseWidget.refresh(app)
