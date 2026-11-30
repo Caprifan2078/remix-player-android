@@ -61,7 +61,7 @@ replace('private fun settingsScreen(){heading("Настройки и памят�
 replace('        mainNav.visibility=if(player)View.GONE else View.VISIBLE','''        if(::libraryTabs.isInitialized){libraryTabs.visibility=if(screen=="Музыка"&&tabsEnabled())View.VISIBLE else View.GONE
             if(libraryTabs.visibility==View.VISIBLE){val selected=if(selectedPlaylist!=null)2 else if(categoryMode==2)1 else 0;for(i in 0 until libraryTabs.childCount)(libraryTabs.getChildAt(i) as Button).setTextColor(if(i==selected)accent else muted)}}''')
 replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Long=if(MixerSession.active)(MixerSession.request?.frames?:0L)*1000L/44100L else (controller?.duration?:0L).coerceAtLeast(0)
-    private fun lyricSearchCurrent(t:Track,revision:String):Boolean{
+    private fun lyricSearchCurrent(t:Track,revision:Any?):Boolean{
         val live=libraryIndex.get(t.uri)?:return false
         return !isDestroyed&&uiStarted&&screen=="Текст"&&lyricRevision(live)==revision&&(libraryIndex.get(MixerSession.request?.source)?:current())?.uri==t.uri
     }
@@ -139,7 +139,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
             }
         }
     }
-    private fun showLyricSearchResults(t:Track,revision:String,title:String,artist:String,rows:List<LyricsLookup.Result>){
+    private fun showLyricSearchResults(t:Track,revision:Any?,title:String,artist:String,rows:List<LyricsLookup.Result>){
         if(!lyricSearchCurrent(t,revision))return
         val dialog=android.app.Dialog(this);val panel=lyricSearchPanel()
         val header=row();header.addView(label("Результаты поиска",21,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
@@ -165,7 +165,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         panel.addView(label("Разница длительности может означать другой монтаж, а не только скорость. Тайминги изменяются лишь при подтверждении.",12,muted))
         showLyricPanel(dialog,panel)
     }
-    private fun chooseLyricResult(t:Track,revision:String,r:LyricsLookup.Result){
+    private fun chooseLyricResult(t:Track,revision:Any?,r:LyricsLookup.Result){
         if(!lyricSearchCurrent(t,revision)){toast("Композиция или текст изменились");return}
         val ms=lyricSearchTargetMs();val known=libraryIndex.get(t.uri)?.tempoRatio
         val synced=r.synced
