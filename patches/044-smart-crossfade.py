@@ -55,9 +55,9 @@ assert s.count('"Настройки"->settingsScreen()')==1
 s=s.replace('"Настройки"->settingsScreen()','"Настройки"->{settingsScreen();groupSettings()}')
 anchor='    private fun settingsScreen(){'
 assert s.count(anchor)==1
-s=s.replace(anchor,r'''    private val expandedSettings=mutableSetOf<String>()
+s=s.replace(anchor,r'''    private var settingsPage:String?=null
     private fun groupSettings(){
-        if(stemBusy)return
+        if(stemBusy&&settingsPage==null)return
         val views=(0 until body.childCount).map{body.getChildAt(it)}
         fun text(v:View)= (v as? TextView)?.text?.toString().orEmpty()
         val backup=views.indexOfFirst{it===backupStatus}
@@ -66,31 +66,54 @@ s=s.replace(anchor,r'''    private val expandedSettings=mutableSetOf<String>()
         if(backup<0||models<=backup||storage<=models)return
         val tail=views.indexOfFirst{text(it)=="← Музыка"}.takeIf{it>storage}?:views.size
         val groups=listOf(
-            Triple("Резервные копии","Создание и восстановление архива",views.subList(backup,models)),
-            Triple("Модели и нейросети","Whisper, Vosk, AST, Demucs и MERT",views.subList(models,storage)),
+            Triple("Импорт и экспорт","Создание и восстановление архива",views.subList(backup,models)),
+            Triple("Модели и нейросети","Тексты песен, вокал, жанры и похожая музыка",views.subList(models,storage)),
             Triple("Хранилище и кеш","Файлы, объём и очистка",views.subList(storage,tail))
         )
+        val page=settingsPage
+        if(page!=null){
+            val chosen=groups.firstOrNull{it.first==page}
+            if(chosen==null){settingsPage=null;render();return}
+            body.removeAllViews()
+            body.addView(iconButton(R.drawable.remix_back,"Назад к настройкам"){settingsPage=null;render()})
+            heading(chosen.first)
+            body.addView(label(chosen.second,14,muted))
+            for(view in chosen.third){
+                if(page=="Модели и нейросети"&&view is TextView){
+                    val old=view.text.toString()
+                    val readable=when{
+                        old=="Модели на устройстве"->"Нейросети на устройстве"
+                        old.startsWith("Whisper ·") -> "Распознавание текста песни · "+old.substringAfter(" · ")
+                        old.startsWith("MERT:")->"Похожая музыка: "+old.substringAfter(":").trim()
+                        old=="Импорт / замена MERT ONNX"->"Установить модель похожей музыки из файла"
+                        old=="Каталог моделей · скачать"->"Скачать модели"
+                        old.startsWith("Разделение ONNX:")->"Разделение голоса и инструментов: "+old.substringAfter(":").trim()
+                        old=="Импорт ONNX-модели"->"Установить модель разделения из файла"
+                        old=="Скачать ONNX по ссылке и SHA-256"->"Скачать модель по ссылке (для опытных)"
+                        old.startsWith("AST:")->"Определение жанра: "+old.substringAfter(":").trim()
+                        old.startsWith("Vosk:")->"Распознавание речи (резерв): "+old.substringAfter(":").trim()
+                        old=="Импорт / замена Vosk ZIP"->"Установить резервную модель из файла"
+                        else->old
+                    }
+                    if(old!=readable)view.text=readable
+                }
+                body.addView(view)
+            }
+            return
+        }
         for(i in views.lastIndex downTo backup)body.removeView(views[i])
-        for((name,summary,children) in groups){
-            val panel=column()
-            for(view in children)panel.addView(view)
-            panel.visibility=if(name in expandedSettings)View.VISIBLE else View.GONE
+        for((name,summary,_) in groups){
             val toggle=row().apply{
                 background=rounded(surface,14);minimumHeight=dp(64);gravity=Gravity.CENTER_VERTICAL
                 setPadding(dp(14),dp(8),dp(12),dp(8));isClickable=true;isFocusable=true
             }
             val titles=column();titles.addView(label(name,16,Color.WHITE,true));titles.addView(label(summary,12,muted))
             toggle.addView(titles,weight())
-            val glyph=ImageView(this).apply{setImageResource(R.drawable.remix_chevron);setColorFilter(muted);rotation=if(name in expandedSettings)90f else 0f;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
+            val glyph=ImageView(this).apply{setImageResource(R.drawable.remix_chevron);setColorFilter(muted);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
             toggle.addView(glyph,LinearLayout.LayoutParams(dp(24),dp(24)))
-            fun state(){toggle.contentDescription=name+if(name in expandedSettings)", раскрыто" else ", свернуто"}
-            state();toggle.setOnClickListener{
-                if(!expandedSettings.add(name))expandedSettings.remove(name)
-                panel.visibility=if(name in expandedSettings)View.VISIBLE else View.GONE
-                glyph.animate().cancel();glyph.animate().rotation(if(name in expandedSettings)90f else 0f).setDuration(160L).start();state()
-            }
+            toggle.contentDescription=name
+            toggle.setOnClickListener{settingsPage=name;render()}
             body.addView(toggle,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
-            body.addView(panel)
         }
     }
     private fun settingsScreen(){''',1)
@@ -344,3 +367,14 @@ qa.write_text(q.replace(anchor,r'''    @Test fun systemMediaPolicyCyclesAndRejec
     }
 '''+anchor))
 print('PASS: system media callback and two custom actions wired to the existing session')
+
+# QA51 device feedback: a single navigation menu; explicit subpage back.
+edit('MainActivity.kt','header.addView(iconButton(R.drawable.remix_settings,"Настройки"){screen="Настройки";render()});','')
+edit('MainActivity.kt','else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;','else if(screen=="Настройки"&&settingsPage!=null){settingsPage=null;render()}else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;')
+# Make normal mini-player seekable and identify the current song on lyrics screen too.
+edit('MainActivity.kt','compactTransport.visibility=if(full)View.GONE else View.VISIBLE','compactTransport.visibility=if(player)View.GONE else View.VISIBLE')
+edit('MainActivity.kt','seek.visibility=if(full)View.VISIBLE else View.GONE','seek.visibility=View.VISIBLE')
+edit('MainActivity.kt','timeRow.visibility=if(full)View.VISIBLE else View.GONE','timeRow.visibility=View.VISIBLE')
+edit('MainActivity.kt','transportControls.visibility=if(full)View.VISIBLE else View.GONE','transportControls.visibility=if(player)View.VISIBLE else View.GONE')
+edit('MainActivity.kt','compactTransport.addView(compactPlay);compactTransport.addView(iconButton','compactTransport.addView(iconButton(android.R.drawable.ic_media_previous,"Предыдущая композиция"){stopPreview();controller?.seekToPrevious()});compactTransport.addView(compactPlay);compactTransport.addView(iconButton')
+print("PASS: device feedback navigation and mini transport")
