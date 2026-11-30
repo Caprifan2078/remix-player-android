@@ -9,10 +9,20 @@ s=p.read_text()
 # Promote the render-local view to a MainActivity field instead of duplicating UI state.
 anchor='    private lateinit var miniCover:ImageView'
 assert s.count(anchor)==1,("mini-player field anchor",s.count(anchor))
-assert 'private lateinit var now:TextView' not in s
 s,n=re.subn(r'\bval\s+now\s*=', 'now=', s, count=1)
 assert n==1,("expected exactly one render-local now title view",n)
-s=s.replace(anchor,'    private lateinit var now:TextView\n'+anchor,1)
+# Reuse an existing MainActivity field if one is already present; never create a duplicate.
+field=r'(?m)^ {4}private\\s+lateinit\\s+var\\s+now\\s*:\\s*TextView\\b'
+fields=re.findall(field,s)
+assert len(fields)<=1,("duplicate MainActivity now fields",len(fields))
+if not fields:
+    s=s.replace(anchor,'    private lateinit var now:TextView\\n'+anchor,1)
+
+# Give every actual playback transport control the Android minimum touch target.
+old='transportControls=controls;bar.addView(controls);installLibraryTabs();installDrawer(nav)'
+new='transportControls=controls;bar.addView(controls);transportControls.minimumHeight=dp(48);for(i in 0 until transportControls.childCount){val child=transportControls.getChildAt(i);child.minimumWidth=dp(48);child.minimumHeight=dp(48)};installLibraryTabs();installDrawer(nav)'
+assert s.count(old)==1,("playback transport row",s.count(old))
+s=s.replace(old,new,1)
 
 # Android accessibility target: all mini-player interactive controls get at least 48dp.
 old='miniCover=ImageView(this).apply{'
