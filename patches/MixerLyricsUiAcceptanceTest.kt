@@ -49,7 +49,7 @@ class MixerLyricsUiAcceptanceTest {
     private fun texts():List<TextView> = activity()?.window?.decorView?.let{views(it).filterIsInstance<TextView>().toList()}.orEmpty()
     private fun button(text:String):Button?=texts().filterIsInstance<Button>().firstOrNull{it.text.toString()==text&&it.isShown&&it.isEnabled}
     private fun click(text:String){
-        main{if(button(text)==null&&text in listOf("Музыка","Версии","Студия","Текст","Загрузки")){
+        main{if(button(text)==null&&text in listOf("Музыка","Версии","Студия","Текст","Онлайн","Настройки и память")){
             val menu=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription=="Меню навигации"}}
             if(menu!=null)assertTrue(menu.performClick())
         }}
@@ -223,6 +223,28 @@ class MixerLyricsUiAcceptanceTest {
             capture("drawer-library-after-routes")
         }
     }
+    @Test fun miniPlayerTouchTargetsAreAtLeast48Dp(){
+        fixture { p->
+            click("Музыка")
+            fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription==desc}}
+            await("Mini-player controls missing"){control("Обложка текущей песни")!=null&&control("Перемотка мини-плеера")!=null&&control("Предыдущая композиция")!=null&&control("Открыть экран воспроизведения")!=null}
+            main{
+                val density=activity()!!.resources.displayMetrics.density
+                val min=(48*density).toInt()
+                val cover=control("Обложка текущей песни")!!
+                val seek=control("Перемотка мини-плеера")!!
+                val previous=control("Предыдущая композиция")!!
+                val title=control("Открыть экран воспроизведения")!!
+                assertTrue("Mini cover touch target below 48dp: ${cover.width}x${cover.height}",cover.width>=min&&cover.height>=min)
+                assertTrue("Mini seek target below 48dp: ${seek.width}x${seek.height}",seek.height>=min)
+                assertTrue("Previous target below 48dp: ${previous.width}x${previous.height}",previous.width>=min&&previous.height>=min)
+                assertTrue("Title target below 48dp: ${title.width}x${title.height}",title.height>=min)
+                val row=cover.parent as? ViewGroup ?: error("Mini-player row is not a ViewGroup")
+                assertTrue("Mini-player row below 48dp",row.height>=min)
+            }
+            main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
+        }
+    }
     @Test fun compactLibraryAndExpandedPlayerHaveOneTitleAndVisibleSeek(){
         fixture { p->
             click("Музыка")
@@ -297,13 +319,14 @@ class MixerLyricsUiAcceptanceTest {
                 await("Quick preset not applied",2000){Presets.active.name==target&&p.playbackParameters.speed==Presets.active.speed}
                 main{assertSame("Applying preset rebuilt artwork",cover,control("Обложка композиции"));assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
                 main{assertTrue(control("Назад к музыке")!!.performClick())}
-                await("Settings shortcut missing"){control("Настройки")!=null}
-                main{assertTrue(control("Настройки")!!.performClick())}
-                await("Settings groups not shown"){control("Модели и нейросети, свернуто")!=null&&control("Резервные копии, свернуто")!=null&&control("Хранилище и кеш, свернуто")!=null}
+                await("Library navigation menu missing"){control("Меню навигации")!=null}
+                main{assertTrue(control("Меню навигации")!!.performClick())}
+                click("Настройки и память")
+                await("Settings groups not shown"){control("Модели и нейросети")!=null&&control("Импорт и экспорт")!=null&&control("Хранилище и кеш")!=null}
                 main{assertTrue(texts().none{it.isShown&&it.text.toString().startsWith("Whisper · установить")})}
                 capture("settings-grouped")
-                main{assertTrue(control("Модели и нейросети, свернуто")!!.performClick())}
-                await("Models group did not expand"){control("Модели и нейросети, раскрыто")!=null&&texts().any{it.isShown&&it.text.toString()=="Модели на устройстве"}}
+                main{assertTrue(control("Модели и нейросети")!!.performClick())}
+                await("Models group did not open"){control("Назад к настройкам")!=null&&texts().any{it.isShown&&it.text.toString()=="Нейросети на устройстве"}&&texts().any{it.isShown&&it.text.toString()=="Модели и нейросети"}}
                 capture("settings-models")
             }finally{main{Presets.active=old;p.playbackParameters=androidx.media3.common.PlaybackParameters(old.speed,old.pitch)}}
         }

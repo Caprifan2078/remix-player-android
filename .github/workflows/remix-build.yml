@@ -20,7 +20,8 @@ permissions:
   contents: read
 concurrency:
   group: remix-build-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer PR commit supersedes stale expensive builds; keep main/push builds intact.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   SOURCE_ZIP: RemixPlayer_v0.66_source.zip
   SOURCE_SHA256: 8ebc8cf15b4bc7a34a674bc7a927d69fd54026f2bbf6289cf2fe4ad8dedf4ba2
@@ -83,6 +84,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/042-ui-refinement.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/043-player-gestures.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/044-smart-crossfade.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
           test -f "source/$PROJECT/app/build.gradle.kts"
@@ -234,6 +236,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/042-ui-refinement.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/043-player-gestures.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/044-smart-crossfade.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
@@ -378,6 +381,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/042-ui-refinement.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/043-player-gestures.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/044-smart-crossfade.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -454,6 +458,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/042-ui-refinement.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/043-player-gestures.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/044-smart-crossfade.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -537,6 +542,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/042-ui-refinement.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/043-player-gestures.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/044-smart-crossfade.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4

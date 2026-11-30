@@ -11,7 +11,7 @@ def tree():
 def tap(label):
     nodes=list(ET.fromstring(tree()).iter("node"))
     matches=[n for n in nodes if n.get("package")==pkg and n.get("clickable")=="true" and (n.get("text")==label or n.get("content-desc")==label)]
-    if not matches and label in {"Музыка","Версии","Студия","Текст","Загрузки"}:
+    if not matches and label in {"Музыка","Версии","Студия","Текст","Онлайн","Настройки и память"}:
         tap("Меню навигации")
         nodes=list(ET.fromstring(tree()).iter("node"))
         matches=[n for n in nodes if n.get("package")==pkg and n.get("clickable")=="true" and n.get("text")==label]
@@ -33,7 +33,7 @@ def capture(name,heading):
     print("PASS UI navigation:",name,flush=True)
 adb("shell","am","force-stop",pkg)
 adb("shell","am","start","-W","-n",pkg+"/.MainActivity")
-screens=[("01-library","Музыка","Моя музыка"),("02-versions","Версии","Версии песни"),("03-studio","Студия","Remix Studio"),("04-lyrics","Текст","Текст песни"),("05-downloads","Загрузки","Загрузки"),("06-settings","Настройки","Настройки и память")]
+screens=[("01-library","Музыка","Моя музыка"),("02-versions","Версии","Версии песни"),("03-studio","Студия","Remix Studio"),("04-lyrics","Текст","Текст песни"),("05-downloads","Онлайн","Онлайн"),("06-settings","Настройки и память","Настройки и память")]
 for name,label,heading in screens:
     tap(label)
     capture(name,heading)
