@@ -150,3 +150,33 @@ q=q.replace(anchor,r'''    @Test fun waveformGeometryIsReusedDuringPlayback(){
 '''+anchor)
 qa.write_text(q)
 print("PASS: cache waveform completeness with geometry; avoid duplicate invalidation and PCM buffer list allocation; handoff diagnostics and rendering regression installed")
+
+# QA46: thermal-aware Whisper workers, preserving all model and decode accuracy settings.
+# Add to existing pure Kotlin spec so the established JVM regression compiles it.
+edit('WhisperModelSpec.kt','    val maxBytes get()=models.maxOf{it.size}',r'''    fun whisperWorkerCount(cores:Int,powerSave:Boolean,thermalStatus:Int):Int {
+        val thermalCap=when(thermalStatus){2->2;3,4,5,6->1;else->4}
+        return minOf(cores.coerceIn(1,4),thermalCap,if(powerSave)2 else 4)
+    }
+    val maxBytes get()=models.maxOf{it.size}''')
+edit('WhisperLocal.kt','Runtime.getRuntime().availableProcessors().coerceIn(1,4),beam,','whisperWorkerCount(c),beam,')
+edit('WhisperLocal.kt','    private fun transcribeFile(',r'''    private fun whisperWorkerCount(c:Context):Int {
+        val pm=c.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        val save=runCatching{pm?.isPowerSaveMode?:false}.getOrDefault(false)
+        val thermal=if(android.os.Build.VERSION.SDK_INT>=29&&pm!=null)runCatching{pm.currentThermalStatus}.getOrDefault(-1) else -1
+        return WhisperModelSpec.whisperWorkerCount(Runtime.getRuntime().availableProcessors(),save,thermal)
+    }
+    private fun transcribeFile(''')
+test=root/'tests/WhisperModel62Test.kt'
+q=test.read_text()
+anchor='    check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,true,Long.MAX_VALUE).isEmpty())'
+assert q.count(anchor)==1
+test.write_text(q.replace(anchor,anchor+r'''
+    for(cores in -16..256)for(save in listOf(false,true))for(thermal in -2..8){
+        val expected=minOf(cores.coerceIn(1,4),if(save)2 else 4,when(thermal){2->2;3,4,5,6->1;else->4})
+        check(WhisperModelSpec.whisperWorkerCount(cores,save,thermal)==expected)
+    }
+    check(WhisperModelSpec.whisperWorkerCount(8,false,0)==4)
+    check(WhisperModelSpec.whisperWorkerCount(8,true,0)==2)
+    check(WhisperModelSpec.whisperWorkerCount(8,false,3)==1)
+'''))
+print('PASS: adaptive Whisper worker ceiling; no new services or model/decode gate changes')
