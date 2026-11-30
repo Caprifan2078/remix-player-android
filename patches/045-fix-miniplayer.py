@@ -8,13 +8,13 @@ s=p.read_text()
 # QA51/52: patch 044 leaves the mini-seekbar initializer joined to the next
 # now.contentDescription statement. Replace the whole sequence atomically.
 old='};bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(32)))now.contentDescription'
-new='};miniSeek.minimumHeight=dp(48);bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(48)));miniInfo.contentDescription'
+new='};miniSeek.minimumHeight=dp(48);miniTimeline=row();miniTimeline.gravity=Gravity.CENTER_VERTICAL;miniTimeline.addView(miniSeek,LinearLayout.LayoutParams(0,dp(48),1f));bar.addView(miniTimeline);miniInfo.contentDescription'
 assert s.count(old)==1,("mini-player statement separator",s.count(old))
 s=s.replace(old,new,1)
 
 # One accessible title+artist target, rather than a 48dp title plus a separate tiny artist target.
 old='now.minimumHeight=0;now.textSize=14f'
-new='now.minimumHeight=0;now.minHeight=0;now.textSize=14f;now.setPadding(0,0,0,0);now.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO'
+new='now.minimumHeight=0;now.minHeight=0;now.textSize=14f;now.setPadding(0,0,0,0);now.setSingleLine(false);now.maxLines=2;now.ellipsize=android.text.TextUtils.TruncateAt.END;now.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO'
 assert s.count(old)==1,("mini-player title target",s.count(old))
 s=s.replace(old,new,1)
 
@@ -36,6 +36,22 @@ s=s.replace(old,'compactTransport.minimumHeight=dp(48)\n        miniCover=ImageV
 old='compactTransport.addView(miniCover,LinearLayout.LayoutParams(dp(44),dp(44)).apply{marginEnd=dp(8)})'
 new='compactTransport.addView(miniCover,LinearLayout.LayoutParams(dp(48),dp(48)).apply{marginEnd=dp(8)})'
 assert s.count(old)==1,("mini cover target",s.count(old))
+s=s.replace(old,new,1)
+
+# Give titles space on narrow windows; keep transport and seek on two existing rows.
+old='compactTransport.addView(iconButton(R.drawable.remix_previous,"Предыдущая композиция"){stopPreview();controller?.seekToPrevious()});compactTransport.addView(compactPlay);compactTransport.addView(iconButton(R.drawable.remix_next,"Следующая композиция"){stopPreview();controller?.seekToNext()})'
+new='''val miniPrevious=iconButton(R.drawable.remix_previous,"Предыдущая композиция"){stopPreview();controller?.seekToPrevious()}
+        val miniNext=iconButton(R.drawable.remix_next,"Следующая композиция"){stopPreview();controller?.seekToNext()}
+        val config=resources.configuration
+        val split=config.screenWidthDp<400||(config.fontScale>1.15f&&config.screenWidthDp<480)
+        if(split){
+            compactTransport.addView(compactPlay)
+            miniTimeline.addView(miniPrevious,0,LinearLayout.LayoutParams(dp(48),dp(48)))
+            miniTimeline.addView(miniNext,LinearLayout.LayoutParams(dp(48),dp(48)))
+        }else{
+            compactTransport.addView(miniPrevious);compactTransport.addView(compactPlay);compactTransport.addView(miniNext)
+        }'''
+assert s.count(old)==1,("adaptive transport control layout",s.count(old))
 s=s.replace(old,new,1)
 
 # Use the same compact layout styling on every non-player screen, including lyrics.
