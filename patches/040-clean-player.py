@@ -208,10 +208,7 @@ replace('body.addView(scroll,LinearLayout.LayoutParams(-1,dp(330)))','body.addVi
 replace('label(wordLines[idx].text,22,muted,true).apply{','label(wordLines[idx].text,28,0xff858594.toInt(),true).apply{setPadding(dp(8),dp(14),dp(8),dp(14));setLineSpacing(dp(3).toFloat(),1f);')
 replace('label(visibleTranslation[idx],15,muted)','label(visibleTranslation[idx],17,muted)')
 replace('v.setTextColor(accent);if(lyricFollow)','v.setTextColor(Color.WHITE);if(lyricFollow)')
-# Start decoding while the user is on the library screen, not after opening the player.
+# Keep the warm waveform cache, but decode only on the visible full-player screen.
 replace('android.util.LruCache<String,FloatArray>(16)','android.util.LruCache<String,FloatArray>(32)')
-replace('if(uiStarted&&screen=="Плеер"&&!MixerSession.active&&!stemBusy)current()else null','if(uiStarted&&!MixerSession.active&&!stemBusy)current()else null')
-replace('&&uiStarted&&screen=="Плеер"&&current()?.uri==uri','&&uiStarted&&current()?.uri==uri')
-replace('android.os.Process.THREAD_PRIORITY_BACKGROUND','android.os.Process.THREAD_PRIORITY_DEFAULT+2')
 p.write_text(s)
 print('PASS: compact library, distinct mini/full transport, vector icons, readable loop sheet and lyrics-first layout')
