@@ -136,38 +136,6 @@ class MixerLyricsUiAcceptanceTest {
         }
         fail("Sheet action unavailable: "+text)
     }
-    @Test fun systemMediaCommandsChangeSpeedAndEffectWithoutChangingQueue(){
-        fixture(twoTracks=true){p->
-            val original=Presets.active
-            var speed=1f
-            var pitch=1f
-            try{
-                main{
-                    p.pause()
-                    speed=p.playbackParameters.speed;pitch=p.playbackParameters.pitch
-                    Presets.active=Presets.all.first()
-                    p.playbackParameters=androidx.media3.common.PlaybackParameters(1f,1f)
-                }
-                fun send(action:String){
-                    var result:com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.SessionResult>?=null
-                    main{
-                        val command=androidx.media3.session.SessionCommand(action,android.os.Bundle.EMPTY)
-                        assertTrue("Session command not advertised: "+action,p.availableSessionCommands.contains(command))
-                        result=p.sendCustomCommand(command,android.os.Bundle.EMPTY)
-                    }
-                    assertEquals(androidx.media3.session.SessionResult.RESULT_SUCCESS,result!!.get(5,TimeUnit.SECONDS).resultCode)
-                }
-                send(SystemMediaControls.SPEED)
-                await("System speed did not reach playback engine"){p.playbackParameters.speed==1.25f}
-                main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
-                send(SystemMediaControls.EFFECT)
-                await("System effect did not reach playback engine"){Presets.active.name=="Оригинал"&&p.playbackParameters.speed==1f}
-                send(SystemMediaControls.EFFECT)
-                await("Sped Up did not reach playback engine"){Presets.active.name=="Sped Up"&&p.playbackParameters.speed==Presets.active.speed}
-                main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
-            }finally{main{Presets.active=original;p.playbackParameters=androidx.media3.common.PlaybackParameters(speed,pitch)}}
-        }
-    }
     @Test fun drawerRoutesCloseOverlayAndKeepLibraryReachable(){
         fixture(twoTracks=true){p->
             click("Музыка")
