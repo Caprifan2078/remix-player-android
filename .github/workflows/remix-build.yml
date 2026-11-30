@@ -340,6 +340,12 @@ jobs:
           printf 'package app.remix.player\nfun main(){autoAlignmentTest()}\n' > "$tmp/RunAuto.kt"
           kotlinc patches/LyricSync.kt patches/AutoLyricAlignment.kt patches/AutoLyricAlignmentTest.kt "$tmp/RunAuto.kt" -include-runtime -d "$tmp/auto-lyrics.jar"
           java -jar "$tmp/auto-lyrics.jar"
+      - name: Lyrics network resilience regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/LyricRequestPlan.kt patches/LyricRequestPlanTest.kt -include-runtime -d "$tmp/lyric-network.jar"
+          java -jar "$tmp/lyric-network.jar"
       - name: Lyrics match regression
         run: |
           tmp=$(mktemp -d)
