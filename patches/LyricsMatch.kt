@@ -62,6 +62,28 @@ internal object LyricsMatch {
         }
         return Query(title,q.artist)
     }
+    /** Manual discovery may correct a keyboard layout, but never changes the
+     * strict recording identity used by automatic timed-lyrics attachment. */
+    fun discoveryPaths(q:Query,manual:Boolean=false):List<String>{
+        val original=originalQuery(q)
+        val variants=(listOf(q,original)+variants(q)+variants(original))
+            .distinctBy{key(it.title) to key(it.artist)}
+        fun enc(s:String)=java.net.URLEncoder.encode(s.take(200),"UTF-8")
+        fun structured(v:Query)="search?track_name="+enc(v.title)+(if(v.artist.isBlank())"" else "&artist_name="+enc(v.artist))
+        fun generic(v:Query)="search?q="+enc(listOf(v.artist,v.title).filter{it.isNotBlank()}.joinToString(" "))
+        val primary=listOf(structured(q),structured(original),generic(q),generic(original)).distinct()
+        val alternate=variants.map(::structured).filter{it !in primary}
+        if(!manual)return (primary+alternate).distinct().take(6)
+        val corrected=layoutVariants(original.title).firstOrNull{key(it)!=key(original.title)}
+        val correctedArtist=layoutVariants(original.artist).firstOrNull{key(it)!=key(original.artist)}
+        val layout=if(corrected.isNullOrBlank())emptyList() else {
+            val sameArtist=Query(corrected,original.artist)
+            val both=Query(corrected,correctedArtist?:original.artist)
+            listOf(structured(sameArtist),generic(both))
+        }
+        // Keep at least one transliteration/artist-alias fallback when available.
+        return (primary+alternate.take(1)+layout+alternate.drop(1)).distinct().take(6)
+    }
     /** Ratio is proposed only after a human identifies the same full song. */
     fun confirmedRatio(originalSeconds:Long,versionMs:Long):Double?{
         if(originalSeconds !in 5..86400||versionMs !in 5000..86400000)return null

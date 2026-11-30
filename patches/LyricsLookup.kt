@@ -29,18 +29,12 @@ object LyricsLookup {
         return Result(title,artist,seconds,synced,plain)
     }
     private fun candidates(rows:List<Result>)=rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)}
-    internal fun searchPaths(q:LyricsMatch.Query):List<String>{
-        val original=LyricsMatch.originalQuery(q)
-        val variants=(listOf(q,original)+LyricsMatch.variants(q)+LyricsMatch.variants(original)).distinctBy{LyricsMatch.key(it.title) to LyricsMatch.key(it.artist)}
-        fun structured(v:LyricsMatch.Query)="search?track_name="+enc(v.title)+(if(v.artist.isBlank())"" else "&artist_name="+enc(v.artist))
-        fun generic(v:LyricsMatch.Query)="search?q="+enc(listOf(v.artist,v.title).filter{it.isNotBlank()}.joinToString(" "))
-        return (listOf(structured(q),structured(original),generic(q),generic(original))+variants.map(::structured)).distinct().take(6)
-    }
-    fun search(title:String,artist:String,durationSeconds:Long?=null):List<Result>{
+    internal fun searchPaths(q:LyricsMatch.Query,manual:Boolean=false):List<String> = LyricsMatch.discoveryPaths(q,manual)
+    fun search(title:String,artist:String,durationSeconds:Long?=null,manual:Boolean=durationSeconds==null):List<Result>{
         val q=LyricsMatch.query(title,artist);if(q.title.isBlank())return emptyList()
         fun load(path:String):List<Result>{val text=request(path)?:return emptyList();val arr=JSONArray(text);return (0 until minOf(arr.length(),30)).mapNotNull{i->arr.optJSONObject(i)?.let(::row)}}
         val original=LyricsMatch.originalQuery(q)
-        val paths=searchPaths(q)
+        val paths=searchPaths(q,manual=manual)
         val all=linkedSetOf<Result>()
         for(path in paths){
             check(!Thread.currentThread().isInterrupted)
@@ -58,7 +52,7 @@ object LyricsLookup {
             val exact=request("get?track_name="+enc(q.title)+"&artist_name="+enc(q.artist)+(durationSeconds?.takeIf{it>0}?.let{"&duration=$it"}?:""),true)
             if(exact!=null){val r=row(JSONObject(exact));if(r!=null&&LyricsMatch.choose(q,durationSeconds,listOf(LyricsMatch.Candidate(r.title,r.artist,r.seconds,r.synced!=null)))==0)return r.synced}
         }
-        val rows=search(q.title,q.artist,durationSeconds)
+        val rows=search(q.title,q.artist,durationSeconds,manual=false)
         val index=LyricsMatch.choose(q,durationSeconds,candidates(rows))
         return index?.let{rows[it].synced}
     }
