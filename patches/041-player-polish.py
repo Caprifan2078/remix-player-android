@@ -77,11 +77,11 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         }
     }
     private fun lyricSearchPanel():LinearLayout=column().apply{
-        background=rounded(surface,24);setPadding(dp(18),dp(14),dp(18),dp(16))
+        background=rounded(surface,24);setPadding(dp(18),dp(14),dp(18),dp(16));isFocusableInTouchMode=true
     }
     private fun showLyricPanel(dialog:android.app.Dialog,panel:LinearLayout){
         val scroll=ScrollView(this).apply{isFillViewport=false;addView(panel)}
-        dialog.setContentView(scroll)
+        dialog.setContentView(scroll);panel.requestFocus()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.show();dialog.window?.apply{setGravity(Gravity.BOTTOM);setLayout(-1,-2);navigationBarColor=surface;setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)}
     }
@@ -103,7 +103,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         }
         val title=field("Название",cleaned.title);val artist=field("Исполнитель (необязательно)",cleaned.artist)
         panel.addView(label("Поддерживаются русский, английский, транслит и ошибочная раскладка. Каталогу передаются только данные песни, не аудио.",12,muted).apply{setPadding(0,dp(10),0,dp(8))})
-        panel.addView(btn("Найти текст"){val q=title.text.toString().trim();val a=artist.text.toString().trim();if(q.isBlank()){title.error="Введите название";return@btn};dialog.dismiss();startLyricSearch(t,q,a)})
+        panel.addView(btn("Найти текст"){val q=title.text.toString().trim();val a=artist.text.toString().trim();if(q.isBlank()){title.error="Введите название";return@btn};dialog.dismiss();startLyricSearch(t,q,a)}.apply{background=rounded(accent,12);setTextColor(bg)})
         showLyricPanel(dialog,panel)
     }
     private fun findLyricsForTrack(t:Track){
@@ -112,7 +112,8 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         if(cleaned.title.isBlank())manualLyricsSearch(t) else startLyricSearch(t,cleaned.title,cleaned.artist)
     }
     private fun startLyricSearch(t:Track,title:String,artist:String){
-        if(lyricsBusy||stemBusy||title.isBlank())return
+        if(lyricsBusy){toast("Поиск текста уже выполняется");return}
+        if(stemBusy||title.isBlank())return
         val rev=lyricRevision(t);lyricsBusy=true
         val loading=android.app.Dialog(this)
         val panel=lyricSearchPanel();val header=row()
