@@ -17,6 +17,37 @@ import kotlin.math.sin
 @RunWith(AndroidJUnit4::class)
 class StudioAcceptanceTest {
     private val c=InstrumentationRegistry.getInstrumentation().targetContext
+    @Test fun listeningHistoryPersistsMoreThanTwoThousandTracks(){
+        val c=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val name="qa-history-"+System.nanoTime()+".db"
+        val db=ListeningHistoryDb(c,name)
+        try{
+            db.importRows((0 until 3501).map{ListeningStats.Entry("track"+it,1000L,it.toLong())})
+            db.record("track0",5000,5000)
+            db.importRows(listOf(ListeningStats.Entry("track0",100,100)))
+            assertEquals(3501,db.read().size)
+            assertEquals(6000L,db.read().first{it.id=="track0"}.playedMs)
+            db.close()
+            ListeningHistoryDb(c,name).use{again->
+                assertEquals(3501,again.read().size)
+                assertEquals("track0",again.read().first().id)
+            }
+        }finally{db.close();c.deleteDatabase(name)}
+    }
+    @Test fun onlineCatalogPermissionAndRemixLyrics(){
+        val rows=AudiusCatalog.parse("""{"data":[{"id":"abc","title":"Free","is_downloadable":true,"is_streamable":true,"download_conditions":null},{"id":"def","title":"Gated","is_downloadable":true,"download_conditions":{"purchase":{}}},{"id":"xyz","title":"Denied","is_downloadable":false},{"id":"../bad","title":"Invalid","is_downloadable":true},{"id":"ghi","title":"Access denied","is_downloadable":true,"access":{"download":false}}]}""")
+        assertEquals(4,rows.size)
+        assertEquals(listOf("abc"),rows.filter{it.downloadable}.map{it.id})
+        assertTrue(AudiusCatalog.downloadUrl(rows.first()).endsWith("/abc/download"))
+        assertTrue(runCatching{AudiusCatalog.downloadUrl(rows[1])}.isFailure)
+        for(title in listOf("Песня (Sped Up)","Песня · Nightcore","Песня - Slowed + Reverb","Песня (Remix)")){
+            assertEquals("Песня",LyricsMatch.originalQuery(LyricsMatch.Query(title,"Автор")).title)
+        }
+        assertEquals("The Remix of Love",LyricsMatch.originalQuery(LyricsMatch.Query("The Remix of Love","Author")).title)
+        assertEquals(1.2,LyricsMatch.confirmedRatio(120,100000)!!,0.0001)
+        assertNull(LyricsMatch.confirmedRatio(120,10000))
+        assertNull(LyricsMatch.choose(LyricsMatch.Query("Песня","Автор"),100,listOf(LyricsMatch.Candidate("Песня","Автор",120,true))))
+    }
     @Test fun expandedWidgetLargeFontPreservesAccessibleMetadata(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{
