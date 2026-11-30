@@ -136,6 +136,38 @@ class MixerLyricsUiAcceptanceTest {
         }
         fail("Sheet action unavailable: "+text)
     }
+    @Test fun drawerRoutesCloseOverlayAndKeepLibraryReachable(){
+        fixture(twoTracks=true){p->
+            click("Музыка")
+            fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription==desc}}
+            fun open(){
+                await("Navigation shortcut unavailable"){control("Меню навигации")!=null}
+                main{assertTrue(control("Меню навигации")!!.performClick())}
+                await("Drawer did not open"){control("Закрыть меню")!=null}
+            }
+            fun selected():String? {
+                val a=activity()?:return null
+                return a.javaClass.getDeclaredField("screen").apply{isAccessible=true}.get(a) as? String
+            }
+            for((entry,screen) in listOf("Версии" to "Версии","Студия" to "Студия","Текст" to "Текст","Загрузки" to "Загрузки","Настройки и память" to "Настройки","История" to "История")){
+                open()
+                await("Missing drawer entry: "+entry){button(entry)!=null}
+                main{assertTrue(button(entry)!!.performClick())}
+                await("Wrong destination or drawer remained open: "+entry){selected()==screen&&control("Закрыть меню")==null}
+                open()
+                main{assertTrue(button("Музыка")!!.performClick())}
+                await("Cannot return to library from: "+entry){selected()=="Музыка"&&control("Закрыть меню")==null&&control("Открыть экран воспроизведения")!=null}
+            }
+            open()
+            main{assertTrue(control("Закрыть меню")!!.performClick())}
+            await("Close changed screen"){selected()=="Музыка"&&control("Закрыть меню")==null}
+            open()
+            shell("input keyevent 4")
+            await("Back failed to close drawer"){selected()=="Музыка"&&control("Закрыть меню")==null}
+            main{assertEquals(0,p.currentMediaItemIndex);assertFalse("Navigation started playback",p.playWhenReady)}
+            capture("drawer-library-after-routes")
+        }
+    }
     @Test fun compactLibraryAndExpandedPlayerHaveOneTitleAndVisibleSeek(){
         fixture { p->
             click("Музыка")
