@@ -141,3 +141,61 @@ replace(p,"private fun publish(context:Context){","private fun publish(context:C
 replace(p,"val s=state();if(last==s)return;last=s","val s=state();if(!force&&last==s)return;last=s")
 replace(p,"p.playWhenReady&&p.playbackState!=Player.STATE_ENDED,true,","p.playWhenReady&&p.playbackState!=Player.STATE_ENDED&&p.playerError==null,true,")
 print('PASS: separate expanded widget layout, preserved action IDs, bounded dimensions and no render work without installed widgets')
+
+# QA51: One UI picker previews and restrained widget layout.
+# RemoteViews does not expose a draggable SeekBar callback: use a real progress
+# indicator which opens the player's native seek bar, not misleading fake scrubbing.
+for name in ('pulse_widget.xml','pulse_widget_expanded.xml'):
+    file=res/'layout'/name; tree=ET.parse(file); layout=tree.getroot()
+    setv(layout,gravity='center_vertical')
+    detail=find(layout,'widget_detail')
+    for child in detail:setv(child,visibility='gone')
+    bar=node('ProgressBar',id='@+id/widget_progress',layout_width='match_parent',layout_height='28dp',layout_gravity='center_vertical',max='1000',progress='0',indeterminate='false',progressTint='#FFC5B3FF',progressBackgroundTint='#FF514963',contentDescription='Позиция песни; нажмите для перемотки')
+    bar.set('style','@android:style/Widget.Material.ProgressBar.Horizontal')
+    detail.append(bar)
+    for id,label in [('widget_speed80','Slowed'),('widget_speed100','Original'),('widget_speed125','Sped Up'),('widget_speed150','Nightcore')]:
+        setv(find(layout,id),text=label,contentDescription=label)
+    setv(find(layout,'widget_art'),src='@drawable/remix_artwork')
+    for row in list(layout)[1:]:
+        setv(row,gravity='center_vertical')
+    ET.indent(layout,space='  ');tree.write(file,encoding='utf-8',xml_declaration=True)
+# Studio retains the actual editor/queue. Its duplicate effect buttons become
+# a compact "reverb / edit / queue" row via runtime visibility below.
+for provider,layout_name,w,h,visible_rows in [
+    ('pulse_widget_mini_info.xml','pulse_widget',3,1,()),
+    ('pulse_widget_speed_info.xml','pulse_widget_expanded',3,2,('widget_detail','widget_effects')),
+    ('pulse_widget_info.xml','pulse_widget_expanded',4,3,('widget_detail','widget_effects','widget_studio'))]:
+    file=res/'xml'/provider;tree=ET.parse(file); info=tree.getroot()
+    preview=ET.parse(res/'layout'/(layout_name+'.xml'));layout=preview.getroot()
+    setv(find(layout,'widget_title'),text='Название песни')
+    setv(find(layout,'widget_artist'),text='Исполнитель',visibility='visible' if h>1 else 'gone')
+    setv(find(layout,'widget_art'),visibility='visible' if h>1 else 'gone')
+    setv(find(layout,'widget_progress'),progress='360')
+    for name in ('widget_detail','widget_effects','widget_studio'):
+        setv(find(layout,name),visibility='visible' if name in visible_rows else 'gone')
+    for name in ('widget_fast','widget_night','widget_slow'):
+        setv(find(layout,name),visibility='gone')
+    name='preview_'+provider.removesuffix('_info.xml')
+    ET.indent(layout,space='  ');preview.write(res/'layout'/(name+'.xml'),encoding='utf-8',xml_declaration=True)
+    setv(info,previewLayout='@layout/'+name,targetCellWidth=w,targetCellHeight=h,initialLayout='@layout/'+layout_name)
+    tree.write(file,encoding='utf-8',xml_declaration=True)
+p=src/'PulseWidget.kt'
+replace(p,'val seekable:Boolean=false)','val seekable:Boolean=false,val progress:Int=0)')
+replace(p,'p.isCurrentMediaItemSeekable&&p.duration>0)','p.isCurrentMediaItemSeekable&&p.duration>0,if(p.duration>0)(1000.0*p.currentPosition/p.duration).toInt().coerceIn(0,1000) else 0)')
+replace(p,'fun refresh(context:Context)=publish(context)',r'''fun refresh(context:Context)=publish(context)
+        fun progressCheckpoint(context:Context){
+            val m=AppWidgetManager.getInstance(context)
+            if(m.getAppWidgetIds(ComponentName(context,PulseWidget::class.java)).isNotEmpty()||
+                m.getAppWidgetIds(ComponentName(context,PulseSpeedWidget::class.java)).isNotEmpty())publish(context)
+        }''')
+replace(p,'else v.setImageViewResource(R.id.widget_art,android.R.drawable.ic_media_play)','else v.setImageViewResource(R.id.widget_art,R.drawable.remix_artwork)')
+replace(p,'visible(R.id.widget_detail,expanded&&s.ready&&s.seekable)','''visible(R.id.widget_detail,expanded&&s.ready&&s.seekable)
+            v.setProgressBar(R.id.widget_progress,1000,s.progress,false)
+            v.setOnClickPendingIntent(R.id.widget_progress,open("player"))
+            for(id in listOf(R.id.widget_back10,R.id.widget_forward10,R.id.widget_quarter,R.id.widget_middle,R.id.widget_threequarters,R.id.widget_fast,R.id.widget_night,R.id.widget_slow))visible(id,false)''')
+replace(p,'R.id.widget_speed80 to "speed80",R.id.widget_speed100 to "speed100",R.id.widget_speed125 to "speed125",R.id.widget_speed150 to "speed150"','R.id.widget_speed80 to "slow",R.id.widget_speed100 to "reset",R.id.widget_speed125 to "fast",R.id.widget_speed150 to "night"')
+replace(p,'val selected=kotlin.math.abs(s.speed-TransportPolicy.speeds.getValue(action))<.001f','val selected=WidgetPolicy.effects[action]==s.preset')
+# One existing five-second checkpoint, no new timer or service.
+p=src/'PlaybackService.kt'
+replace(p,'if(session?.player?.isPlaying==true){bookmark();historyTick();handler.postDelayed(this,5000)}','if(session?.player?.isPlaying==true){bookmark();historyTick();PulseWidget.progressCheckpoint(this@PlaybackService);handler.postDelayed(this,5000)}')
+print("PASS: previews, accurate progress, four presets and no redundant seek chips")
