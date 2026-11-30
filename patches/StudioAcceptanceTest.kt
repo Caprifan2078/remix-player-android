@@ -17,6 +17,31 @@ import kotlin.math.sin
 @RunWith(AndroidJUnit4::class)
 class StudioAcceptanceTest {
     private val c=InstrumentationRegistry.getInstrumentation().targetContext
+    @Test fun expandedWidgetLargeFontPreservesAccessibleMetadata(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            for(scale in listOf(1f,1.3f,1.5f,2f)){
+                val cfg=android.content.res.Configuration(c.resources.configuration).apply{fontScale=scale}
+                val context=c.createConfigurationContext(cfg)
+                for((width,height) in listOf(230 to 160,280 to 208)){
+                    val view=PulseWidget.testView(context,width,height).apply(context,android.widget.FrameLayout(context))
+                    val title=view.findViewById<android.widget.TextView>(R.id.widget_title)
+                    val artist=view.findViewById<android.widget.TextView>(R.id.widget_artist)
+                    assertEquals("QA Track",title.text.toString())
+                    assertEquals("QA Track · QA Artist",title.contentDescription.toString())
+                    assertEquals(if(scale>=1.3f)android.view.View.GONE else android.view.View.VISIBLE,artist.visibility)
+                    val density=context.resources.displayMetrics.density
+                    view.measure(android.view.View.MeasureSpec.makeMeasureSpec((width*density).toInt(),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec((height*density).toInt(),android.view.View.MeasureSpec.EXACTLY))
+                    view.layout(0,0,view.measuredWidth,view.measuredHeight)
+                    assertTrue("fontScale=$scale title empty",title.width>0&&title.height>0)
+                    val rect=android.graphics.Rect(0,0,title.width,title.height)
+                    (view as android.view.ViewGroup).offsetDescendantRectToMyCoords(title,rect)
+                    assertTrue("fontScale=$scale title outside root",android.graphics.Rect(0,0,view.width,view.height).contains(rect))
+                }
+            }
+        }
+    }
+
     private fun folder()=File(File(c.filesDir,"mixes").apply{mkdirs()},"qa-studio-"+java.util.UUID.randomUUID()).apply{check(mkdirs())}
     private fun raw(f:File,n:Int=44100,freq:Double=440.0){
         f.outputStream().buffered().use{w->repeat(n){i->val v=(sin(2*Math.PI*i*freq/44100)*4000).toInt().toShort();StemCore.writeShort(w,v);StemCore.writeShort(w,(-v).toShort())}}
