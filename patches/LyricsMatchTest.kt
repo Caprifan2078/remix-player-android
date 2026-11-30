@@ -28,5 +28,22 @@ fun main(){
     check(LyricsMatch.variants(q).any{it.title=="nas ne dogonyat"})
     check(LyricsMatch.variants(LyricsMatch.Query("Nas ne dogonyat","Tatu")).any{it.title=="нас не догонят"&&it.artist=="Тату"})
     check(LyricsMatch.variants(q).size<=4)
+    fun decoded(paths:List<String>)=paths.map{java.net.URLDecoder.decode(it,"UTF-8")}
+    val mistyped=LyricsMatch.Query("yfc yt ljuyjzn","Тату")
+    val manual=decoded(LyricsMatch.discoveryPaths(mistyped,true))
+    check(manual.any{it.contains("track_name=нас не догонят")&&it.contains("artist_name=Тату")}){manual}
+    check(decoded(LyricsMatch.discoveryPaths(mistyped)).none{it.contains("нас не догонят")})
+    check(LyricsMatch.choose(mistyped,200,listOf(r("Нас не догонят","Тату")))==null)
+    val remix=LyricsMatch.Query("Песня (remix)","Автор")
+    for(qry in listOf(mistyped,remix,q,LyricsMatch.Query("yfc yt ljuyjzn",""))){
+        for(mode in listOf(false,true)){
+            val paths=LyricsMatch.discoveryPaths(qry,mode)
+            check(paths.size<=6&&paths.size==paths.distinct().size)
+            check(paths.first().startsWith("search?track_name="))
+        }
+    }
+    val remixPaths=decoded(LyricsMatch.discoveryPaths(remix,true))
+    check(remixPaths.contains("search?q=Автор Песня (remix)")&&remixPaths.contains("search?q=Автор Песня"))
+    println("PASS: manual keyboard-layout discovery, bounded queries, original/remix fallback and strict automatic identity")
     println("PASS: filenames, bilingual aliases, transliteration, alternate search and safe recording matching")
 }
