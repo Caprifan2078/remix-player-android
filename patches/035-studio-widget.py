@@ -114,4 +114,10 @@ replace(res/'drawable'/'pulse_widget_bg.xml','#FF302644','#FF272137')
 replace(res/'drawable'/'pulse_widget_bg.xml','#FF171724','#FF111119')
 replace(res/'drawable'/'pulse_widget_chip.xml','#FF423655','#FF383047')
 replace(res/'drawable'/'pulse_widget_chip_active.xml','#FFC5B3FF','#FFD1BDFF')
+replace(p,'visible(R.id.widget_art,expanded);visible(R.id.widget_artist,expanded)',r'''visible(R.id.widget_art,expanded)
+            // The expanded header has a bounded height. At enlarged system text sizes
+            // retain the title and expose the artist through accessibility instead of clipping.
+            val largeText=context.resources.configuration.fontScale>=1.3f
+            visible(R.id.widget_artist,expanded&&!largeText)
+            v.setContentDescription(R.id.widget_title,listOf(s.title,s.artist).filter{it.isNotBlank()}.joinToString(" · "))''')
 print('PASS: separate expanded widget layout, preserved action IDs, bounded dimensions and no render work without installed widgets')
