@@ -380,10 +380,41 @@ edit('MainActivity.kt','compactTransport.addView(compactPlay);compactTransport.a
 print("PASS: device feedback navigation and mini transport")
 
 # Native in-app compact seek bar and bounded mini cover lookup using the existing artwork cache.
+shutil.copyfile(Path(__file__).parent/'MiniArtworkGate.kt',src/'MiniArtworkGate.kt')
 edit('MainActivity.kt','    private lateinit var compactTransport:LinearLayout',r'''    private lateinit var miniCover:ImageView
     private lateinit var miniArtist:TextView
     private lateinit var miniSeek:SeekBar
-    private var miniCoverKey:String?=null
+    private val miniArtworkGate=MiniArtworkGate()
+    private fun syncMiniArtwork(key:String?){
+        if(!::miniCover.isInitialized)return
+        if(miniArtworkGate.select(key))miniCover.setImageResource(R.drawable.remix_artwork)
+        if(key==null||miniArtworkGate.resolved)return
+        coverCache.get(key)?.let{miniCover.setImageBitmap(it);miniArtworkGate.resolve(key);return}
+        if(missingCovers.get(key)!=null){miniArtworkGate.resolve(key);return}
+        if(!uiStarted||isDestroyed||!miniArtworkGate.start(key))return
+        try{
+            coverIo.execute{
+                val bitmap=runCatching{val r=MediaMetadataRetriever();try{
+                    r.setDataSource(applicationContext,Uri.parse(key))
+                    val bytes=r.embeddedPicture?:return@runCatching null
+                    if(bytes.size>12*1024*1024)return@runCatching null
+                    val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                    android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+                    val sample=PlayerUiSafety.coverSample(bounds.outWidth,bounds.outHeight)?:return@runCatching null
+                    android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,android.graphics.BitmapFactory.Options().apply{inSampleSize=sample})
+                }finally{runCatching{r.release()}}}.getOrNull()
+                runOnUiThread{
+                    if(!isDestroyed&&miniArtworkGate.finish(key)){
+                        if(bitmap==null)missingCovers.put(key,true)else coverCache.put(key,bitmap)
+                        if(uiStarted&&screen!="Плеер"){
+                            val currentTrack=libraryIndex.get(MixerSession.request?.source)?:current()
+                            syncMiniArtwork(currentTrack?.let{libraryIndex.get(it.group)?:it}?.uri)
+                        }
+                    }
+                }
+            }
+        }catch(e:java.util.concurrent.RejectedExecutionException){miniArtworkGate.finish(key)}
+    }
     private lateinit var compactTransport:LinearLayout''')
 edit('MainActivity.kt','compactTransport.addView(now,weight());bar.addView(compactTransport);now.minimumHeight=dp(48);',r'''miniCover=ImageView(this).apply{setImageResource(R.drawable.remix_artwork);scaleType=ImageView.ScaleType.CENTER_CROP;contentDescription="Обложка текущей песни";background=rounded(surface,8);clipToOutline=true;setOnClickListener{now.performClick()}}
         compactTransport.addView(miniCover,LinearLayout.LayoutParams(dp(44),dp(44)).apply{marginEnd=dp(8)})
@@ -411,32 +442,7 @@ edit('MainActivity.kt','        compactPlay.contentDescription=if(play.text.toSt
                 if(miniSeek.progress!=progress)miniSeek.progress=progress
             }
             val source=t?.let{libraryIndex.get(it.group)?:it}
-            val key=source?.uri
-            val cached=key?.let{coverCache.get(it)}
-            if(key!=miniCoverKey){
-                miniCoverKey=key
-                miniCover.setImageResource(R.drawable.remix_artwork)
-                if(cached==null&&key!=null&&missingCovers.get(key)==null){
-                    coverIo.execute{
-                        val bitmap=runCatching{val r=MediaMetadataRetriever();try{
-                            r.setDataSource(this,Uri.parse(key))
-                            val bytes=r.embeddedPicture?:return@runCatching null
-                            if(bytes.size>12*1024*1024)return@runCatching null
-                            val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
-                            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
-                            val sample=PlayerUiSafety.coverSample(bounds.outWidth,bounds.outHeight)?:return@runCatching null
-                            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,android.graphics.BitmapFactory.Options().apply{inSampleSize=sample})
-                        }finally{runCatching{r.release()}}}.getOrNull()
-                        runOnUiThread{if(!isDestroyed){
-                            if(bitmap==null)missingCovers.put(key,true)else{
-                                coverCache.put(key,bitmap)
-                                if(miniCoverKey==key)miniCover.setImageBitmap(bitmap)
-                            }
-                        }}
-                    }
-                }
-            }
-            if(cached!=null&&miniCover.drawable !is android.graphics.drawable.BitmapDrawable)miniCover.setImageBitmap(cached)
+            syncMiniArtwork(source?.uri)
         }''')
 print("PASS: compact metadata, real seek bar and artwork")
 
