@@ -197,7 +197,8 @@ replace('    private fun lyrics(){',r'''    private fun collapseLyricsTools(){
         if(track!=null){
             actions.add(0,"Найти по названию и исполнителю…" to {manualLyricsSearch(track)})
             if(rawLyrics(track).isNotBlank()){
-                actions.add(1,"Разметить слова под музыку" to {manualWordTiming(track)})
+                actions.add(1,"Синхронизировать автоматически" to {autoSyncKnownLyrics(track)})
+                actions.add(2,"Разметить слова под музыку" to {manualWordTiming(track)})
                 if(Lrc.parse(rawLyrics(track)).isNotEmpty())actions.add(2,"Исправить задержку текста" to {lyricOffsetEditor(track)})
             }
         }
@@ -206,7 +207,7 @@ replace('    private fun lyrics(){',r'''    private fun collapseLyricsTools(){
         if(stemBusy)body.addView(label(stemStatus,14,accent))
     }
     private fun lyrics(){''')
-replace('if(activeLyrics.isEmpty()){body.addView(label(if(raw.isBlank())','if(activeLyrics.isEmpty()){collapseLyricsTools();if(raw.isBlank())body.addView(btn("Найти текст песни"){findLyricsForTrack(t)});body.addView(label(if(raw.isBlank())')
+replace('if(activeLyrics.isEmpty()){body.addView(label(if(raw.isBlank())','if(activeLyrics.isEmpty()){collapseLyricsTools();if(raw.isBlank())body.addView(btn("Найти текст песни"){findLyricsForTrack(t)})else if(!stemBusy&&!lyricsBusy)body.addView(btn("Синхронизировать автоматически"){autoSyncKnownLyrics(t)}.apply{background=rounded(accent,12);setTextColor(bg)});body.addView(label(if(raw.isBlank())')
 a='val tools=column();while(body.childCount>1){val view=body.getChildAt(1);body.removeViewAt(1);tools.addView(view)};val toggle=btn(if(lyricToolsExpanded)"Скрыть инструменты текста" else "Инструменты текста…"){};toggle.setOnClickListener{lyricToolsExpanded=!lyricToolsExpanded;tools.visibility=if(lyricToolsExpanded)View.VISIBLE else View.GONE;toggle.text=if(lyricToolsExpanded)"Скрыть инструменты текста" else "Инструменты текста…"};body.addView(toggle);tools.visibility=if(lyricToolsExpanded||stemBusy)View.VISIBLE else View.GONE;body.addView(tools);'
 replace(a,'collapseLyricsTools();')
 replace('body.addView(follow)\n        val scroll=ScrollView(this);lyricScroll=scroll;', 'follow.background=rounded(Color.TRANSPARENT,12);body.addView(follow)\n        val scroll=ScrollView(this);lyricScroll=scroll;scroll.isVerticalScrollBarEnabled=false;')
