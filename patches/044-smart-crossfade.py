@@ -218,3 +218,23 @@ qa.write_text(q.replace(anchor,r'''    @Test fun waveformMailboxRetainsOnlyNewes
     }
 '''+anchor))
 print('PASS: bounded pending waveform preview and exact final disk cache retained')
+
+# QA46: bound cancellation latency inside large PCM buffers without changing exact peaks.
+edit('WaveBins.kt','        require(channels in 1..8&&ptsUs in -900_000_000L..1_000_000_000L)','        require(channels in 1..8&&ptsUs in -900_000_000L..1_000_000_000L)\n        if(Thread.currentThread().isInterrupted)throw InterruptedException("Waveform cancelled")')
+edit('WaveBins.kt','            val n=minOf(remaining.toLong(),boundary-frame,total-frame).toInt()','            if(Thread.currentThread().isInterrupted)throw InterruptedException("Waveform cancelled")\n            val n=minOf(remaining.toLong(),boundary-frame,total-frame,8192L/channels).toInt()')
+q=qa.read_text()
+anchor='    @Test fun waveformMailboxRetainsOnlyNewestPendingPreview(){'
+assert q.count(anchor)==1
+qa.write_text(q.replace(anchor,r'''    @Test fun waveformCancellationStopsBeforeReading(){
+        for(channels in 1..8)for(floatPcm in listOf(false,true)){
+            val buffer=java.nio.ByteBuffer.allocate(channels*if(floatPcm)4 else 2)
+            Thread.currentThread().interrupt()
+            try{
+                val error=runCatching{WaveBins(1_000_000,48000).add(buffer,channels,floatPcm,0)}.exceptionOrNull()
+                org.junit.Assert.assertTrue(error is InterruptedException)
+                org.junit.Assert.assertEquals(0,buffer.position())
+            }finally{Thread.interrupted()}
+        }
+    }
+'''+anchor))
+print('PASS: PCM processing chunks bounded to 8192 samples between cancellation checks')
