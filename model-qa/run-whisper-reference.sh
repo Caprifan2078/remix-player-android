@@ -35,6 +35,60 @@ for id in tiny base-q5_1 base small-q5_1; do
       test -s "$out.txt"
     done
   done
+  # QA47: bounded factorial diagnostic for the two failing models. No transcript is passed to the decoder.
+  # Development phrases select a single profile; two untouched phrases validate it.
+  if [[ "$id" == tiny || "$id" == base-q5_1 ]]; then
+    mkdir -p "reference-results/recovery/$id"
+    espeak-ng -v ru -s 120 -p 55 -w "$work/validation-a.wav" 'Вечером друзья встретились возле дома и долго разговаривали.'
+    espeak-ng -v ru -s 165 -p 38 -w "$work/validation-b.wav" 'На станции объявили прибытие поезда с большим опозданием.'
+    for fixture in primary holdout validation-a validation-b; do
+      for filter in plain speech tempo; do
+        case "$filter" in
+          plain) af=anull;;
+          speech) af=highpass=f=90,lowpass=f=7200,loudnorm=I=-20:TP=-2:LRA=11;;
+          tempo) af=atempo=0.88;;
+        esac
+        ffmpeg -nostdin -y -v error -i "$work/$fixture.wav" -af "$af" -ac 1 -ar 16000 -c:a pcm_s16le "$work/$fixture-$filter.wav"
+        for beam in 1 5; do
+          out="reference-results/recovery/$id/$fixture-$filter-b$beam"
+          timeout 180 "$cli" -m "$weights" -f "$work/$fixture-$filter.wav" -l ru -t 4 -ng -nf -bs "$beam" -otxt -of "$out" > "$out.log" 2>&1 || { printf 'decode failure: %s\n' "$out" >&2; continue; }
+        done
+      done
+    done
+  fi
   rm "$weights"
 done
 python3 model-qa/verify_reference.py reference-results | tee reference-results/summary.txt
+
+# Score all profiles; holdouts never select the winner. Missing/empty decode is a failure, not a free pass.
+python3 - <<'PY' | tee reference-results/recovery-summary.txt
+import sys,pathlib,re,json
+sys.path.insert(0,"model-qa")
+from verify_benchmark import distance
+refs={
+ "primary":"музыка играет послушай песню сегодня это тест",
+ "holdout":"утром за окном светит солнце мы идём гулять в парк",
+ "validation-a":"вечером друзья встретились возле дома и долго разговаривали",
+ "validation-b":"на станции объявили прибытие поезда с большим опозданием",
+}
+root=pathlib.Path("reference-results/recovery")
+for model in ("tiny","base-q5_1"):
+ rows=[]
+ for filt in ("plain","speech","tempo"):
+  for beam in (1,5):
+   profile=f"{filt}-b{beam}"
+   scores={}
+   for name,ref in refs.items():
+    p=root/model/f"{name}-{profile}.txt"
+    words=re.findall(r"[^\W\d_]+",p.read_text(encoding="utf-8").lower(),re.UNICODE) if p.is_file() else []
+    scores[name]=distance(ref.split(),words) if words else None
+   rows.append({"profile":profile,"edits":scores})
+ eligible=[x for x in rows if all(x["edits"][k] is not None for k in ("primary","holdout"))]
+ winner=min(eligible,key=lambda x:(x["edits"]["primary"]+x["edits"]["holdout"],x["profile"])) if eligible else None
+ baseline=next(x for x in rows if x["profile"]=="plain-b1")
+ independent=("validation-a","validation-b")
+ validated=bool(winner and all(winner["edits"][k] is not None and baseline["edits"][k] is not None and winner["edits"][k]<=baseline["edits"][k] for k in independent) and sum(winner["edits"][k] for k in independent)<sum(baseline["edits"][k] for k in independent))
+ report={"model":model,"profiles":rows,"selected_on_development_only":winner,"independent_improvement":validated,"production_changed":False}
+ print(json.dumps(report,ensure_ascii=False))
+ (root/model/"summary.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+PY
