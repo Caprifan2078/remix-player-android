@@ -634,7 +634,9 @@ jobs:
           espeak-ng -v en-us -s 135 -w model-fixtures/qa-whisper.wav 'The music is playing. Listen to the song today. This is a test.'
           espeak-ng -v ru -s 135 -w model-fixtures/qa-whisper-ru.wav 'Музыка играет. Послушай песню сегодня. Это тест.'
           espeak-ng -v ru -s 150 -p 42 -w model-fixtures/qa-whisper-ru-holdout.wav 'Утром за окном светит солнце. Мы идём гулять в парк.'
-          for fixture in qa-whisper-ru qa-whisper-ru-holdout; do
+          espeak-ng -v ru -s 120 -p 55 -w model-fixtures/qa-whisper-ru-validation-a.wav 'Вечером друзья встретились возле дома и долго разговаривали.'
+          espeak-ng -v ru -s 165 -p 38 -w model-fixtures/qa-whisper-ru-validation-b.wav 'На станции объявили прибытие поезда с большим опозданием.'
+          for fixture in qa-whisper-ru qa-whisper-ru-holdout qa-whisper-ru-validation-a qa-whisper-ru-validation-b; do
             ffmpeg -nostdin -v error -i "model-fixtures/$fixture.wav" -ac 1 -ar 16000 -c:a pcm_s16le "model-fixtures/$fixture-16k.wav"
             test "$(ffprobe -v error -select_streams a:0 -show_entries stream=sample_rate -of default=nw=1:nk=1 "model-fixtures/$fixture.wav")" != 16000
           done
