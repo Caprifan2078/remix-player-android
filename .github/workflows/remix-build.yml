@@ -327,6 +327,12 @@ jobs:
           java -jar "$tmp/artwork.jar"
       - name: Waveform exact PCM regression
         run: bash patches/run-wave-player.sh "source/$PROJECT"
+      - name: Measured lyric timing editor regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/LyricSync.kt" patches/LyricSyncTest.kt -include-runtime -d "$tmp/lyric-sync.jar"
+          java -jar "$tmp/lyric-sync.jar"
       - name: Lyrics match regression
         run: |
           tmp=$(mktemp -d)

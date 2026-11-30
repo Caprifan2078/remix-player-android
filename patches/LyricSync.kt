@@ -1,0 +1,114 @@
+package app.remix.player
+
+import java.util.Locale
+
+/** Editing tools operate on measured media timestamps, never guessed word durations. */
+internal object LyricSync {
+    private const val MAX_MS=86_400_000L
+    private val lineTag=Regex("\\[(\\d{1,4}):([0-5]\\d)(?:[.:](\\d{1,3}))?\\]")
+    private val wordTag=Regex("<(\\d{1,4}):([0-5]\\d)(?:[.:](\\d{1,3}))?>")
+    private val offsetTag=Regex("(?i)\\[offset:\\s*([+-]?\\d+)\\s*\\]")
+    private val tokens=Regex("\\S+")
+    private val punctuation=Regex("[^\\p{L}\\p{N}]+")
+    private fun time(m:MatchResult):Long? {
+        val frac=m.groupValues[3].padEnd(3,'0').toLongOrNull()?:return null
+        return (m.groupValues[1].toLong()*60_000L+m.groupValues[2].toLong()*1000L+frac).takeIf{it in 0..MAX_MS}
+    }
+    fun stamp(ms:Long):String=String.format(Locale.ROOT,"%02d:%02d.%03d",ms/60_000,ms/1000%60,ms%1000)
+    /** Shift both line and explicit word tags; preserve metadata, text and untimed lines. */
+    fun shift(raw:String,delta:Long):String? {
+        if(raw.length>200_000||delta !in -120_000L..120_000L)return null
+        var found=false
+        var invalid=false
+        fun tag(m:MatchResult,left:String,right:String):String{
+            val old=time(m)
+            if(old==null||old+delta>MAX_MS){invalid=true;return m.value}
+            return left+stamp((old+delta).coerceAtLeast(0))+right
+        }
+        val result=raw.split('\n').joinToString("\n"){line->
+            val first=lineTag.find(line)
+            if(first==null||line.substring(0,first.range.first).isNotBlank())line else {
+                found=true
+                val prefix=StringBuilder();var end=first.range.first
+                prefix.append(line.substring(0,end))
+                while(true){
+                    val match=lineTag.find(line,end)?:break
+                    if(match.range.first!=end)break
+                    prefix.append(tag(match,"[","]"));end=match.range.last+1
+                }
+                prefix.append(wordTag.replace(line.substring(end)){tag(it,"<",">")}).toString()
+            }
+        }
+        return result.takeIf{found&&!invalid}
+    }
+    private fun render(text:String,words:List<MatchResult>,times:List<Long>):String{
+        require(words.size==times.size&&words.isNotEmpty())
+        val out=StringBuilder().append('[').append(stamp(times.first())).append(']')
+        var cursor=0
+        for(i in words.indices){val w=words[i];out.append(text.substring(cursor,w.range.first));out.append('<').append(stamp(times[i])).append('>');out.append(w.value);cursor=w.range.last+1}
+        return out.append(text.substring(cursor)).toString()
+    }
+    class Session(lines:List<String>,private val duration:Long){
+        private data class Line(val text:String,val words:List<MatchResult>)
+        private val rows=lines.filter{it.isNotBlank()}.map{Line(it,tokens.findAll(it).toList())}
+        private val flat=rows.flatMapIndexed{i,line->line.words.map{ i to it.value }}
+        private val marks=ArrayList<Long>()
+        init{require(duration in 1..MAX_MS&&rows.size in 1..1000&&flat.size in 1..8000&&rows.sumOf{it.text.length}<=150_000)}
+        val total:Int get()=flat.size
+        val count:Int get()=marks.size
+        val nextWord:String? get()=flat.getOrNull(count)?.second
+        val currentLine:String? get()=flat.getOrNull(count)?.let{rows[it.first].text}
+        val last:Long? get()=marks.lastOrNull()
+        fun mark(ms:Long):Boolean{if(count>=total||ms !in 0..duration||(last?.let{ms<=it}==true))return false;marks.add(ms);return true}
+        fun undo():Long?=if(marks.isEmpty())null else marks.removeAt(marks.lastIndex)
+        fun build():String?{
+            if(count!=total)return null
+            var index=0
+            return rows.joinToString("\n"){line->render(line.text,line.words,marks.subList(index,index+line.words.size)).also{index+=line.words.size}}
+        }
+    }
+    data class MeasuredWord(val ms:Long,val text:String)
+    data class Enriched(val raw:String,val lines:Int,val words:Int)
+    private fun key(text:String)=punctuation.replace(text.lowercase(Locale.ROOT).replace('ё','е'),"")
+    /** Exact, unique complete word sequences inside existing LRC line windows only.
+     * Unmatched lines and already timed lines remain byte-for-byte unchanged. */
+    fun enrich(reference:String,measured:List<MeasuredWord>):Enriched?{
+        if(reference.length>200_000||measured.size !in 1..20_000||offsetTag.findAll(reference).any{it.groupValues[1].toLongOrNull()!=0L})return null
+        val source=reference.split('\n').toMutableList()
+        data class Cue(val index:Int,val ms:Long,val text:String)
+        val cues=ArrayList<Cue>()
+        for(i in source.indices){val line=source[i];val tag=lineTag.find(line)?:continue;if(tag.range.first!=0)continue
+            val rest=line.substring(tag.range.last+1)
+            if(lineTag.find(rest)?.range?.first==0)return null
+            val ms=time(tag)?:return null
+            if(cues.lastOrNull()?.let{it.ms>=ms}==true)return null
+            cues.add(Cue(i,ms,rest))
+        }
+        if(cues.isEmpty()||cues.size>1000)return null
+        val sorted=measured.filter{it.ms in 0..MAX_MS}.sortedBy{it.ms}
+        val keys=sorted.map{key(it.text)}
+        var changed=0;var wordsChanged=0;var cursor=0
+        for((i,cue) in cues.withIndex()){
+            val end=cues.getOrNull(i+1)?.ms?:minOf(MAX_MS+1,cue.ms+30_000)
+            while(cursor<sorted.size&&sorted[cursor].ms<cue.ms)cursor++
+            if(wordTag.containsMatchIn(cue.text))continue
+            val words=tokens.findAll(cue.text).toList();if(words.isEmpty()||words.size>200)continue
+            val wanted=words.map{key(it.value)};if(wanted.any{it.isEmpty()})continue
+            var chosen=-1;var ambiguous=false;var j=cursor
+            while(j+words.size<=sorted.size&&sorted[j].ms<end&&sorted[j].ms<=cue.ms+1500){
+                val last=j+words.lastIndex
+                if(sorted[last].ms<end&&(0 until words.size).all{k->keys[j+k]==wanted[k]&&(k==0||sorted[j+k].ms>sorted[j+k-1].ms)}){
+                    if(chosen>=0){ambiguous=true;break};chosen=j
+                };j++
+            }
+            if(chosen>=0&&!ambiguous){
+                val times=sorted.subList(chosen,chosen+words.size).map{it.ms}
+                // Keep the original line onset, including deliberate lead-in before first word.
+                val generated=render(cue.text,words,times)
+                source[cue.index]="["+stamp(cue.ms)+"]"+generated.substringAfter(']')
+                changed++;wordsChanged+=words.size
+            }
+        }
+        return if(changed==0)null else Enriched(source.joinToString("\n"),changed,wordsChanged)
+    }
+}

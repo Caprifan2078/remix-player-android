@@ -106,6 +106,90 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         panel.addView(btn("Найти текст"){val q=title.text.toString().trim();val a=artist.text.toString().trim();if(q.isBlank()){title.error="Введите название";return@btn};dialog.dismiss();startLyricSearch(t,q,a)}.apply{background=rounded(accent,12);setTextColor(bg)})
         showLyricPanel(dialog,panel)
     }
+    /** Always keep the existing text until the user explicitly saves a draft. */
+    private fun saveLyricTiming(t:Track,revision:Any?,before:String,raw:String){
+        val live=libraryIndex.get(t.uri)
+        if(raw.isBlank()||live==null||!lyricSearchCurrent(t,revision)||rawLyrics(live)!=before){
+            toast("Композиция или текст изменились");return
+        }
+        live.lyrics=raw;save();render();toast("Синхронизация сохранена")
+    }
+    private fun lyricOffsetEditor(t:Track){
+        if(lyricsBusy||stemBusy)return
+        val before=rawLyrics(t);val revision=lyricRevision(t)
+        if(LyricSync.shift(before,0)==null){toast("Сначала нужен синхронный текст");return}
+        var delta=0L
+        val dialog=android.app.Dialog(this);val panel=lyricSearchPanel();val header=row()
+        header.addView(label("Задержка текста",21,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
+        panel.addView(label("Если текст появляется раньше вокала — сдвиньте позже. Если запаздывает — раньше.",14,muted))
+        val value=label("0 мс",28,accent,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(14),0,dp(14))};panel.addView(value)
+        val sample=label("",15,Color.WHITE);panel.addView(sample)
+        val parsed=Lrc.parse(before)
+        fun refresh(){
+            value.text=(if(delta>0)"+" else "")+delta+" мс"
+            val first=parsed.firstOrNull{WordLyrics.parse(it).text.isNotBlank()}
+            sample.text=if(first==null)"" else LyricSync.stamp(first.ms)+" → "+LyricSync.stamp((first.ms+delta).coerceIn(0,86_400_000L))+"\n"+WordLyrics.parse(first).text
+        }
+        fun adjust(step:Long){delta=(delta+step).coerceIn(-120_000L,120_000L);refresh()}
+        for(amount in listOf(100L,500L,2000L)){
+            val controls=row()
+            controls.addView(btn("Раньше на "+amount+" мс"){adjust(-amount)},weight())
+            controls.addView(btn("Позже на "+amount+" мс"){adjust(amount)},weight());panel.addView(controls)
+        }
+        panel.addView(btn("Сбросить поправку"){delta=0;refresh()})
+        panel.addView(label("Поправка затрагивает строки и слова. Отметки раньше начала файла будут ограничены нулём.",12,muted))
+        panel.addView(btn("Сохранить поправку"){
+            if(delta==0L){dialog.dismiss();return@btn}
+            val adjusted=LyricSync.shift(before,delta)
+            if(adjusted==null){toast("Не удалось применить поправку");return@btn}
+            dialog.dismiss();saveLyricTiming(t,revision,before,adjusted)
+        }.apply{background=rounded(accent,12);setTextColor(bg)})
+        refresh();showLyricPanel(dialog,panel)
+    }
+    private fun manualWordTiming(t:Track){
+        if(lyricsBusy||stemBusy||MixerSession.active){toast("Остановите микшер или текущую обработку");return}
+        val p=controller?:return
+        val duration=p.duration
+        if(duration<=0||p.currentMediaItem?.mediaId!=t.uri||!p.isCurrentMediaItemSeekable){toast("Дождитесь загрузки текущей композиции");return}
+        val before=rawLyrics(t);val revision=lyricRevision(t)
+        val parsed=Lrc.parse(before)
+        val lines=if(parsed.isNotEmpty())parsed.map{WordLyrics.parse(it).text}else before.lines()
+        val session=runCatching{LyricSync.Session(lines,duration)}.getOrElse{toast("Нужен непустой текст допустимого размера");return}
+        val dialog=android.app.Dialog(this);val panel=lyricSearchPanel();val header=row()
+        header.addView(label("Синхронизация по словам",20,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
+        panel.addView(label("Слушайте песню и отмечайте начало каждого слова. Отметки берутся из позиции аудио, а не угадываются по длине строки.",13,muted))
+        val progress=label("",13,accent);panel.addView(progress)
+        val line=label("",18,Color.WHITE,true).apply{setPadding(0,dp(12),0,dp(10))};panel.addView(line)
+        val word=label("",30,accent,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(10),0,dp(14));background=rounded(bg,14)};panel.addView(word)
+        val status=label("",13,muted);panel.addView(status)
+        fun valid()=lyricSearchCurrent(t,revision)&&controller===p&&!MixerSession.active&&p.currentMediaItem?.mediaId==t.uri&&p.duration==duration&&rawLyrics(t)==before
+        fun guarded(action:()->Unit){if(valid())action() else {dialog.dismiss();toast("Композиция или текст изменились")}}
+        lateinit var mark:Button
+        lateinit var undo:Button
+        lateinit var finish:Button
+        fun refresh(){
+            progress.text="Отмечено: "+session.count+" / "+session.total
+            line.text=session.currentLine?:"Все слова отмечены"
+            word.text=session.nextWord?:"Готово"
+            status.text=session.last?.let{"Последняя отметка: "+LyricSync.stamp(it)}?:"Нажмите в момент начала первого слова"
+            mark.isEnabled=session.count<session.total;undo.isEnabled=session.count>0;finish.isEnabled=session.count==session.total
+        }
+        val playback=row()
+        playback.addView(btn("К началу"){guarded{p.seekTo(0L)}},weight())
+        playback.addView(btn("−5 с"){guarded{p.seekTo((p.currentPosition-5000L).coerceAtLeast(0))}},weight())
+        playback.addView(btn("Пуск / пауза"){guarded{if(p.isPlaying)p.pause()else p.play()}},weight());panel.addView(playback)
+        mark=btn("Отметить слово"){guarded{if(session.mark(p.currentPosition)){refresh()}else toast("Отметка должна быть позже предыдущей")}}.apply{minimumHeight=dp(64);background=rounded(accent,14);setTextColor(bg)}
+        panel.addView(mark)
+        undo=btn("Отменить последнее слово"){guarded{session.undo()?.let{p.pause();p.seekTo((it-1000L).coerceAtLeast(0))};refresh()}};panel.addView(undo)
+        finish=btn("Сохранить синхронизацию"){
+            guarded{
+                val raw=session.build()?:return@guarded
+                dialog.dismiss();saveLyricTiming(t,revision,before,raw)
+            }
+        };panel.addView(finish)
+        panel.addView(label("Закрытие редактора не изменяет исходный текст. Для повторной отметки используйте отмену.",12,muted))
+        refresh();showLyricPanel(dialog,panel)
+    }
     private fun findLyricsForTrack(t:Track){
         val original=libraryIndex.get(t.group)?:t
         val cleaned=LyricsMatch.originalQuery(LyricsMatch.query(original.title,original.artist))
@@ -265,12 +349,27 @@ helper=r'''
             if(!unchanged()){toast("Текст или песня изменились");return}
             val valid=candidates.filter{(_,raw)->Lrc.parse(raw).any{WordLyrics.parse(it).text.isNotBlank()}}
             if(valid.isEmpty()){toast("Ни один вариант не содержит распознанных слов");return}
-            val actions=valid.map{(tag,raw)->
-                tag to {
+            val actions=valid.flatMap{(tag,raw)->
+                val previewAction=tag to {
                     val lines=Lrc.parse(raw)
                     val full=lines.joinToString("\n"){WordLyrics.parse(it).text}
                     sheet(tag,full.take(12000)+(if(full.length>12000)"\n… (предпросмотр сокращён)" else ""),listOf("Сохранить этот черновик" to {saveCandidate(raw,tag)}))
                 }
+                val enrichAction=("Совместить с прежним текстом · "+tag) to {
+                    if(!unchanged()){toast("Текст или песня изменились")}
+                    else{
+                        val measured=Lrc.parse(raw).flatMap{cue->
+                            val line=WordLyrics.parse(cue)
+                            line.words.mapNotNull{w->
+                                if(w.start>=0&&w.end in w.start..line.text.length)line.text.substring(w.start,w.end).takeIf{it.isNotBlank()}?.let{LyricSync.MeasuredWord(w.ms,it)}else null
+                            }
+                        }
+                        val enriched=LyricSync.enrich(before,measured)
+                        if(enriched==null)toast("Нет однозначных совпадений слов в пределах исходных строк")
+                        else sheet("Уточнение синхронизации","Совпало строк: "+enriched.lines+" · слов: "+enriched.words+". Слова прежнего текста не заменяются; остальные строки остаются без изменений.",listOf("Сохранить уточнённые тайминги" to {saveCandidate(enriched.raw,tag)}))
+                    }
+                }
+                listOf(previewAction)+if(Lrc.parse(before).isNotEmpty())listOf(enrichAction)else emptyList()
             }
             val compare=if(before.isNotBlank())listOf<Pair<String,()->Unit>>("Прежний текст · оставить без изменений" to {
                 val text=Lrc.parse(before).joinToString("\n"){WordLyrics.parse(it).text}.ifBlank{before}
@@ -384,7 +483,7 @@ qaText=qaText.replace(qaAnchor,qaAnchor+'''
     check(WhisperModelSpec.musicOptions(base,2*1024*mib,false,250*mib).map{it.id}==listOf("small-q5_1"))
 ''')
 qaFile.write_text(qaText)
-for name in ['LyricsLookup.kt','LyricsMatch.kt','WaveDiskCache.kt','LibrarySearch.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+for name in ['LyricsLookup.kt','LyricsMatch.kt','WaveDiskCache.kt','LibrarySearch.kt','LyricSync.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
 core=root/'tests/run-core.sh';coreText=core.read_text();assert coreText.count('TimedLineEdit,LibrarySearch,')==1;core.write_text(coreText.replace('TimedLineEdit,LibrarySearch,','TimedLineEdit,LibrarySearch,LyricsMatch,'))
 styles=res/'values/styles.xml';xml=styles.read_text()
 assert '</style></resources>' in xml
