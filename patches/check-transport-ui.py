@@ -5,8 +5,9 @@ tree=ET.parse(sys.argv[1])
 density=subprocess.check_output(['adb','shell','wm','density'],text=True)
 dpi=int(re.findall(r'(?:Physical|Override) density:\s*(\d+)',density)[-1])
 
-def app_nodes(raw):
-    return [n for n in ET.fromstring(raw).iter('node') if n.get('package')=='app.remix.player' and n.get('clickable')=='true']
+def app_nodes(root):
+    if isinstance(root,(bytes,str)):root=ET.fromstring(root)
+    return [n for n in root.iter('node') if n.get('package')=='app.remix.player' and n.get('clickable')=='true']
 
 def require_target(nodes,desc):
     matching=[n for n in nodes if n.get('content-desc')==desc or n.get('text')==desc]
