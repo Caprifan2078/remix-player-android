@@ -7,8 +7,11 @@ class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->Str
     private val roots=items.filter{ id(it)==group(it) }.associateBy(id)
     private val rootText=roots.mapValues{(_,item)->normalize(fields(item).joinToString(" "))}
     private val rootFold=rootText.mapValues{(_,text)->LyricsMatch.searchKey(text)}
-    private val rows=items.filter{group(it) in roots}.groupBy(group).mapValues{(key,versions)->versions.map{Row(it, if(id(it)==key)rootText.getValue(key)else rootText.getValue(key)+" "+normalize(fields(it).joinToString(" ")))}}
-    private val versionRows=rows.mapValues{(key,list)->list.filter{row->id(row.item)!=key}}
+    // Originals already have normalized metadata and a folded key above.
+    // Index only actual versions here; do not retain duplicate original rows or
+    // empty per-original version lists for libraries with no remixes.
+    private val versionRows=items.filter{group(it) in roots&&id(it)!=group(it)}.groupBy(group)
+        .mapValues{(key,versions)->versions.map{Row(it,rootText.getValue(key)+" "+normalize(fields(it).joinToString(" ")))}}
     private val allVersions=versionRows.mapValues{(_,list)->list.map{it.item}}
     data class Match<T>(val original:T,val originalMatches:Boolean,val versions:List<T>)
     private var previousTerms:List<String>?=null
