@@ -49,7 +49,7 @@ class MixerLyricsUiAcceptanceTest {
     private fun texts():List<TextView> = activity()?.window?.decorView?.let{views(it).filterIsInstance<TextView>().toList()}.orEmpty()
     private fun button(text:String):Button?=texts().filterIsInstance<Button>().firstOrNull{it.text.toString()==text&&it.isShown&&it.isEnabled}
     private fun click(text:String){
-        main{if(button(text)==null&&text in listOf("Музыка","Версии","Студия","Текст","Загрузки")){
+        main{if(button(text)==null&&text in listOf("Музыка","Версии","Студия","Текст","Онлайн","Настройки и память")){
             val menu=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription=="Меню навигации"}}
             if(menu!=null)assertTrue(menu.performClick())
         }}
@@ -319,8 +319,9 @@ class MixerLyricsUiAcceptanceTest {
                 await("Quick preset not applied",2000){Presets.active.name==target&&p.playbackParameters.speed==Presets.active.speed}
                 main{assertSame("Applying preset rebuilt artwork",cover,control("Обложка композиции"));assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
                 main{assertTrue(control("Назад к музыке")!!.performClick())}
-                await("Settings shortcut missing"){control("Настройки")!=null}
-                main{assertTrue(control("Настройки")!!.performClick())}
+                await("Library navigation menu missing"){control("Меню навигации")!=null}
+                main{assertTrue(control("Меню навигации")!!.performClick())}
+                click("Настройки и память")
                 await("Settings groups not shown"){control("Модели и нейросети, свернуто")!=null&&control("Резервные копии, свернуто")!=null&&control("Хранилище и кеш, свернуто")!=null}
                 main{assertTrue(texts().none{it.isShown&&it.text.toString().startsWith("Whisper · установить")})}
                 capture("settings-grouped")
