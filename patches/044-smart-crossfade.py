@@ -516,3 +516,86 @@ edit('MainActivity.kt','История ограничена последними
 edit('MainActivity.kt','    private fun historyScreen(){','    private var historyPage=50\n    private fun historyScreen(){')
 edit('MainActivity.kt','entries.take(50).forEach(::addEntry)','entries.take(historyPage).forEach(::addEntry);if(entries.size>historyPage)body.addView(btn("Показать ещё 50"){historyPage=(historyPage+50).coerceAtMost(entries.size);render()})')
 print("PASS: persistent indexed listening statistics and paging")
+
+# QA51: unified online discovery page. Existing Commons/Jamendo and direct HTTPS
+# remain available as fallback sources, without forcing credentials for Audius.
+shutil.copyfile(Path(__file__).parent/'AudiusCatalog.kt',src/'AudiusCatalog.kt')
+p=src/'MainActivity.kt';s=p.read_text()
+old='private fun downloads(){heading("Загрузки");'
+assert s.count(old)==1
+s=s.replace(old,r'''private var onlineRows=listOf<AudiusCatalog.Song>()
+    private var onlineQuery=""
+    private var onlineStatus=""
+    private var onlineBusy=false
+    private fun onlineLookup(kind:String,term:String=""){
+        if(onlineBusy||stemBusy)return
+        onlineBusy=true;onlineStatus="Поиск…";onlineRows=emptyList();render()
+        io.execute{
+            val result=runCatching{when(kind){"popular"->AudiusCatalog.trending();"latest"->AudiusCatalog.latest();else->AudiusCatalog.search(term)}}
+            runOnUiThread{if(!isDestroyed){
+                onlineBusy=false
+                result.onSuccess{rows->onlineRows=rows;onlineStatus=if(rows.isEmpty())"Ничего не найдено. Попробуйте другое название или источник." else "Найдено: "+rows.size}
+                    .onFailure{onlineStatus="Каталог недоступен: "+(it.message?:"ошибка сети")}
+                if(screen=="Загрузки")render()
+            }}
+        }
+    }
+    private fun downloadOnlineSong(song:AudiusCatalog.Song){
+        if(stemBusy)return
+        if(!song.downloadable){toast("Автор не разрешил скачивание");return}
+        val link=AudiusCatalog.downloadUrl(song)
+        stemWork("Скачивание "+song.title+"…",{MusicDownload.fetch(this,link){n->updateWork("Скачивание: "+n+"%")}},discard={file->file.delete()}){file->
+            val uri=androidx.core.content.FileProvider.getUriForFile(this,"app.remix.player.files",file).toString()
+            val t=Track(uri,song.title,song.artist,uri)
+            tracks.add(t);save();screen="Музыка";start(t);toast("Песня скачана; доступна офлайн")
+        }
+    }
+    private fun downloads(){
+        heading("Онлайн")
+        val field=EditText(this).apply{hint="Песня или исполнитель";setSingleLine();setText(onlineQuery)}
+        body.addView(field)
+        body.addView(btn(if(onlineBusy)"Поиск…" else "Найти музыку"){
+            val q=field.text.toString().trim();if(q.isBlank()||q.length>200)toast("Введите название песни или исполнителя")else{onlineQuery=q;onlineLookup("search",q)}
+        })
+        val explore=row()
+        explore.addView(btn("Популярное"){onlineLookup("popular")},weight())
+        explore.addView(btn("Новинки"){onlineLookup("latest")},weight())
+        body.addView(explore)
+        val prefs=getSharedPreferences("online_discovery",MODE_PRIVATE)
+        val personalize=prefs.getBoolean("recommendations",false)
+        body.addView(btn(if(personalize)"Рекомендации по моим прослушиваниям · вкл." else "Рекомендации по моим прослушиваниям · выкл."){
+            if(personalize){prefs.edit().putBoolean("recommendations",false).apply();render()}
+            else sheet("Персональные рекомендации","История остаётся на устройстве. При запросе рекомендаций каталогу отправляется имя часто прослушиваемого исполнителя; аудио и полный журнал не отправляются.",listOf("Разрешить" to {prefs.edit().putBoolean("recommendations",true).apply();render()}))
+        })
+        if(personalize)body.addView(btn("Подобрать музыку"){
+            val artist=StatsStore.read(this).sortedByDescending{it.playedMs}.asSequence().mapNotNull{libraryIndex.get(it.id)?.artist}.firstOrNull{it.isNotBlank()&&it!="Неизвестный исполнитель"}
+            if(artist==null)toast("Пока недостаточно истории")else{onlineQuery=artist.take(200);onlineLookup("search",onlineQuery)}
+        })
+        if(onlineStatus.isNotBlank())body.addView(label(onlineStatus,13,muted))
+        for(song in onlineRows){
+            body.addView(label(song.title,16,Color.WHITE,true))
+            body.addView(label(listOf(song.artist,song.genre,fmt(song.seconds*1000)).filter{it.isNotBlank()}.joinToString(" · "),12,muted))
+            if(song.downloadable)body.addView(btn("Скачать и слушать"){downloadOnlineSong(song)})
+            else body.addView(label("Скачивание не разрешено автором",12,muted))
+        }
+        body.addView(label("Каталог Audius · наличие конкретной песни зависит от каталога и разрешения автора.",12,muted))
+        body.addView(btn("Другие источники и ссылка…"){sheet("Другие источники",actions=listOf("Свободные записи Commons" to {commonsDialog()},"Jamendo" to {catalogDialog()},"Скачать по HTTPS-ссылке" to {onlineDirectDialog()}))})
+        if(stemBusy)body.addView(label(stemStatus,14,accent))
+    }
+    private fun onlineDirectDialog(){
+        val field=EditText(this).apply{hint="https://…/song.mp3";setSingleLine()}
+        android.app.AlertDialog.Builder(this).setTitle("Разрешённая ссылка на аудиофайл").setView(field).setNegativeButton("Отмена",null).setPositiveButton("Скачать"){_,_->
+            val link=field.text.toString().trim()
+            if(link.isBlank())toast("Введите ссылку")else stemWork("Загрузка…",{MusicDownload.fetch(this,link){n->updateWork("Скачивание: "+n+"%")}},discard={file->file.delete()}){file->
+                val uri=androidx.core.content.FileProvider.getUriForFile(this,"app.remix.player.files",file).toString()
+                val r=MediaMetadataRetriever();var title="Аудио";var artist="Неизвестный исполнитель"
+                try{r.setDataSource(file.absolutePath);title=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?:title;artist=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?:artist}catch(_:Exception){}finally{runCatching{r.release()}}
+                tracks.add(Track(uri,title,artist,uri));save();screen="Музыка";render()
+            }
+        }.show()
+    }
+    private fun legacyDownloads(){heading("Загрузки");''')
+# Keep internal route stable so existing navigation and tests retain their IDs.
+s=s.replace('val button=btn(name){closeDrawer();screen=name;render()}','val button=btn(if(name=="Загрузки")"Онлайн" else name){closeDrawer();screen=name;render()}')
+p.write_text(s)
+print("PASS: online catalog and opt-in local listening based discovery")
