@@ -373,7 +373,7 @@ edit('MainActivity.kt','header.addView(iconButton(R.drawable.remix_settings,"Н�
 edit('MainActivity.kt','else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;','else if(screen=="Настройки"&&settingsPage!=null){settingsPage=null;render()}else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;')
 # Make normal mini-player seekable and identify the current song on lyrics screen too.
 edit('MainActivity.kt','compactTransport.visibility=if(full)View.GONE else View.VISIBLE','compactTransport.visibility=if(player)View.GONE else View.VISIBLE')
-edit('MainActivity.kt','seek.visibility=if(full)View.VISIBLE else View.GONE','seek.visibility=if(player)View.VISIBLE else View.GONE;miniSeek.visibility=if(player)View.GONE else View.VISIBLE')
+edit('MainActivity.kt','seek.visibility=if(full)View.VISIBLE else View.GONE','seek.visibility=if(player)View.VISIBLE else View.GONE;miniTimeline.visibility=if(player)View.GONE else View.VISIBLE')
 edit('MainActivity.kt','timeRow.visibility=if(full)View.VISIBLE else View.GONE','timeRow.visibility=View.VISIBLE')
 edit('MainActivity.kt','transportControls.visibility=if(full)View.VISIBLE else View.GONE','transportControls.visibility=if(player)View.VISIBLE else View.GONE')
 edit('MainActivity.kt','compactTransport.addView(compactPlay);compactTransport.addView(iconButton','compactTransport.addView(iconButton(R.drawable.remix_previous,"Предыдущая композиция"){stopPreview();controller?.seekToPrevious()});compactTransport.addView(compactPlay);compactTransport.addView(iconButton')
@@ -387,6 +387,7 @@ edit('MainActivity.kt','    private lateinit var compactTransport:LinearLayout',
     private var miniSpokenTitle:String?=null
     private var miniSpokenArtist:String?=null
     private lateinit var miniSeek:SeekBar
+    private lateinit var miniTimeline:LinearLayout
     private val miniArtworkGate=MiniArtworkGate()
     private fun syncMiniArtwork(key:String?){
         if(!::miniCover.isInitialized)return

@@ -237,15 +237,34 @@ class MixerLyricsUiAcceptanceTest {
                 val cover=control("Обложка текущей песни")!!
                 val seek=control("Перемотка мини-плеера")!!
                 val previous=control("Предыдущая композиция")!!
+                val next=control("Следующая композиция")?:error("Missing next track action")
                 val title=control("Открыть экран воспроизведения")!!
                 assertTrue("Mini cover touch target below 48dp: ${cover.width}x${cover.height}",cover.width>=min&&cover.height>=min)
                 assertTrue("Mini seek target below 48dp: ${seek.width}x${seek.height}",seek.height>=min)
                 assertTrue("Previous target below 48dp: ${previous.width}x${previous.height}",previous.width>=min&&previous.height>=min)
+                assertTrue("Next target below 48dp",next.width>=min&&next.height>=min)
+                val config=activity()!!.resources.configuration
+                val split=config.screenWidthDp<400||(config.fontScale>1.15f&&config.screenWidthDp<480)
+                if(split){
+                    assertSame("Previous belongs beside timeline",seek.parent,previous.parent)
+                    assertSame("Next belongs beside timeline",seek.parent,next.parent)
+                    assertNotSame("Metadata must not compete with skip buttons",title.parent,previous.parent)
+                    if(config.screenWidthDp>=300){
+                        assertTrue("Metadata too narrow: ${title.width/density}dp",title.width>=128*density)
+                        assertTrue("Seek too narrow: ${seek.width/density}dp",seek.width>=100*density)
+                    }
+                }else{assertSame(title.parent,previous.parent);assertSame(title.parent,next.parent)}
                 assertTrue("Metadata target below 48dp: ${title.width}x${title.height}",title.width>=min&&title.height>=min)
                 val metadata=title as? ViewGroup ?: error("Title and artist must share one target")
                 assertTrue(metadata.isClickable)
                 assertTrue("Track title must be announced",metadata.contentDescription.toString().contains("QA UI synthetic"))
                 assertEquals(2,metadata.childCount)
+                val titleText=metadata.getChildAt(0) as android.widget.TextView
+                assertEquals(2,titleText.maxLines)
+                if(config.screenWidthDp>=300&&config.fontScale<=1.15f){
+                    val layout=titleText.layout?:error("Metadata not laid out")
+                    assertTrue("Short test title unexpectedly truncated",(0 until layout.lineCount).none{layout.getEllipsisCount(it)>0})
+                }
                 assertTrue("Duplicate tiny metadata action",(0 until metadata.childCount).none{metadata.getChildAt(it).isClickable})
                 val row=cover.parent as? ViewGroup ?: error("Mini-player row is not a ViewGroup")
                 assertTrue("Mini-player row below 48dp",row.height>=min)
