@@ -75,7 +75,7 @@ s=s.replace(anchor,r'''    private var settingsPage:String?=null
             val chosen=groups.firstOrNull{it.first==page}
             if(chosen==null){settingsPage=null;render();return}
             body.removeAllViews()
-            body.addView(iconButton(R.drawable.remix_back,"Назад к настройкам"){settingsPage=null;render()})
+            body.addView(iconButton(R.drawable.remix_back,"Назад к настройкам"){settingsPage=null;render();mainScroll.post{mainScroll.scrollTo(0,0)}})
             heading(chosen.first)
             body.addView(label(chosen.second,14,muted))
             for(view in chosen.third){
@@ -112,7 +112,7 @@ s=s.replace(anchor,r'''    private var settingsPage:String?=null
             val glyph=ImageView(this).apply{setImageResource(R.drawable.remix_chevron);setColorFilter(muted);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
             toggle.addView(glyph,LinearLayout.LayoutParams(dp(24),dp(24)))
             toggle.contentDescription=name
-            toggle.setOnClickListener{settingsPage=name;render()}
+            toggle.setOnClickListener{settingsPage=name;render();mainScroll.post{mainScroll.scrollTo(0,0)}}
             body.addView(toggle,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         }
     }
@@ -584,7 +584,7 @@ s=s.replace(old,r'''private var onlineRows=listOf<AudiusCatalog.Song>()
     }
     private fun onlineDirectDialog(){
         val field=EditText(this).apply{hint="https://…/song.mp3";setSingleLine()}
-        android.app.AlertDialog.Builder(this).setTitle("Разрешённая ссылка на аудиофайл").setView(field).setNegativeButton("Отмена",null).setPositiveButton("Скачать"){_,_->
+        android.app.AlertDialog.Builder(this).setTitle("Разрешённая ссылка на аудиофайл").setMessage("Скачивайте только файлы, для которых правообладатель разрешил загрузку.").setView(field).setNegativeButton("Отмена",null).setPositiveButton("Скачать"){_,_->
             val link=field.text.toString().trim()
             if(link.isBlank())toast("Введите ссылку")else stemWork("Загрузка…",{MusicDownload.fetch(this,link){n->updateWork("Скачивание: "+n+"%")}},discard={file->file.delete()}){file->
                 val uri=androidx.core.content.FileProvider.getUriForFile(this,"app.remix.player.files",file).toString()
@@ -599,3 +599,8 @@ s=s.replace(old,r'''private var onlineRows=listOf<AudiusCatalog.Song>()
 s=s.replace('val button=btn(name){closeDrawer();screen=name;render()}','val button=btn(if(name=="Загрузки")"Онлайн" else name){closeDrawer();screen=name;render()}')
 p.write_text(s)
 print("PASS: online catalog and opt-in local listening based discovery")
+
+# Do not load all history into the playback service at launch or every import.
+edit('PlaybackService.kt','private var historyRevision=StatsStore.revision;private var history=listOf<ListeningStats.Entry>();','')
+edit('PlaybackService.kt','if(historyRevision!=StatsStore.revision){history=StatsStore.read(this);historyRevision=StatsStore.revision}','')
+edit('PlaybackService.kt','history=StatsStore.read(this);','')
