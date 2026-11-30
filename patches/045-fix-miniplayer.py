@@ -12,6 +12,12 @@ new='};miniSeek.minimumHeight=dp(48);bar.addView(miniSeek,LinearLayout.LayoutPar
 assert s.count(old)==1,("mini-player statement separator",s.count(old))
 s=s.replace(old,new,1)
 
+# The mini-player title is clickable too; keep its own touch target at 48dp.
+old='now.minimumHeight=0;now.textSize=14f'
+new='now.minimumHeight=dp(48);now.textSize=14f'
+assert s.count(old)==1,("mini-player title target",s.count(old))
+s=s.replace(old,new,1)
+
 # Keep every primary transport action at the Android 48dp minimum target.
 old='transportControls=controls;bar.addView(controls);installLibraryTabs();installDrawer(nav)'
 new='transportControls=controls;bar.addView(controls);transportControls.minimumHeight=dp(48);for(i in 0 until transportControls.childCount){val child=transportControls.getChildAt(i);child.minimumWidth=dp(48);child.minimumHeight=dp(48)};installLibraryTabs();installDrawer(nav)'
