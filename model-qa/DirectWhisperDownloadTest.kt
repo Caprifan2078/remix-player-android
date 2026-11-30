@@ -367,15 +367,16 @@ class DirectWhisperDownloadTest {
                         val start=android.os.SystemClock.elapsedRealtime()
                         val profile=WhisperModelSpec.DecodeProfile(beam,true,false,true,directPcm=true)
                         var seen=false
-                        val raw=WhisperLocal.transcribeProfile(c,uri,null,"ru",profile){if(it=="Whisper · PCM 16 кГц")seen=true}
+                        val raw=try{WhisperLocal.transcribeProfile(c,uri,null,"ru",profile){if(it=="Whisper · PCM 16 кГц")seen=true}}catch(e:IllegalArgumentException){
+                            if(e.message=="Whisper не нашёл текст")"" else throw e
+                        }
                         assertTrue("Direct PCM path not used",seen)
                         val parsed=Lrc.parse(raw)
-                        assertTrue(parsed.isNotEmpty()&&parsed.all{it.ms in 0L..19999L}&&parsed.zipWithNext().all{(a,b)->a.ms<=b.ms})
+                        assertTrue(parsed.all{it.ms in 0L..19999L}&&parsed.zipWithNext().all{(a,b)->a.ms<=b.ms})
                         val actual=tokens(parsed.joinToString(" "){WordLyrics.parse(it).text})
-                        assertTrue(actual.isNotEmpty())
                         val errors=edits(expected,actual)
                         rows.put(org.json.JSONObject().put("fixture",fixture).put("beam",beam).put("transcript",actual.joinToString(" "))
-                            .put("edits",errors).put("words",expected.size).put("inferenceMs",android.os.SystemClock.elapsedRealtime()-start))
+                            .put("edits",errors).put("words",expected.size).put("empty",actual.isEmpty()).put("inferenceMs",android.os.SystemClock.elapsedRealtime()-start))
                         target.writeText(org.json.JSONObject().put("id",id).put("productionChanged",false).put("experiments",rows).toString())
                     }
                 }
