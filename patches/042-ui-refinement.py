@@ -1,5 +1,5 @@
 from pathlib import Path
-import sys
+import sys,shutil
 root=Path(sys.argv[1]);p=root/'app/src/main/java/app/remix/player/MainActivity.kt';s=p.read_text();draw=root/'app/src/main/res/drawable'
 def replace(a,b):
     global s
@@ -27,7 +27,9 @@ for name,path,filled in [
 ]:vector(name,path,filled)
 (draw/'remix_artwork.xml').write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="88dp" android:height="88dp" android:viewportWidth="88" android:viewportHeight="88"><path android:fillColor="#267E73AB" android:pathData="M44,4 A40,40 0,1 0,44 84 A40,40 0,1 0,44 4"/><path android:fillColor="#00FFFFFF" android:strokeColor="#BDB6D2" android:strokeWidth="3.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M39,55 V31 L61,26 V49 M39,55 C39,62 25,64 25,57 C25,50 34,48 39,52 M61,49 C61,56 47,58 47,51 C47,44 56,42 61,46"/></vector>')
 # Maintain touch targets and text semantics but visually replace symbol glyphs with vectors.
+shutil.copyfile(Path(__file__).parent/'TransportUiGate.kt',p.parent/'TransportUiGate.kt')
 replace('    private var transportMode=-1',r'''    private val transportIconState=mutableMapOf<Button,Pair<Int,Int>>()
+    private val transportUiGate=TransportUiGate()
     private fun transportIcon(button:Button,res:Int,tint:Int){
         val key=res to tint
         if(transportIconState[button]==key)return
@@ -42,13 +44,15 @@ replace('    private var transportMode=-1',r'''    private val transportIconStat
     }
     private fun updateTransportIcons(){
         val p=controller
-        val playing=play.text.toString()!="▶"
+        val playing=!android.text.TextUtils.equals(play.text,"▶")
+        val shuffle=p?.shuffleModeEnabled==true
+        val repeat=p?.repeatMode?:0
+        if(!transportUiGate.changed(playing,shuffle,repeat,bg,accent,muted))return
         transportIcon(play,if(playing)R.drawable.remix_pause else R.drawable.remix_play,bg)
         transportIcon(compactPlay,if(playing)R.drawable.remix_pause else R.drawable.remix_play,Color.WHITE)
-        transportIcon(transportControls.getChildAt(0) as Button,R.drawable.remix_shuffle,if(p?.shuffleModeEnabled==true)accent else muted)
+        transportIcon(transportControls.getChildAt(0) as Button,R.drawable.remix_shuffle,if(shuffle)accent else muted)
         transportIcon(transportControls.getChildAt(1) as Button,R.drawable.remix_previous,Color.WHITE)
         transportIcon(transportControls.getChildAt(3) as Button,R.drawable.remix_next,Color.WHITE)
-        val repeat=p?.repeatMode?:0
         transportIcon(transportControls.getChildAt(4) as Button,if(repeat==1)R.drawable.remix_repeat_one else R.drawable.remix_repeat,if(repeat!=0)accent else muted)
     }
     private var transportMode=-1''')
