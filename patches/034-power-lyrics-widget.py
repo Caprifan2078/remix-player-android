@@ -86,7 +86,7 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
                         val origin=libraryIndex.get(sourceId);if(origin!=null&&origin.uri!=target.uri&&origin.lyrics==sourceBefore&&origin.lyrics.isBlank())origin.lyrics=raw
                         save()
                     }else if(found.suggestions.isNotEmpty()){
-                        showLyricSearchResults(target,revision,title,artist,found.suggestions)
+                        showLyricSearchResults(target,revision,title,artist,found.suggestions,found.incomplete)
                     }
                 }
                 if(screen=="Текст")render()
