@@ -29,13 +29,13 @@ fun main(){
     check(LyricsMatch.variants(LyricsMatch.Query("Nas ne dogonyat","Tatu")).any{it.title=="нас не догонят"&&it.artist=="Тату"})
     check(LyricsMatch.variants(q).size<=4)
     fun decoded(paths:List<String>)=paths.map{java.net.URLDecoder.decode(it,"UTF-8")}
-    val mistyped=LyricsMatch.Query("yfc yt ljuyjzn","Тату")
+    val mistyped=LyricsMatch.Query("yfc yt ljujyzn","Тату")
     val manual=decoded(LyricsMatch.discoveryPaths(mistyped,true))
     check(manual.any{it.contains("track_name=нас не догонят")&&it.contains("artist_name=Тату")}){manual}
     check(decoded(LyricsMatch.discoveryPaths(mistyped)).none{it.contains("нас не догонят")})
     check(LyricsMatch.choose(mistyped,200,listOf(r("Нас не догонят","Тату")))==null)
     val remix=LyricsMatch.Query("Песня (remix)","Автор")
-    for(qry in listOf(mistyped,remix,q,LyricsMatch.Query("yfc yt ljuyjzn",""))){
+    for(qry in listOf(mistyped,remix,q,LyricsMatch.Query("yfc yt ljujyzn",""))){
         for(mode in listOf(false,true)){
             val paths=LyricsMatch.discoveryPaths(qry,mode)
             check(paths.size<=6&&paths.size==paths.distinct().size)
