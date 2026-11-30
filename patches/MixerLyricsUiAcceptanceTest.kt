@@ -239,7 +239,8 @@ class MixerLyricsUiAcceptanceTest {
                 assertTrue("Mini seek target below 48dp: ${seek.width}x${seek.height}",seek.height>=min)
                 assertTrue("Previous target below 48dp: ${previous.width}x${previous.height}",previous.width>=min&&previous.height>=min)
                 assertTrue("Title target below 48dp: ${title.width}x${title.height}",title.height>=min)
-                assertTrue("Mini-player row below 48dp",cover.parent.height>=min)
+                val row=cover.parent as? ViewGroup ?: error("Mini-player row is not a ViewGroup")
+                assertTrue("Mini-player row below 48dp",row.height>=min)
             }
             main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
         }
