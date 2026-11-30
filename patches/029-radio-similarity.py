@@ -4,7 +4,27 @@ src=Path(sys.argv[1])/'app/src/main/java/app/remix/player'
 def replace(name,old,new):
     p=src/name;s=p.read_text();assert s.count(old)==1,(name,old,s.count(old));p.write_text(s.replace(old,new))
 replace('SmartMix.kt','data class Entry(val id:String,val bpm:Double?,val key:String?,val rms:Double?)','data class Entry(val id:String,val bpm:Double?,val key:String?,val rms:Double?,val pulse:Double?=null,val brightness:Double?=null,val contrast:Double?=null)')
-replace('SmartMix.kt','val i=rest.indices.minByOrNull{distance(anchor,rest[it])}!!','val i=rest.indices.minByOrNull{val b=rest[it];val d=distance(anchor,b);if(radio)RadioSimilarity.score(d,anchor.pulse,b.pulse,anchor.brightness,b.brightness,anchor.contrast,b.contrast)else d}!!')
+replace('SmartMix.kt','    fun arrange(entries:',r'''    // Score each candidate exactly once; stable sorting preserves ties in input order.
+    internal fun rankedRadio(entries:List<Entry>,score:(Entry)->Double):List<Entry>{
+        if(entries.size<2)return entries.toList()
+        return entries.map{it to score(it)}.sortedBy{it.second}.map{it.first}
+    }
+    fun arrange(entries:''')
+replace('SmartMix.kt',r'''        while(rest.isNotEmpty()){
+            val anchor=if(radio)seed else result.last()
+            val i=rest.indices.minByOrNull{distance(anchor,rest[it])}!!
+            result.add(rest.removeAt(i))
+        }
+        if(!radio){''',r'''        if(radio){
+            result.addAll(rankedRadio(rest){b->RadioSimilarity.score(distance(seed,b),seed.pulse,b.pulse,seed.brightness,b.brightness,seed.contrast,b.contrast)})
+            return result
+        }
+        while(rest.isNotEmpty()){
+            val anchor=result.last()
+            val i=rest.indices.minByOrNull{distance(anchor,rest[it])}!!
+            result.add(rest.removeAt(i))
+        }
+        if(!radio){''')
 p=src/'SmartMix.kt';p.write_text(p.read_text()+'\n'+'''internal object RadioSimilarity {
     fun score(base:Double, aPulse:Double?, bPulse:Double?, aBright:Double?, bBright:Double?, aContrast:Double?, bContrast:Double?):Double {
         fun gap(a:Double?,b:Double?,max:Double):Double {
