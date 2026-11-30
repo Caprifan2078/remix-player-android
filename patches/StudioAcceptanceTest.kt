@@ -57,7 +57,7 @@ class StudioAcceptanceTest {
             val input=File(dir,"input.pcm");raw(input,22050);val expected=hash(input)
             val inst=InstrumentationRegistry.getInstrumentation()
             inst.runOnMainSync{
-                for((width,height) in listOf(120 to 64,230 to 160,280 to 208)){
+                for((width,height) in listOf(120 to 64,180 to 64,230 to 160,280 to 208)){
                     val view=PulseWidget.testView(c,width,height).apply(c,android.widget.FrameLayout(c))
                     assertEquals("QA Track",view.findViewById<android.widget.TextView>(R.id.widget_title).text.toString())
                     assertEquals(if(width>=230&&height>=160)android.view.View.VISIBLE else android.view.View.GONE,view.findViewById<android.view.View>(R.id.widget_effects).visibility)
@@ -66,12 +66,30 @@ class StudioAcceptanceTest {
                     view.measure(android.view.View.MeasureSpec.makeMeasureSpec((width*density).toInt(),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec((height*density).toInt(),android.view.View.MeasureSpec.EXACTLY))
                     view.layout(0,0,view.measuredWidth,view.measuredHeight)
                     assertTrue(view.findViewById<android.view.View>(R.id.widget_play).width>0)
+                    // Check every visible control, including nested buttons, against root bounds.
+                    val controls=listOf(R.id.widget_art,R.id.widget_title,R.id.widget_artist,R.id.widget_prev,R.id.widget_play,R.id.widget_next,R.id.widget_back10,R.id.widget_quarter,R.id.widget_middle,R.id.widget_threequarters,R.id.widget_forward10,R.id.widget_speed80,R.id.widget_speed100,R.id.widget_speed125,R.id.widget_speed150,R.id.widget_fast,R.id.widget_night,R.id.widget_slow,R.id.widget_edit,R.id.widget_queue)
+                    val group=view as android.view.ViewGroup
+                    val rootBounds=android.graphics.Rect(0,0,view.width,view.height)
+                    val placed=mutableListOf<android.graphics.Rect>()
+                    for(id in controls){
+                        val child=view.findViewById<android.view.View>(id)
+                        var ancestor:android.view.View?=child;var visible=true
+                        while(ancestor!=null){if(ancestor.visibility!=android.view.View.VISIBLE){visible=false;break};if(ancestor===view)break;ancestor=ancestor.parent as? android.view.View}
+                        if(!visible)continue
+                        val bounds=android.graphics.Rect(0,0,child.width,child.height)
+                        group.offsetDescendantRectToMyCoords(child,bounds)
+                        val label=c.resources.getResourceEntryName(id)
+                        assertTrue("$width x $height: $label empty",!bounds.isEmpty)
+                        assertTrue("$width x $height: $label clipped: $bounds",rootBounds.contains(bounds))
+                        assertTrue("$width x $height: $label overlaps another control",placed.none{android.graphics.Rect.intersects(it,bounds)})
+                        placed.add(bounds)
+                    }
                     assertTrue(view.findViewById<android.view.View>(R.id.widget_art) is android.widget.ImageView)
                     assertEquals(if(width>=230&&height>=160)android.view.View.VISIBLE else android.view.View.GONE,view.findViewById<android.view.View>(R.id.widget_detail).visibility)
                     assertNotNull(view.findViewById<android.view.View>(R.id.widget_speed125));assertNotNull(view.findViewById<android.view.View>(R.id.widget_middle))
                 }
             }
-            println("PASS Android: three actual RemoteViews layout inflations and size visibility")
+            println("PASS Android: four actual RemoteViews layout inflations, visibility and non-overlapping control bounds")
             assertEquals(44,Presets.all.size)
             for((i,preset) in Presets.all.withIndex()){
                 val out=File(dir,"effect.wav");val pcm=File(dir,"decoded.pcm")
