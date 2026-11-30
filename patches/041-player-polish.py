@@ -313,8 +313,9 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         val advice=LyricsMatch.timingAdvice(r.seconds,lyricSearchTargetMs(),r.synced!=null,libraryIndex.get(t.uri)?.tempoRatio)
         panel.addView(label(lyricTimingHint(advice),13,accent).apply{setPadding(0,dp(8),0,dp(10))})
         val plain=r.synced?.let{Lrc.parse(it).joinToString("\n"){line->WordLyrics.parse(line).text}}?.takeIf{it.isNotBlank()}?:r.plain.orEmpty()
-        val excerpt=plain.take(5000)
-        val textView=label(excerpt+(if(plain.length>excerpt.length)"\n…" else ""),17,Color.WHITE).apply{setLineSpacing(dp(4).toFloat(),1f);setPadding(dp(12),dp(12),dp(12),dp(12));background=rounded(bg,14)}
+        val excerpt=plain.lineSequence().filter{it.isNotBlank()}.take(8).joinToString("\n").take(1200)
+        panel.addView(label("Первые строки",12,muted))
+        val textView=label(excerpt,17,Color.WHITE).apply{maxLines=8;ellipsize=android.text.TextUtils.TruncateAt.END;setLineSpacing(dp(4).toFloat(),1f);setPadding(dp(12),dp(12),dp(12),dp(12));background=rounded(bg,14)}
         panel.addView(textView,LinearLayout.LayoutParams(-1,-2))
         panel.addView(btn("Использовать этот текст"){dialog.dismiss();chooseLyricResult(t,revision,r)}.apply{background=rounded(accent,12);setTextColor(bg)})
         panel.addView(btn("К результатам поиска"){dialog.dismiss();back()})
