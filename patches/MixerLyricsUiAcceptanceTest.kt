@@ -419,6 +419,51 @@ class MixerLyricsUiAcceptanceTest {
         assertTrue(plain.contains("search?q="+enc("Песня")))
         assertEquals(plain.size,plain.distinct().size)
     }
+    @Test fun manualWordTimingAndOffsetPreserveDraftUntilSave(){
+        fixture { p->
+            click("Текст")
+            var id=""
+            main{id=p.currentMediaItem!!.mediaId;p.pause();p.seekTo(1200)}
+            fun stored():String{
+                val arr=org.json.JSONArray(c.getSharedPreferences("library",0).getString("tracks","[]"))
+                for(i in 0 until arr.length()){
+                    val row=arr.getJSONObject(i)
+                    if(row.optString("uri")==id)return row.optString("lyrics")
+                }
+                error("Fixture lyric missing")
+            }
+            val original=stored()
+            fun tools(){
+                val a=activity()?:error("No activity")
+                val v=views(a.window.decorView).firstOrNull{it.isShown&&it.contentDescription=="Инструменты текста"}?:error("No lyric tools")
+                assertTrue(v.performClick())
+            }
+            main{tools()}
+            clickSheetText("Разметить слова под музыку")
+            clickSheetText("Отметить слово")
+            fun visible(text:String)=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.any{it.text?.toString()==text&&it.isVisibleToUser}==true
+            val until=SystemClock.elapsedRealtime()+8000
+            var marked=false
+            while(SystemClock.elapsedRealtime()<until&&!marked){marked=visible("Отмечено: 1 / 5");if(!marked)SystemClock.sleep(100)}
+            assertTrue("Manual word editor did not mark media position",marked)
+            assertEquals("Draft changed persisted lyrics",original,stored())
+            capture("lyrics-word-editor")
+            clickSheetText("Отменить последнее слово")
+            shell("input keyevent 4")
+            await("Lyrics screen missing after closing editor"){activity()!=null&&views(activity()!!.window.decorView).any{it.isShown&&it.contentDescription=="Инструменты текста"}}
+            assertEquals("Dismissed draft changed text",original,stored())
+            main{tools()}
+            clickSheetText("Исправить задержку текста")
+            clickSheetText("Позже на 500 мс")
+            assertEquals("Offset preview changed persisted lyrics",original,stored())
+            capture("lyrics-offset-editor")
+            clickSheetText("Сохранить поправку")
+            await("Line and explicit word timestamps not shifted"){
+                val raw=stored()
+                raw.contains("[00:01.500]<00:01.500>")&&raw.contains("<00:02.500>")&&raw.contains("<00:03.500>")&&raw.contains("[00:08.500]")
+            }
+        }
+    }
     @Test fun inAppLyricSearchFormUsesTrackMetadata(){
         fixture {
             click("Текст")
