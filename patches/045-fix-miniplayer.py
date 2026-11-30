@@ -12,11 +12,11 @@ assert s.count(anchor)==1,("mini-player field anchor",s.count(anchor))
 s,n=re.subn(r'\bval\s+now\s*=', 'now=', s, count=1)
 assert n==1,("expected exactly one render-local now title view",n)
 # Reuse an existing MainActivity field if one is already present; never create a duplicate.
-field=r'(?m)^ {4}private\\s+lateinit\\s+var\\s+now\\s*:\\s*TextView\\b'
+field=r'(?m)^ {4}private\s+lateinit\s+var\s+now\s*:\s*TextView\b'
 fields=re.findall(field,s)
 assert len(fields)<=1,("duplicate MainActivity now fields",len(fields))
 if not fields:
-    s=s.replace(anchor,'    private lateinit var now:TextView\\n'+anchor,1)
+    s=s.replace(anchor,'    private lateinit var now:TextView\n'+anchor,1)
 
 # Give every actual playback transport control the Android minimum touch target.
 old='transportControls=controls;bar.addView(controls);installLibraryTabs();installDrawer(nav)'
