@@ -69,6 +69,8 @@ def idof(e):return e.get(a('id'),'').split('/')[-1]
 def find(e,n):return next(x for x in e.iter() if idof(x)==n)
 compact=ET.parse(res/'layout'/'pulse_widget.xml').getroot()
 expanded=copy.deepcopy(compact)
+# Leave headroom for independent dp-to-pixel rounding on fractional densities.
+setv(expanded,paddingTop='4dp',paddingBottom='4dp')
 expanded.remove(expanded[0])
 line=node('LinearLayout',layout_width='match_parent',layout_height='76dp',orientation='horizontal',gravity='center_vertical')
 line.append(setv(copy.deepcopy(find(compact,'widget_art')),layout_width='60dp',layout_height='60dp',layout_marginEnd='8dp'))
@@ -87,7 +89,11 @@ for row in list(expanded)[1:]:
 oldids=[idof(x) for x in compact.iter() if idof(x)]
 newids=[idof(x) for x in expanded.iter() if idof(x)]
 assert len(newids)==len(set(newids)) and set(oldids)==set(newids)
-assert 76+2*36+12<=160 and 76+3*36+12<=208
+assert 76+2*36+8<=160 and 76+3*36+8<=208
+for density in (1,1.25,1.5,1.75,2,2.625,2.75,3,3.5,4):
+    px=lambda dp:int(dp*density+.5)
+    assert px(76)+2*px(36)+2*px(4)<=int(160*density)
+    assert px(76)+3*px(36)+2*px(4)<=int(208*density)
 ET.indent(expanded,space='  ')
 ET.ElementTree(expanded).write(res/'layout'/'pulse_widget_expanded.xml',encoding='utf-8',xml_declaration=True)
 p=src/'PulseWidget.kt'
