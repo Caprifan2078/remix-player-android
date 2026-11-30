@@ -90,6 +90,37 @@ internal object LyricsMatch {
         return (originalSeconds*1000.0/versionMs).takeIf{it in .5..2.0}
     }
     data class Candidate(val title:String,val artist:String,val seconds:Long,val synced:Boolean)
+    enum class TimingKind { PLAIN, SAME_LENGTH, KNOWN_SPEED, POSSIBLE_SPEED, UNKNOWN }
+    data class TimingAdvice(val kind:TimingKind,val ratio:Double?=null)
+    /** Duration alone is only a suggestion; never proof that two recordings have the same structure. */
+    fun timingAdvice(seconds:Long,targetMs:Long,synced:Boolean,knownRatio:Double?):TimingAdvice{
+        if(!synced)return TimingAdvice(TimingKind.PLAIN)
+        val estimated=confirmedRatio(seconds,targetMs)?:return TimingAdvice(TimingKind.UNKNOWN)
+        val known=knownRatio?.takeIf{it.isFinite()&&it in .5..2.0&&kotlin.math.abs(targetMs*it-seconds*1000.0)<=3000.0}
+        if(known!=null&&kotlin.math.abs(known-1.0)>.005)return TimingAdvice(TimingKind.KNOWN_SPEED,known)
+        if(kotlin.math.abs(seconds*1000L-targetMs)<=1000L)return TimingAdvice(TimingKind.SAME_LENGTH,1.0)
+        return TimingAdvice(TimingKind.POSSIBLE_SPEED,estimated)
+    }
+    /** Manual result order: identity first, then usable timings and duration. No auto attachment. */
+    fun manualOrder(q:Query,targetMs:Long,knownRatio:Double?,rows:List<Candidate>):List<Int>{
+        val base=originalQuery(q)
+        val title=key(base.title);val artist=artistKey(base.artist)
+        fun identity(r:Candidate):Int{
+            val rt=key(originalQuery(Query(r.title,r.artist)).title);val ra=artistKey(r.artist)
+            val titleOk=title.isNotBlank()&&(title==rt||cross(title,rt))
+            val artistOk=artist.isNotBlank()&&(artist==ra||cross(artist,ra))
+            return (if(titleOk)4 else 0)+(if(artistOk)2 else if(artist.isBlank())1 else 0)
+        }
+        val expected=targetMs.toDouble()*(knownRatio?.takeIf{it.isFinite()&&it in .5..2.0}?:1.0)
+        fun durationError(r:Candidate)=if(r.seconds>0&&expected>0)kotlin.math.abs(r.seconds*1000.0-expected) else Double.POSITIVE_INFINITY
+        return rows.indices.sortedWith(compareByDescending<Int>{identity(rows[it])}
+            .thenBy{when(timingAdvice(rows[it].seconds,targetMs,rows[it].synced,knownRatio).kind){
+                TimingKind.SAME_LENGTH,TimingKind.KNOWN_SPEED->0
+                TimingKind.POSSIBLE_SPEED->1
+                TimingKind.UNKNOWN->2
+                TimingKind.PLAIN->3
+            }}.thenBy{durationError(rows[it])}.thenBy{it})
+    }
     fun choose(q:Query,seconds:Long?,rows:List<Candidate>):Int?{
         val title=key(q.title);val artist=artistKey(q.artist);val timed=seconds!=null&&seconds>0
         if(title.isBlank())return null
