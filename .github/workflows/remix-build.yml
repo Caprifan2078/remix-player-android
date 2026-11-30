@@ -333,6 +333,13 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/LyricSync.kt" patches/LyricSyncTest.kt -include-runtime -d "$tmp/lyric-sync.jar"
           java -jar "$tmp/lyric-sync.jar"
+      - name: Automatic alignment from measured words
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          printf 'package app.remix.player\nfun main(){autoAlignmentTest()}\n' > "$tmp/RunAuto.kt"
+          kotlinc patches/LyricSync.kt patches/AutoLyricAlignment.kt patches/AutoLyricAlignmentTest.kt "$tmp/RunAuto.kt" -include-runtime -d "$tmp/auto-lyrics.jar"
+          java -jar "$tmp/auto-lyrics.jar"
       - name: Lyrics match regression
         run: |
           tmp=$(mktemp -d)
