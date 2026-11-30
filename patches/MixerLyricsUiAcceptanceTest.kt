@@ -238,7 +238,11 @@ class MixerLyricsUiAcceptanceTest {
                 assertTrue("Mini cover touch target below 48dp: ${cover.width}x${cover.height}",cover.width>=min&&cover.height>=min)
                 assertTrue("Mini seek target below 48dp: ${seek.width}x${seek.height}",seek.height>=min)
                 assertTrue("Previous target below 48dp: ${previous.width}x${previous.height}",previous.width>=min&&previous.height>=min)
-                assertTrue("Title target below 48dp: ${title.width}x${title.height}",title.height>=min)
+                assertTrue("Metadata target below 48dp: ${title.width}x${title.height}",title.width>=min&&title.height>=min)
+                val metadata=title as? ViewGroup ?: error("Title and artist must share one target")
+                assertTrue(metadata.isClickable)
+                assertEquals(2,metadata.childCount)
+                assertTrue("Duplicate tiny metadata action",(0 until metadata.childCount).none{metadata.getChildAt(it).isClickable})
                 val row=cover.parent as? ViewGroup ?: error("Mini-player row is not a ViewGroup")
                 assertTrue("Mini-player row below 48dp",row.height>=min)
             }
@@ -250,7 +254,9 @@ class MixerLyricsUiAcceptanceTest {
             click("Музыка")
             fun shown()=activity()?.window?.decorView?.let{views(it).filter{v->v.isShown}.toList()}.orEmpty()
             fun control(desc:String)=shown().firstOrNull{it.contentDescription==desc&&it.isClickable}
+            fun waveKey():String?{val a=activity()?:return null;return a.javaClass.getDeclaredField("waveKey").apply{isAccessible=true}.get(a) as? String}
             await("Library mini-player missing"){control("Открыть экран воспроизведения")!=null}
+            main{assertNull("Hidden waveform must not decode in library",waveKey())}
             main{
                 assertNull("Full transport must not be visible on library",shown().filterIsInstance<WaveSeekBar>().firstOrNull())
                 assertTrue("Library action wall is still visible",texts().none{it.isShown&&it.text.toString() in listOf("Инструменты библиотеки…","Темп / скорость…","Добавить найденные песни в очередь…")})
@@ -279,6 +285,7 @@ class MixerLyricsUiAcceptanceTest {
                     assertTrue("No visible timeline pixels",(wave.paddingLeft until wave.width-wave.paddingRight).any{x->bmp.getPixel(x,y)==0xff70677e.toInt()||bmp.getPixel(x,y)==0xffc0b0ff.toInt()||bmp.getPixel(x,y)==0xffe8dfff.toInt()})
                 }finally{bmp.recycle()}
             }
+            await("Visible player did not request waveform"){waveKey()!=null}
             capture("expanded-player")
             main{
                 for(desc in listOf("Случайный порядок воспроизведения","Предыдущая композиция","Следующая композиция","Режим повтора")){
