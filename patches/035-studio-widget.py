@@ -133,4 +133,11 @@ replace(p,'''                    if(generation==coverGeneration&&state().id==id)
                         // Never published: safe to release a stale decode immediately.
                         bitmap?.recycle()
                     }''')
+
+# QA46: stale launcher commands must refresh even if the service state did not change.
+replace(p,"            val p=player?:return","            val p=player?:run{publish(context,force=true);return}")
+replace(p,"if(!WidgetPolicy.allowed(intent.getStringExtra(TRACK),p.currentMediaItem?.mediaId,MixerSession.active)){publish(context);return}","if(!WidgetPolicy.allowed(intent.getStringExtra(TRACK),p.currentMediaItem?.mediaId,MixerSession.active)){publish(context,force=true);return}")
+replace(p,"private fun publish(context:Context){","private fun publish(context:Context,force:Boolean=false){")
+replace(p,"val s=state();if(last==s)return;last=s","val s=state();if(!force&&last==s)return;last=s")
+replace(p,"p.playWhenReady&&p.playbackState!=Player.STATE_ENDED,true,","p.playWhenReady&&p.playbackState!=Player.STATE_ENDED&&p.playerError==null,true,")
 print('PASS: separate expanded widget layout, preserved action IDs, bounded dimensions and no render work without installed widgets')
