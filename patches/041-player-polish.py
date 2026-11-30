@@ -142,11 +142,8 @@ replace('    private lateinit var libraryTabs:LinearLayout','    private lateini
 replace('time.visibility=if(full)View.VISIBLE else View.GONE','timeRow.visibility=if(full)View.VISIBLE else View.GONE')
 replace('setTextChanged(time,"${fmt(pos)} / ${fmt(dur)}")','run{setTextChanged(time,fmt(pos));setTextChanged(timeEnd,fmt(dur))}')
 replace('setTextChanged(time,"${fmt(preview)} / ${fmt(duration)}")','run{setTextChanged(time,fmt(preview));setTextChanged(timeEnd,fmt(duration))}')
-replace('runCatching{WaveReader.read(app,Uri.parse(uri))}',r'''runCatching{WaveDiskCache.readOrDecode(app,Uri.parse(uri)){values,ready->
-                if(!Thread.currentThread().isInterrupted)runOnUiThread{
-                    if(!isDestroyed&&generation==waveEpoch&&uiStarted&&current()?.uri==uri&&!MixerSession.active)bar.setWaveformPreview(values,ready)
-                }
-            }}''')
+# QA44 recovery: reuse the preview callback already wired by patch 038.
+replace('WaveReader.read(app,Uri.parse(uri)){values,ready->','WaveDiskCache.readOrDecode(app,Uri.parse(uri)){values,ready->')
 replace('if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}','if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}')
 # Preserve the original manual recognition flow and add an explicitly requested
 # one-shot stronger Russian model. Do not overwrite the existing installed weights.
