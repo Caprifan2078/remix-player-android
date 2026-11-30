@@ -384,6 +384,8 @@ shutil.copyfile(Path(__file__).parent/'MiniArtworkGate.kt',src/'MiniArtworkGate.
 edit('MainActivity.kt','    private lateinit var compactTransport:LinearLayout',r'''    private lateinit var miniCover:ImageView
     private lateinit var miniArtist:TextView
     private lateinit var miniInfo:LinearLayout
+    private var miniSpokenTitle:String?=null
+    private var miniSpokenArtist:String?=null
     private lateinit var miniSeek:SeekBar
     private val miniArtworkGate=MiniArtworkGate()
     private fun syncMiniArtwork(key:String?){
@@ -431,12 +433,20 @@ edit('MainActivity.kt','compactTransport.addView(now,weight());bar.addView(compa
             })
         };bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(32)))''')
 edit('MainActivity.kt','        val mode=if(full)1 else 0','        val mode=if(player)1 else 0')
-edit('MainActivity.kt','        compactPlay.contentDescription=if(play.text.toString()=="▶")"Воспроизвести" else "Пауза"',r'''        compactPlay.contentDescription=if(play.text.toString()=="▶")"Воспроизвести" else "Пауза"
+edit('MainActivity.kt','        compactPlay.contentDescription=if(play.text.toString()=="▶")"Воспроизвести" else "Пауза"',r'''        val playDescription=if(android.text.TextUtils.equals(play.text,"▶"))"Воспроизвести" else "Пауза"
+        if(!android.text.TextUtils.equals(compactPlay.contentDescription,playDescription))compactPlay.contentDescription=playDescription
         if(!player){
             val t=libraryIndex.get(MixerSession.request?.source)?:current()
-            setTextChanged(now,t?.title?:"Выберите композицию")
-            setTextChanged(miniArtist,t?.artist.orEmpty())
-            miniSeek.isEnabled=controller?.duration?.let{it>0}==true&&!MixerSession.active
+            val title=t?.title?:"Выберите композицию"
+            val artist=t?.artist.orEmpty()
+            setTextChanged(now,title)
+            setTextChanged(miniArtist,artist)
+            if(miniSpokenTitle!=title||miniSpokenArtist!=artist){
+                miniSpokenTitle=title;miniSpokenArtist=artist
+                miniInfo.contentDescription="Открыть экран воспроизведения: "+title+(if(artist.isBlank())"" else " · "+artist)
+            }
+            val seekEnabled=controller?.duration?.let{it>0}==true&&!MixerSession.active
+            if(miniSeek.isEnabled!=seekEnabled)miniSeek.isEnabled=seekEnabled
             if(!dragging){
                 val p=controller;val dur=p?.duration?:0L
                 val progress=if(dur>0)(1000.0*(p?.currentPosition?:0L)/dur).toInt().coerceIn(0,1000) else 0
