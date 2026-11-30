@@ -59,7 +59,7 @@ class MixerLyricsUiAcceptanceTest {
         await("Missing enabled UI button: "+text){button(text)!=null};main{assertTrue(button(text)!!.performClick())}
     }
     private fun capture(name:String){inst.waitForIdleSync();SystemClock.sleep(450);val bitmap=inst.uiAutomation.takeScreenshot()?:error("Screenshot unavailable");try{File(c.filesDir,"qa-"+name+".png").outputStream().use{assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it))}}finally{bitmap.recycle()}}
-    private fun fixture(twoTracks:Boolean=false,block:(MediaController)->Unit){
+    private fun fixture(twoTracks:Boolean=false,plainLyrics:Boolean=false,block:(MediaController)->Unit){
         val uid=java.util.UUID.randomUUID().toString()
         val dir=File(File(c.filesDir,"stems").apply{mkdirs()},uid).apply{check(mkdirs())}
         val wav=File(File(c.filesDir,"mixes").apply{mkdirs()},"qa-ui-"+uid+".wav")
@@ -80,7 +80,7 @@ class MixerLyricsUiAcceptanceTest {
             File(dir,"meta").writeText("$frames\n4\n")
             wav.outputStream().buffered().use{w->StemCore.header(w,frames);repeat(30){w.write(data.array())}}
             val song=org.json.JSONObject().put("uri",uri.toString()).put("group",uri.toString()).put("title","QA UI synthetic").put("artist","QA")
-                .put("lyrics","[00:01.000]<00:01.000>Первое <00:02.000>второе <00:03.000>третье\n[00:08.000]Следующая строка")
+                .put("lyrics",if(plainLyrics)"Первое второе третье\nСледующая строка" else "[00:01.000]<00:01.000>Первое <00:02.000>второе <00:03.000>третье\n[00:08.000]Следующая строка")
             val arr=org.json.JSONArray(old?:"[]").put(song)
             if(twoTracks){wav.copyTo(second);arr.put(org.json.JSONObject().put("uri",secondUri.toString()).put("group",secondUri.toString()).put("title","QA second song").put("artist","QA"))}
             check(lib.edit().putString("tracks",arr.toString()).commit())
@@ -418,6 +418,17 @@ class MixerLyricsUiAcceptanceTest {
         assertTrue(plain.size<=6)
         assertTrue(plain.contains("search?q="+enc("Песня")))
         assertEquals(plain.size,plain.distinct().size)
+    }
+    @Test fun plainLyricsExposeOneTapAutomaticSync(){
+        fixture(plainLyrics=true){p->
+            click("Текст")
+            await("Automatic synchronization must be offered directly for plain lyrics"){button("Синхронизировать автоматически")!=null}
+            main{
+                assertFalse("Opening lyrics should not start playback",p.playWhenReady)
+                assertTrue("Plain reference text must remain visible",texts().any{it.isShown&&it.text.toString().contains("Первое второе третье")})
+            }
+            capture("lyrics-automatic-sync-entry")
+        }
     }
     @Test fun manualWordTimingAndOffsetPreserveDraftUntilSave(){
         fixture { p->

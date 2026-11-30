@@ -114,6 +114,56 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         }
         live.lyrics=raw;save();render();toast("Синхронизация сохранена")
     }
+    /** Re-time the selected audio file, preserving the reference words and avoiding invented timings. */
+    private fun autoSyncKnownLyrics(t:Track){
+        if(lyricsBusy||stemBusy||MixerSession.active){toast("Остановите микшер или дождитесь текущей обработки");return}
+        val duration=lyricSearchTargetMs()
+        if(duration<=0||controller?.currentMediaItem?.mediaId!=t.uri){toast("Дождитесь загрузки текущей композиции");return}
+        val live=libraryIndex.get(t.uri)?:return
+        val before=rawLyrics(live);val revision=lyricRevision(live)
+        if(before.isBlank()){findLyricsForTrack(live);return}
+        if(!WhisperLocal.available||WhisperLocal.installed(this)==null){
+            sheet("Нужна модель Whisper","Автоматическая синхронизация выполняется на телефоне. Установите одну модель распознавания; аудио не отправляется в интернет.",listOf("Выбрать модель" to {whisperModelDialog()}));return
+        }
+        val parsed=Lrc.parse(before)
+        val lines=if(parsed.isNotEmpty())parsed.map{WordLyrics.parse(it).text}else before.lines().filter{it.isNotBlank()}
+        if(lines.sumOf{it.length.toLong()}>150000||lines.size>1000){toast("Текст слишком большой для автоматической обработки");return}
+        val stem=runCatching{getSharedPreferences("stem_cache",MODE_PRIVATE).getString(live.uri,null)?.let{StemEngine.load(this,it)}}.getOrNull()
+        fun start(language:String){
+            if(stemBusy||!lyricSearchCurrent(live,revision)||rawLyrics(live)!=before||lyricSearchTargetMs()!=duration){toast("Композиция или текст изменились");return}
+            stemWork("Синхронизация по вокалу…",{
+                val uri=Uri.parse(live.uri)
+                fun align(input:StemEngine.Bundle?):AutoLyricAlignment.Result?{
+                    val heard=WhisperLocal.transcribe(this,uri,input,language){updateWork(it)}
+                    check(!Thread.currentThread().isInterrupted)
+                    val words=Lrc.parse(heard).flatMap{cue->
+                        val line=WordLyrics.parse(cue)
+                        line.words.mapNotNull{w->
+                            if(w.start>=0&&w.end in w.start..line.text.length)line.text.substring(w.start,w.end).takeIf{it.isNotBlank()}?.let{LyricSync.MeasuredWord(w.ms,it)}else null
+                        }
+                    }
+                    return AutoLyricAlignment.align(lines,words,duration)
+                }
+                val first=if(stem!=null)align(stem)else align(null)
+                if(first==null&&stem!=null&&!Thread.currentThread().isInterrupted)align(null)else first
+            }){result->
+                if(!lyricSearchCurrent(live,revision)||rawLyrics(live)!=before||lyricSearchTargetMs()!=duration)toast("Композиция или текст изменились")
+                else if(result==null)toast("Надёжных совпадений недостаточно. Исходный текст сохранён.")
+                else{
+                    val candidate=Lrc.parse(result.raw)
+                    val currentWords=parsed.sumOf{WordLyrics.parse(it).words.size}
+                    val candidateWords=candidate.sumOf{WordLyrics.parse(it).words.size}
+                    if(candidate.size!=result.lines||candidateWords<currentWords||(result.wordLevel&&candidateWords!=result.words)){
+                        toast("Новые метки не улучшают текущий текст")
+                    }else{
+                        val quality=if(result.wordLevel)"Слова: "+result.words else "Строки: "+result.lines+" · отдельных меток слов пока нет"
+                        sheet("Синхронизация готова",quality+". Исходные слова сохранены. Проверьте результат при прослушивании.",listOf("Применить синхронизацию" to {if(lyricSearchTargetMs()==duration)saveLyricTiming(live,revision,before,result.raw)else toast("Композиция изменилась")}))
+                    }
+                }
+            }
+        }
+        start("auto")
+    }
     private fun lyricOffsetEditor(t:Track){
         if(lyricsBusy||stemBusy)return
         val before=rawLyrics(t);val revision=lyricRevision(t)
@@ -261,7 +311,16 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
             else{live.lyrics=raw;save();render()}
         }
         val advice=LyricsMatch.timingAdvice(r.seconds,ms,synced!=null,known)
-        if(synced==null){commit(plain);return}
+        if(synced==null){
+            sheet("Найден текст без таймингов","Можно сохранить слова и запустить автоматическую синхронизацию по текущему аудиофайлу.",listOf(
+                "Сохранить и синхронизировать" to {
+                    if(lyricSearchCurrent(t,revision)&&plain.isNotBlank()){
+                        commit(plain);libraryIndex.get(t.uri)?.let{autoSyncKnownLyrics(it)}
+                    }
+                },
+                "Только сохранить текст" to {commit(plain)}
+            ));return
+        }
         if(advice.kind==LyricsMatch.TimingKind.SAME_LENGTH){commit(synced);return}
         val actions=mutableListOf<Pair<String,()->Unit>>()
         val ratio=advice.ratio
@@ -483,7 +542,7 @@ qaText=qaText.replace(qaAnchor,qaAnchor+'''
     check(WhisperModelSpec.musicOptions(base,2*1024*mib,false,250*mib).map{it.id}==listOf("small-q5_1"))
 ''')
 qaFile.write_text(qaText)
-for name in ['LyricsLookup.kt','LyricsMatch.kt','WaveDiskCache.kt','LibrarySearch.kt','LyricSync.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+for name in ['LyricsLookup.kt','LyricsMatch.kt','WaveDiskCache.kt','LibrarySearch.kt','LyricSync.kt','AutoLyricAlignment.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
 core=root/'tests/run-core.sh';coreText=core.read_text();assert coreText.count('TimedLineEdit,LibrarySearch,')==1;core.write_text(coreText.replace('TimedLineEdit,LibrarySearch,','TimedLineEdit,LibrarySearch,LyricsMatch,'))
 styles=res/'values/styles.xml';xml=styles.read_text()
 assert '</style></resources>' in xml
