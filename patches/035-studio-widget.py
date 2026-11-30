@@ -55,3 +55,57 @@ replace(p,'        future=MediaController.Builder(this,SessionToken','        re
 replace(p,'restoreQueue(it)};render()}.onFailure','restoreQueue(it)};render();consumeWidgetRoute()}.onFailure')
 replace(p,'private fun applyPreset(p:Preset){Presets.active=p;controller?.playbackParameters=PlaybackParameters(p.speed,p.pitch)}','private fun applyPreset(p:Preset){Presets.active=p;controller?.playbackParameters=PlaybackParameters(p.speed,p.pitch);PulseWidget.refresh(this)}')
 print('PASS: three responsive studio widget sizes, quick effect controls, track-bound editor and explicit save routes')
+
+# QA46 staged: expanded home-screen widget with separate metadata and transport.
+import copy, xml.etree.ElementTree as ET
+A='http://schemas.android.com/apk/res/android'
+ET.register_namespace('android',A)
+def a(k):return '{'+A+'}'+k
+def setv(e,**kw):
+    for k,v in kw.items():e.set(a(k),str(v))
+    return e
+def node(tag,**kw):return setv(ET.Element(tag),**kw)
+def idof(e):return e.get(a('id'),'').split('/')[-1]
+def find(e,n):return next(x for x in e.iter() if idof(x)==n)
+compact=ET.parse(res/'layout'/'pulse_widget.xml').getroot()
+expanded=copy.deepcopy(compact)
+expanded.remove(expanded[0])
+line=node('LinearLayout',layout_width='match_parent',layout_height='76dp',orientation='horizontal',gravity='center_vertical')
+line.append(setv(copy.deepcopy(find(compact,'widget_art')),layout_width='60dp',layout_height='60dp',layout_marginEnd='8dp'))
+right=node('LinearLayout',layout_width='0dp',layout_height='76dp',layout_weight='1',orientation='vertical')
+meta=node('LinearLayout',layout_width='match_parent',layout_height='32dp',orientation='vertical',gravity='center_vertical')
+for name,size in [('widget_title','15sp'),('widget_artist','11sp')]:
+    meta.append(setv(copy.deepcopy(find(compact,name)),textSize=size,includeFontPadding='false'))
+right.append(meta)
+transport=node('LinearLayout',layout_width='match_parent',layout_height='44dp',orientation='horizontal',gravity='center_vertical')
+for name in ['widget_prev','widget_play','widget_next']:
+    transport.append(setv(copy.deepcopy(find(compact,name)),layout_width='0dp',layout_weight='1',layout_height='44dp',padding='10dp'))
+right.append(transport);line.append(right);expanded.insert(0,line)
+for row in list(expanded)[1:]:
+    setv(row,layout_height='36dp')
+    for child in row:setv(child,layout_height='36dp',textSize='11sp')
+oldids=[idof(x) for x in compact.iter() if idof(x)]
+newids=[idof(x) for x in expanded.iter() if idof(x)]
+assert len(newids)==len(set(newids)) and set(oldids)==set(newids)
+assert 76+2*36+12<=160 and 76+3*36+12<=208
+ET.indent(expanded,space='  ')
+ET.ElementTree(expanded).write(res/'layout'/'pulse_widget_expanded.xml',encoding='utf-8',xml_declaration=True)
+p=src/'PulseWidget.kt'
+replace(p,'val v=RemoteViews(context.packageName,R.layout.pulse_widget)','val v=RemoteViews(context.packageName,if(expanded)R.layout.pulse_widget_expanded else R.layout.pulse_widget)')
+replace(p,'''            requestCover(context)
+            val manager=AppWidgetManager.getInstance(context)
+            widgetIds(context,manager).forEach{render(context,manager,it)}''','''            val manager=AppWidgetManager.getInstance(context)
+            val ids=widgetIds(context,manager)
+            if(ids.isEmpty()){
+                if(coverId!=null){coverId=null;cover=null;coverGeneration++;covers.queue.clear()}
+                return
+            }
+            requestCover(context)
+            ids.forEach{render(context,manager,it)}''')
+replace(p,'    override fun onAppWidgetOptionsChanged(context:Context,manager:AppWidgetManager,id:Int,options:Bundle){render(context,manager,id)}','''    override fun onAppWidgetOptionsChanged(context:Context,manager:AppWidgetManager,id:Int,options:Bundle){render(context,manager,id);requestCover(context)}
+    override fun onDeleted(context:Context,appWidgetIds:IntArray){super.onDeleted(context,appWidgetIds);requestCover(context)}''')
+replace(res/'drawable'/'pulse_widget_bg.xml','#FF302644','#FF272137')
+replace(res/'drawable'/'pulse_widget_bg.xml','#FF171724','#FF111119')
+replace(res/'drawable'/'pulse_widget_chip.xml','#FF423655','#FF383047')
+replace(res/'drawable'/'pulse_widget_chip_active.xml','#FFC5B3FF','#FFD1BDFF')
+print('PASS: separate expanded widget layout, preserved action IDs, bounded dimensions and no render work without installed widgets')
