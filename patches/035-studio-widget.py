@@ -120,4 +120,17 @@ replace(p,'visible(R.id.widget_art,expanded);visible(R.id.widget_artist,expanded
             val largeText=context.resources.configuration.fontScale>=1.3f
             visible(R.id.widget_artist,expanded&&!largeText)
             v.setContentDescription(R.id.widget_title,listOf(s.title,s.artist).filter{it.isNotBlank()}.joinToString(" · "))''')
+replace(p,'''                    if(generation==coverGeneration&&state().id==id){
+                        cover=bitmap
+                        widgetIds(app,manager).forEach{render(app,manager,it)}
+                    }''','''                    if(generation==coverGeneration&&state().id==id){
+                        cover=bitmap
+                        // Compact Mini never renders artwork; do not send it a redundant RemoteViews update.
+                        val artworkIds=manager.getAppWidgetIds(ComponentName(app,PulseWidget::class.java))+
+                            manager.getAppWidgetIds(ComponentName(app,PulseSpeedWidget::class.java))
+                        artworkIds.distinct().forEach{render(app,manager,it)}
+                    }else{
+                        // Never published: safe to release a stale decode immediately.
+                        bitmap?.recycle()
+                    }''')
 print('PASS: separate expanded widget layout, preserved action IDs, bounded dimensions and no render work without installed widgets')
