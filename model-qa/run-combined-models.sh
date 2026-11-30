@@ -14,7 +14,7 @@ adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper.wav files/
 adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper-ru.wav files/mixes/qa-whisper-ru.wav
 adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper-ru-holdout.wav files/mixes/qa-whisper-ru-holdout.wav
 adb shell run-as app.remix.player cp /data/local/tmp/remix-qa-whisper-tiny.bin files/mixes/qa-whisper-tiny.bin
-for fixture in qa-whisper-ru qa-whisper-ru-holdout; do
+for fixture in qa-whisper-ru qa-whisper-ru-holdout qa-whisper-ru-validation-a qa-whisper-ru-validation-b; do
   adb push "model-fixtures/$fixture-16k.wav" "/data/local/tmp/remix-$fixture-16k.wav"
   adb shell run-as app.remix.player cp "/data/local/tmp/remix-$fixture-16k.wav" "files/mixes/$fixture-16k.wav"
 done
@@ -87,6 +87,11 @@ for test in downloadActivateAndTranscribeOnDevice quantizedBaseSpeech fullBaseSp
       ;;
   esac
   case "$id" in
+    tiny|base-q5_1)
+      adb exec-out run-as app.remix.player cat "files/qa-recovery-$id.json" > "model-results/recovery-$id.json" || status=1
+      ;;
+  esac
+  case "$id" in
     tiny|base-q5_1|base|small-q5_1|small)
       adb exec-out run-as app.remix.player cat "files/qa-ablation-$id.json" > "model-results/ablation-$id.json" || status=1
       ;;
@@ -98,4 +103,24 @@ python3 model-qa/compare_qa30.py model-results > model-results/qa30-comparison.t
 python3 model-qa/verify_temperature.py model-results | tee model-results/temperature-summary.txt || status=1
 python3 model-qa/verify_emphasis.py model-results | tee model-results/emphasis-summary.txt || status=1
 python3 model-qa/verify_direct_pcm.py model-results | tee model-results/direct-pcm-summary.txt || status=1
+# Strict diagnostic evidence: compare the candidate with the baseline on both held-out samples.
+python3 - <<'PY' | tee model-results/recovery-summary.txt || status=1
+import json,pathlib
+for model in ("tiny","base-q5_1"):
+    data=json.loads(pathlib.Path(f"model-results/recovery-{model}.json").read_text())
+    assert data["id"]==model and data["productionChanged"] is False
+    rows=data["experiments"]
+    assert len(rows)==8
+    by={(r["fixture"],r["beam"]):r for r in rows}
+    names=["qa-whisper-ru-16k.wav","qa-whisper-ru-holdout-16k.wav","qa-whisper-ru-validation-a-16k.wav","qa-whisper-ru-validation-b-16k.wav"]
+    assert set(by)=={(f,b) for f in names for b in (1,5)}
+    for f in names:
+        a,b=(by[f,k] for k in (1,5))
+        assert a["words"]==b["words"] and a["words"]>0
+        assert all(r["inferenceMs"]>0 and r["edits"]>=0 and r["transcript"] for r in (a,b))
+        print(f"{model} {f}: beam1 {a['edits']}/{a['words']} -> beam5 {b['edits']}/{b['words']}; {a['inferenceMs']} -> {b['inferenceMs']} ms")
+    dev=names[:2]; holdout=names[2:]
+    wins=lambda group: all(by[f,5]["edits"]<=by[f,1]["edits"] for f in group) and sum(by[f,5]["edits"] for f in group)<sum(by[f,1]["edits"] for f in group)
+    print(f"{model}: development improvement={wins(dev)}; independent improvement={wins(holdout)}; production unchanged")
+PY
 exit "$status"
