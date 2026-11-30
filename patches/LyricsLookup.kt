@@ -32,16 +32,17 @@ object LyricsLookup {
     fun search(title:String,artist:String,durationSeconds:Long?=null):List<Result>{
         val q=LyricsMatch.query(title,artist);if(q.title.isBlank())return emptyList()
         fun load(path:String):List<Result>{val text=request(path)?:return emptyList();val arr=JSONArray(text);return (0 until minOf(arr.length(),30)).mapNotNull{i->arr.optJSONObject(i)?.let(::row)}}
-        val variants=LyricsMatch.variants(q)
+        val original=LyricsMatch.originalQuery(q)
+        val variants=(LyricsMatch.variants(q)+LyricsMatch.variants(original)).distinct()
         val paths=(variants.map{v->"search?track_name="+enc(v.title)+(if(v.artist.isBlank())"" else "&artist_name="+enc(v.artist))}+
-            "search?q="+enc(listOf(q.artist,q.title).filter{it.isNotBlank()}.joinToString(" "))).distinct().take(5)
+            "search?q="+enc(listOf(q.artist,q.title).filter{it.isNotBlank()}.joinToString(" "))).distinct().take(9)
         val all=linkedSetOf<Result>()
         for(path in paths){
             check(!Thread.currentThread().isInterrupted)
             all.addAll(load(path))
             val rows=all.toList()
             if(durationSeconds!=null&&LyricsMatch.choose(q,durationSeconds,candidates(rows))!=null)return rows
-            if(durationSeconds==null&&rows.any{LyricsMatch.key(it.title)==LyricsMatch.key(q.title)&&
+            if(durationSeconds==null&&rows.any{LyricsMatch.key(it.title) in setOf(LyricsMatch.key(q.title),LyricsMatch.key(original.title))&&
                     (q.artist.isBlank()||LyricsMatch.key(it.artist)==LyricsMatch.key(q.artist))})return rows
         }
         return all.take(60)
