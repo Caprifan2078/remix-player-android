@@ -227,16 +227,18 @@ class MixerLyricsUiAcceptanceTest {
         fixture { p->
             click("Музыка")
             fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription==desc}}
-            await("Mini-player controls missing"){control("Обложка текущей песни")!=null&&control("Перемотка мини-плеера")!=null&&control("Предыдущая композиция")!=null}
+            await("Mini-player controls missing"){control("Обложка текущей песни")!=null&&control("Перемотка мини-плеера")!=null&&control("Предыдущая композиция")!=null&&control("Открыть экран воспроизведения")!=null}
             main{
                 val density=activity()!!.resources.displayMetrics.density
                 val min=(48*density).toInt()
                 val cover=control("Обложка текущей песни")!!
                 val seek=control("Перемотка мини-плеера")!!
                 val previous=control("Предыдущая композиция")!!
+                val title=control("Открыть экран воспроизведения")!!
                 assertTrue("Mini cover touch target below 48dp: ${cover.width}x${cover.height}",cover.width>=min&&cover.height>=min)
                 assertTrue("Mini seek target below 48dp: ${seek.width}x${seek.height}",seek.height>=min)
                 assertTrue("Previous target below 48dp: ${previous.width}x${previous.height}",previous.width>=min&&previous.height>=min)
+                assertTrue("Title target below 48dp: ${title.width}x${title.height}",title.height>=min)
                 assertTrue("Mini-player row below 48dp",cover.parent.height>=min)
             }
             main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
