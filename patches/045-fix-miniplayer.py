@@ -10,7 +10,7 @@ s=p.read_text()
 anchor='    private lateinit var miniCover:ImageView'
 assert s.count(anchor)==1,("mini-player field anchor",s.count(anchor))
 assert 'private lateinit var now:TextView' not in s
-s,n=re.subn(r'\\bval\\s+now\\s*=', 'now=', s, count=1)
+s,n=re.subn(r'\bval\s+now\s*=', 'now=', s, count=1)
 assert n==1,("expected exactly one render-local now title view",n)
 s=s.replace(anchor,'    private lateinit var now:TextView\n'+anchor,1)
 
