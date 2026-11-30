@@ -52,6 +52,21 @@ internal object LyricsMatch {
         val alternate=Query(other(q.title),if(alias!=q.artist)alias else other(q.artist))
         return listOf(q,Query(q.title,if(alias!=q.artist)alias else other(q.artist)),Query(alternate.title,q.artist),alternate).filter{it.title.isNotBlank()}.distinctBy{key(it.title) to key(it.artist)}.take(4)
     }
+    // Discovery only: never automatically attach a timed original to an unknown edit.
+    private val versionTag=Regex("(?i)\\s*(?:[\\[(]\\s*(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?\\s*[\\])]|\\s+[·–—-]\\s+(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?|\\s+(?:sped[ -]?up|speed[ -]?up|slowed\\s*\\+\\s*reverb|nightcore))\\s*$")
+    fun originalQuery(q:Query):Query{
+        var title=q.title
+        repeat(3){
+            val next=title.replace(versionTag,"").trim(' ','-','·')
+            if(next.isNotBlank())title=next
+        }
+        return Query(title,q.artist)
+    }
+    /** Ratio is proposed only after a human identifies the same full song. */
+    fun confirmedRatio(originalSeconds:Long,versionMs:Long):Double?{
+        if(originalSeconds !in 5..86400||versionMs !in 5000..86400000)return null
+        return (originalSeconds*1000.0/versionMs).takeIf{it in .5..2.0}
+    }
     data class Candidate(val title:String,val artist:String,val seconds:Long,val synced:Boolean)
     fun choose(q:Query,seconds:Long?,rows:List<Candidate>):Int?{
         val title=key(q.title);val artist=artistKey(q.artist);val timed=seconds!=null&&seconds>0
