@@ -168,6 +168,29 @@ class MixerLyricsUiAcceptanceTest {
             }finally{main{Presets.active=original;p.playbackParameters=androidx.media3.common.PlaybackParameters(speed,pitch)}}
         }
     }
+    @Test fun dedicatedSettingsPagesAndMiniPlayerAreReachable(){
+        fixture(twoTracks=true){p->
+            click("Музыка")
+            fun shown()=activity()?.window?.decorView?.let{views(it).filter{v->v.isShown}.toList()}.orEmpty()
+            fun control(desc:String)=shown().firstOrNull{it.contentDescription==desc}
+            await("Missing mini-player controls"){control("Обложка текущей песни")!=null&&control("Перемотка мини-плеера") is android.widget.SeekBar&&control("Предыдущая композиция")!=null}
+            main{assertNull(control("Настройки"))}
+            main{assertTrue(control("Меню навигации")!!.performClick())}
+            await("Settings entry missing"){button("Настройки и память")!=null}
+            main{button("Настройки и память")!!.performClick()}
+            await("Import/export entry missing"){control("Импорт и экспорт")!=null}
+            main{control("Импорт и экспорт")!!.performClick()}
+            await("Import/export is not a separate screen"){control("Назад к настройкам")!=null&&button("Создать резервную копию ZIP")!=null&&control("Модели и нейросети")==null}
+            main{control("Назад к настройкам")!!.performClick()}
+            await("Settings page not restored"){control("Модели и нейросети")!=null}
+            main{control("Модели и нейросети")!!.performClick()}
+            await("Models page missing"){control("Назад к настройкам")!=null&&shown().filterIsInstance<android.widget.TextView>().any{it.text.toString().startsWith("Распознавание текста песни")}}
+            shell("input keyevent 4")
+            await("Back did not restore settings"){control("Импорт и экспорт")!=null}
+            main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
+            capture("device-feedback-settings")
+        }
+    }
     @Test fun drawerRoutesCloseOverlayAndKeepLibraryReachable(){
         fixture(twoTracks=true){p->
             click("Музыка")
@@ -181,7 +204,7 @@ class MixerLyricsUiAcceptanceTest {
                 val a=activity()?:return null
                 return a.javaClass.getDeclaredField("screen").apply{isAccessible=true}.get(a) as? String
             }
-            for((entry,screen) in listOf("Версии" to "Версии","Студия" to "Студия","Текст" to "Текст","Загрузки" to "Загрузки","Настройки и память" to "Настройки","История" to "История")){
+            for((entry,screen) in listOf("Версии" to "Версии","Студия" to "Студия","Текст" to "Текст","Онлайн" to "Загрузки","Настройки и память" to "Настройки","История" to "История")){
                 open()
                 await("Missing drawer entry: "+entry){button(entry)!=null}
                 main{assertTrue(button(entry)!!.performClick())}
