@@ -1,0 +1,324 @@
+from pathlib import Path
+import sys,shutil
+root=Path(sys.argv[1]);src=root/'app/src/main/java/app/remix/player';res=root/'app/src/main/res';p=src/'MainActivity.kt';s=p.read_text()
+def replace(a,b):
+    global s
+    assert s.count(a)==1,(a[:120],s.count(a))
+    s=s.replace(a,b)
+def section(a,b,new):
+    global s
+    start=s.index(a);end=s.index(b,start)
+    s=s[:start]+new+s[end:]
+replace('setContentView(root)','val frame=android.widget.FrameLayout(this);drawerHost=frame;frame.addView(root,android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(frame)')
+replace('val header=row();mainHeader=header;header.addView(label("REMIX",22,accent,true),weight());','val header=row();mainHeader=header;header.addView(iconButton(R.drawable.remix_menu,"Меню навигации"){openDrawer()});header.addView(label("REMIX",22,accent,true),weight());')
+replace('transportControls=controls;bar.addView(controls);root.addView(nav)','transportControls=controls;bar.addView(controls);installLibraryTabs();installDrawer(nav)')
+replace('if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;', 'if(::drawerOverlay.isInitialized&&drawerOverlay.visibility==View.VISIBLE){closeDrawer()}else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;')
+replace('val button=btn(name){screen=name;render()}','val button=btn(name){closeDrawer();screen=name;render()}')
+replace('    private lateinit var mainHeader:LinearLayout',r'''    private lateinit var drawerHost:android.widget.FrameLayout
+    private lateinit var drawerOverlay:android.widget.FrameLayout
+    private lateinit var libraryTabs:LinearLayout
+    private fun openDrawer(){if(::drawerOverlay.isInitialized){drawerOverlay.setPadding(0,root.paddingTop,0,root.paddingBottom);drawerOverlay.visibility=View.VISIBLE;root.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS}}
+    private fun closeDrawer(){if(::drawerOverlay.isInitialized){drawerOverlay.visibility=View.GONE;root.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_AUTO}}
+    private fun installDrawer(nav:LinearLayout){
+        drawerOverlay=android.widget.FrameLayout(this).apply{visibility=View.GONE;setBackgroundColor(0x99000000.toInt());setOnClickListener{closeDrawer()}}
+        val panel=column().apply{background=rounded(surface,18);isClickable=true;setPadding(dp(12),dp(16),dp(12),dp(12))}
+        val title=row();title.addView(label("REMIX",24,accent,true),weight());title.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){closeDrawer()});panel.addView(title)
+        nav.orientation=LinearLayout.VERTICAL
+        for(i in 0 until nav.childCount){val v=nav.getChildAt(i) as Button;v.layoutParams=LinearLayout.LayoutParams(-1,dp(52));v.gravity=Gravity.CENTER_VERTICAL or Gravity.START;v.setPadding(dp(16),dp(4),dp(12),dp(4));v.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);v.textSize=16f}
+        panel.addView(nav)
+        panel.addView(btn("Настройки и память"){closeDrawer();screen="Настройки";render()})
+        panel.addView(btn("История"){closeDrawer();screen="История";render()})
+        val scroll=ScrollView(this).apply{addView(panel);setBackgroundColor(surface)}
+        drawerOverlay.addView(scroll,android.widget.FrameLayout.LayoutParams(dp(minOf(300,resources.configuration.screenWidthDp-48)), -1,Gravity.START))
+        drawerHost.addView(drawerOverlay,android.widget.FrameLayout.LayoutParams(-1,-1))
+    }
+    private fun tabsEnabled()=getSharedPreferences("library_ui",MODE_PRIVATE).getBoolean("category_tabs",true)
+    private fun toggleLibraryTabs(){
+        val next=!tabsEnabled();getSharedPreferences("library_ui",MODE_PRIVATE).edit().putBoolean("category_tabs",next).apply()
+        if(!next){selectedPlaylist=null;category=null;categoryMode=0;shownSongs=100};render()
+    }
+    private fun folderSheet(){
+        val priorMode=categoryMode
+        categoryMode=2
+        val items=tracks.filter{it.uri==it.group}.map(::categoryValue).distinct().sorted()
+        categoryMode=priorMode
+        sheet("Папки",if(items.isEmpty())"Нет доступных папок" else "",listOf("Все папки" to {selectedPlaylist=null;categoryMode=2;category=null;shownSongs=100;render()})+items.map{name->name to {selectedPlaylist=null;categoryMode=2;category=name;shownSongs=100;render()}})
+    }
+    private fun playlistSheet(){
+        val names=playlists.keys.toList()
+        sheet("Плейлисты",actions=listOf<Pair<String,()->Unit>>("Все песни" to {selectedPlaylist=null;categoryMode=0;category=null;shownSongs=100;render()},"Новый плейлист" to {newPlaylist()})+names.map{name->name to {if(name in playlists){selectedPlaylist=name;categoryMode=0;category=null;sortMode=0;shownSongs=100;render()}}}+listOf("Управление плейлистами" to {playlistFilter()}))
+    }
+    private fun installLibraryTabs(){
+        libraryTabs=row()
+        val tabs=listOf<Pair<String,()->Unit>>("Песни" to {selectedPlaylist=null;category=null;categoryMode=0;shownSongs=100;render()},"Папки" to {folderSheet()},"Плейлисты" to {playlistSheet()})
+        tabs.forEach{(name,action)->libraryTabs.addView(btn(name,action).apply{background=rounded(Color.TRANSPARENT,10);textSize=12f;setSingleLine()},weight())}
+        root.addView(libraryTabs)
+    }
+    private lateinit var mainHeader:LinearLayout''')
+replace('filters.addView(btn(selectedPlaylist?:"Плейлисты"){playlistFilter()}.apply{background=rounded(Color.TRANSPARENT,12)},weight())','filters.addView(label(selectedPlaylist?:category?:"Все песни",14,muted),weight())')
+replace('"Найти музыку на телефоне" to {requestScan()},','"Найти музыку на телефоне" to {requestScan()},\n            (if(tabsEnabled())"Скрыть папки и плейлисты внизу" else "Показать папки и плейлисты внизу") to {toggleLibraryTabs()},\n            "Плейлисты" to {playlistSheet()},\n            "Папки" to {folderSheet()},')
+replace('private fun settingsScreen(){heading("Настройки и память");','private fun settingsScreen(){heading("Настройки и память");body.addView(btn(if(tabsEnabled())"Папки и плейлисты внизу: вкл." else "Папки и плейлисты внизу: выкл."){toggleLibraryTabs()});')
+replace('        mainNav.visibility=if(player)View.GONE else View.VISIBLE','''        if(::libraryTabs.isInitialized){libraryTabs.visibility=if(screen=="Музыка"&&tabsEnabled())View.VISIBLE else View.GONE
+            if(libraryTabs.visibility==View.VISIBLE){val selected=if(selectedPlaylist!=null)2 else if(categoryMode==2)1 else 0;for(i in 0 until libraryTabs.childCount)(libraryTabs.getChildAt(i) as Button).setTextColor(if(i==selected)accent else muted)}}''')
+replace('    private fun lyrics(){',r'''    private fun manualLyricsSearch(t:Track){
+        if(lyricsBusy||stemBusy)return
+        val original=libraryIndex.get(t.group)?:t
+        val cleaned=LyricsMatch.originalQuery(LyricsMatch.query(original.title,original.artist))
+        val dialog=android.app.Dialog(this)
+        val panel=column().apply{background=rounded(surface,22);setPadding(dp(18),dp(14),dp(18),dp(18))}
+        panel.addView(label("Найти текст песни",20,Color.WHITE,true))
+        val title=EditText(this).apply{hint="Название";setSingleLine();setText(cleaned.title)}
+        val artist=EditText(this).apply{hint="Исполнитель (необязательно)";setSingleLine();setText(cleaned.artist)}
+        panel.addView(title);panel.addView(artist)
+        panel.addView(label("Можно писать по-русски, по-английски или транслитом. Название и исполнитель отправляются в LRCLIB. Выберите правильную запись: обычный текст не выдаётся за синхронный.",13,muted))
+        panel.addView(btn("Найти"){
+            val q=title.text.toString().trim();val a=artist.text.toString().trim()
+            if(q.isBlank()||q.length>200||a.length>200){toast("Уточните название");return@btn}
+            dialog.dismiss();val rev=lyricRevision(t);lyricsBusy=true
+            io.execute{
+                val result=runCatching{LyricsLookup.search(q,a)}
+                runOnUiThread{if(!isDestroyed){
+                    lyricsBusy=false
+                    result.onSuccess{rows->
+                        if(rows.isEmpty())toast("В каталоге LRCLIB нет совпадений")
+                        else if(screen=="Текст"&&(libraryIndex.get(MixerSession.request?.source)?:current())?.uri==t.uri){
+                            val choices=rows.map{r->(r.artist+" — "+r.title+" · "+fmt(r.seconds*1000)+(if(r.synced!=null)" · синхронный" else " · обычный")) to {
+                                val live=libraryIndex.get(t.uri)
+                                if(live==null||lyricRevision(live)!=rev||(libraryIndex.get(MixerSession.request?.source)?:current())?.uri!=t.uri)toast("Композиция или текст изменились")
+                                else{
+                                    val targetMs=if(MixerSession.active)(MixerSession.request?.frames?:0L)*1000L/44100L else controller?.duration?:0L
+                                    val synced=r.synced
+                                    val plain=r.plain?:synced?.let{Lrc.parse(it).joinToString("\n"){line->WordLyrics.parse(line).text}}.orEmpty()
+                                    fun commit(raw:String){
+                                        val currentTrack=libraryIndex.get(t.uri)
+                                        if(raw.isBlank()||currentTrack==null||lyricRevision(currentTrack)!=rev||(libraryIndex.get(MixerSession.request?.source)?:current())?.uri!=t.uri)toast("Композиция или текст изменились")
+                                        else{currentTrack.lyrics=raw;save();render()}
+                                    }
+                                    val known=live.tempoRatio?.takeIf{it.isFinite()&&it in .5..2.0&&r.seconds>0&&targetMs>0&&kotlin.math.abs(targetMs*it-r.seconds*1000.0)<=3000}
+                                    if(synced==null)commit(plain)
+                                    else if(known!=null)commit(TimeStretch.lyrics(synced,known))
+                                    else if(r.seconds>0&&targetMs>0&&kotlin.math.abs(r.seconds*1000L-targetMs)<=3000)commit(synced)
+                                    else{
+                                        val ratio=LyricsMatch.confirmedRatio(r.seconds,targetMs)
+                                        val options=mutableListOf<Pair<String,()->Unit>>()
+                                        if(ratio!=null)options.add("Это та же песня, только быстрее или медленнее" to {commit(TimeStretch.lyrics(synced,ratio))})
+                                        if(plain.isNotBlank())options.add("Сохранить обычный текст без таймингов" to {commit(plain)})
+                                        options.add("Использовать исходные тайминги без изменений" to {commit(synced)})
+                                        sheet("Другая длительность","Каталог: "+fmt(r.seconds*1000)+" · ваш файл: "+fmt(targetMs.coerceAtLeast(0))+". Если изменена структура или куплеты, не растягивайте тайминги автоматически.",options)
+                                    }
+                                };Unit
+                            }}
+                            sheet("Результаты поиска","Выберите запись, соответствующую вашей версии песни",choices)
+                        }
+                    }.onFailure{toast("Поиск недоступен: "+(it.message?:"ошибка сети"))}
+                }}
+            }
+        });panel.addView(btn("Отмена"){dialog.dismiss()})
+        dialog.setContentView(panel);dialog.window?.setBackgroundDrawableResource(android.R.color.transparent);dialog.show();dialog.window?.setLayout(-1,-2)
+    }
+    private fun lyrics(){''')
+section('    private fun whisperModelDialog(){','    private fun recognizeWhisper(',r'''    private fun whisperModelDialog(){
+        if(stemBusy)return
+        if(!WhisperLocal.available){toast("Whisper не включён в сборку");return}
+        val active=WhisperLocal.installed(this)
+        val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        fun memory()=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
+        val info=memory();val disk=filesDir.usableSpace
+        val recommendation=WhisperModelSpec.recommendRussian(info.availMem,info.lowMemory,disk,active?.id)
+        fun fit(spec:WhisperModelSpec.Model,m:android.app.ActivityManager.MemoryInfo=info)=WhisperModelSpec.fit(spec,m.availMem,m.lowMemory,filesDir.usableSpace,WhisperLocal.installed(this)?.id)
+        fun reason(f:WhisperModelSpec.Fit)=when(f){
+            WhisperModelSpec.Fit.READY->"По оценке, ресурсов достаточно"
+            WhisperModelSpec.Fit.LOW_RAM->"Мало свободной ОЗУ"
+            WhisperModelSpec.Fit.LOW_STORAGE->"Мало места для загрузки"
+        }
+        val models=WhisperModelSpec.models.sortedWith(compareBy<WhisperModelSpec.Model>{if(it.id==active?.id)0 else if(it.id==recommendation?.id)1 else if(fit(it)==WhisperModelSpec.Fit.READY)2 else 3}.thenBy{it.size})
+        val actions=models.map{spec->
+            val prefix=when(spec.id){active?.id->"✓ ";recommendation?.id->"Подходит · ";else->""}
+            val suffix=(if(spec.weakRussian)" · черновик RU" else "")+(if(fit(spec)!=WhisperModelSpec.Fit.READY)" · "+reason(fit(spec))else "")
+            (prefix+spec.title+suffix) to {
+                val current=WhisperLocal.installed(this)
+                val fresh=memory()
+                val state=fit(spec,fresh)
+                val summary=spec.description+"\n"+spec.russianAdvice+" (синтетическая речь, не пение).\n"+reason(state)+". Нужно свободной ОЗУ: около "+(spec.minFreeRam/1048576)+" МиБ. Аудио остаётся на устройстве."
+                val choices=when{
+                    current?.id==spec.id->listOf<Pair<String,()->Unit>>("К списку моделей" to {whisperModelDialog()})
+                    state!=WhisperModelSpec.Fit.READY->listOf<Pair<String,()->Unit>>("Проверить память снова" to {whisperModelDialog()})
+                    else->listOf<Pair<String,()->Unit>>("Скачать и активировать" to {
+                        if(!stemBusy){
+                            val latest=memory()
+                            if(fit(spec,latest)!=WhisperModelSpec.Fit.READY)toast("Недостаточно памяти; проверьте снова")
+                            else stemWork("Загрузка Whisper…",{WhisperLocal.download(this,spec){updateWork("Whisper: $it%")}}){id->toast("Whisper $id установлен");render()}
+                        }
+                    })
+                }
+                sheet(spec.title,summary,choices)
+            }
+        }
+        val summary="Установлена: "+(active?.title?:"нет")+"\nСвободно ОЗУ: "+(info.availMem/1048576)+" МиБ · место: "+(disk/1048576)+" МиБ\n"+(recommendation?.let{"Для русского: "+it.id+" (прошла базовый тест речи; пение не проверено)"}?:"Нет модели с подтверждённым базовым порогом RU и достаточными ресурсами. Лёгкие модели доступны как черновик.")
+        sheet("Распознавание вокала",summary,actions+listOf("Импорт файла" to {whisperPicker.launch(arrayOf("*/*"))}))
+    }
+''')
+replace('time=label("0:00 / 0:00",12,muted);bar.addView(time);addQuickEffects()', 'time=label("0:00",12,muted);timeEnd=label("0:00",12,muted);timeRow=row();timeRow.addView(time,weight());timeRow.addView(timeEnd);bar.addView(timeRow);addQuickEffects()')
+replace('    private lateinit var libraryTabs:LinearLayout','    private lateinit var libraryTabs:LinearLayout\n    private lateinit var timeRow:LinearLayout\n    private lateinit var timeEnd:TextView')
+replace('time.visibility=if(full)View.VISIBLE else View.GONE','timeRow.visibility=if(full)View.VISIBLE else View.GONE')
+replace('setTextChanged(time,"${fmt(pos)} / ${fmt(dur)}")','run{setTextChanged(time,fmt(pos));setTextChanged(timeEnd,fmt(dur))}')
+replace('setTextChanged(time,"${fmt(preview)} / ${fmt(duration)}")','run{setTextChanged(time,fmt(preview));setTextChanged(timeEnd,fmt(duration))}')
+# QA44 recovery: reuse the preview callback already wired by patch 038.
+replace('WaveReader.read(app,Uri.parse(uri)){values,ready->','WaveDiskCache.readOrDecode(app,Uri.parse(uri)){values,ready->')
+replace('if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}','if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}')
+# Preserve the original manual recognition flow and add an explicitly requested
+# one-shot stronger Russian model. Do not overwrite the existing installed weights.
+start=s.index('    private fun recognizeWhisper(');end=s.index('\n    private fun ',start+10)
+part=s[start:end]
+anchor='.setPositiveButton("Распознать"){'
+assert part.count(anchor)==1
+part=part.replace(anchor,r'''.apply{if(codes[i] in listOf("ru","en","auto")){setMessage("Для песни результат зависит от модели и входа. Точный текст не гарантирован. Аудио остаётся на устройстве.");setNeutralButton("Варианты качества…"){_,_->recognizeWhisperQuality(t,original,stem,before,targetBefore,codes[i])}}}.setPositiveButton(if(codes[i] in listOf("ru","auto")&&WhisperLocal.installed(this@MainActivity)?.weakRussian==true)"Черновик" else "Распознать"){''')
+s=s[:start]+part+s[end:]
+helper=r'''
+    private fun recognizeWhisperQuality(t:Track,original:Track,stem:StemEngine.Bundle?,before:String,targetBefore:String,language:String){
+        if(stemBusy)return
+        val currentModel=WhisperLocal.installed(this)?:return
+        val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        fun memory()=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
+        val info=memory()
+        val options=WhisperModelSpec.musicOptions(currentModel,info.availMem,info.lowMemory,filesDir.usableSpace)
+        if(options.isEmpty()&&stem==null){toast("Нет доступной более сильной модели или выделенного вокала");return}
+        fun unchanged()=tracks.contains(original)&&original.lyrics==before&&WhisperLocal.installed(this)==currentModel
+        fun saveCandidate(raw:String,tag:String){
+            if(!unchanged()){toast("Текст или песня изменились; черновик не сохранён");return}
+            if(Lrc.parse(raw).none{WordLyrics.parse(it).text.isNotBlank()}){toast("Нет распознанных слов");return}
+            original.lyrics=raw
+            if(t!==original&&tracks.contains(t)&&t.lyrics==targetBefore&&t.group==original.uri&&t.tempoRatio!=null)t.lyrics=TimeStretch.lyrics(raw,t.tempoRatio!!)
+            save();toast("Черновик "+tag+" сохранён")
+        }
+        fun preview(candidates:List<Pair<String,String>>){
+            if(!unchanged()){toast("Текст или песня изменились");return}
+            val valid=candidates.filter{(_,raw)->Lrc.parse(raw).any{WordLyrics.parse(it).text.isNotBlank()}}
+            if(valid.isEmpty()){toast("Ни один вариант не содержит распознанных слов");return}
+            val actions=valid.map{(tag,raw)->
+                tag to {
+                    val lines=Lrc.parse(raw)
+                    val full=lines.joinToString("\n"){WordLyrics.parse(it).text}
+                    sheet(tag,full.take(12000)+(if(full.length>12000)"\n… (предпросмотр сокращён)" else ""),listOf("Сохранить этот черновик" to {saveCandidate(raw,tag)}))
+                }
+            }
+            val compare=if(before.isNotBlank())listOf<Pair<String,()->Unit>>("Прежний текст · оставить без изменений" to {
+                val text=Lrc.parse(before).joinToString("\n"){WordLyrics.parse(it).text}.ifBlank{before}
+                sheet("Прежний текст",text.take(12000)+(if(text.length>12000)"\n… (предпросмотр сокращён)" else ""),listOf("Оставить прежний текст" to {toast("Прежний текст не изменён")}))
+            })else emptyList()
+            sheet("Результаты распознавания","Сравните с прежним текстом и выберите лучший вариант. Модели могут ошибаться; ничего не заменяется автоматически.",compare+actions)
+        }
+        val actions=options.mapIndexed{index,spec->
+            val tag=if(index==0)"Подходит · " else if(spec.id=="small-q5_1")"Меньше загрузка · " else ""
+            (tag+spec.title) to retry@{
+                val fresh=memory()
+                if(spec !in WhisperModelSpec.musicOptions(currentModel,fresh.availMem,fresh.lowMemory,filesDir.usableSpace)){
+                    toast("Свободная память или место изменились");return@retry
+                }
+                fun run(input:StemEngine.Bundle?){
+                    if(!stemBusy&&unchanged()){
+                        stemWork("Whisper "+spec.id+"…",{WhisperLocal.transcribeQuality(this,Uri.parse(original.uri),input,spec,language){updateWork(it)}}){raw->
+                            preview(listOf((if(input==null)"Оригинальный микс" else "Выделенный вокал")+" · "+spec.id to raw))
+                        }
+                    }else toast("Состояние изменилось; повторите выбор")
+                }
+                val inputs=mutableListOf<Pair<String,()->Unit>>()
+                if(stem!=null){
+                    inputs.add("Сравнить оба · одна загрузка модели" to {
+                        if(!stemBusy&&unchanged()){
+                            stemWork("Whisper · два входа…",{WhisperLocal.transcribeQualityPair(this,Uri.parse(original.uri),stem,spec,language){updateWork(it)}}){pair->
+                                preview(listOf("Оригинальный микс" to pair.first,"Выделенный вокал" to pair.second))
+                            }
+                        }else toast("Состояние изменилось; повторите выбор")
+                    })
+                    inputs.add("Выделенный вокал · скачать и распознать" to {run(stem)})
+                }
+                inputs.add("Оригинальный микс · скачать и распознать" to {run(null)})
+                sheet(spec.title,spec.russianAdvice+"\nВременная загрузка: "+(spec.size/1000000)+" МБ. Текущая "+currentModel.id+" останется установленной. Сравнивайте входы; результат песни требует проверки.",inputs)
+            }
+        }
+        val local=if(stem==null)emptyList() else listOf<Pair<String,()->Unit>>("Текущая модель · сравнить оба входа офлайн" to {
+            if(!stemBusy&&unchanged()){
+                stemWork("Whisper · два входа…",{
+                    val uri=Uri.parse(original.uri)
+                    val mix=WhisperLocal.transcribe(this,uri,null,language){updateWork("Оригинал · "+it)}
+                    check(!Thread.currentThread().isInterrupted)
+                    val vocals=WhisperLocal.transcribe(this,uri,stem,language){updateWork("Вокал · "+it)}
+                    mix to vocals
+                }){pair->preview(listOf("Оригинальный микс" to pair.first,"Выделенный вокал" to pair.second))}
+            }else toast("Состояние изменилось; повторите выбор")
+        })
+        sheet("Варианты качества песни","Сравните вокал и оригинальный микс. Временные модели не заменяют установленную. Точность пения пока не подтверждена.",local+actions)
+    }
+'''
+s=s[:start]+helper+s[start:]
+p.write_text(s)
+
+# QA41: extend the opt-in retry to songs in either supported language or auto.
+# Preserve the old Russian policy and its tests; no model is removed or downgraded.
+specFile=src/'WhisperModelSpec.kt'
+specText=specFile.read_text()
+specAnchor='    val maxBytes get()=models.maxOf{it.size}'
+assert specText.count(specAnchor)==1
+specText=specText.replace(specAnchor,'''    // Candidate order from speech evidence and resource cost, not a singing claim.
+    fun musicOptions(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):List<Model> {
+        if(current !in models)return emptyList()
+        val order=listOf("large-v3-q5_0","large-v3-turbo-q5_0","medium-q5_0","small","small-q5_1","base","base-q5_1","tiny")
+        val rank=order.indexOf(current.id)
+        return russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
+            .filter{!it.weakRussian&&order.indexOf(it.id)<rank&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
+    }
+'''+specAnchor)
+specFile.write_text(specText)
+whisperFile=src/'WhisperLocal.kt'
+whisperText=whisperFile.read_text()
+for old,new in [
+ ('spec:WhisperModelSpec.Model,status:(String)->Unit):String{','spec:WhisperModelSpec.Model,language:String="ru",status:(String)->Unit):String{'),
+ ('require(current.weakRussian)','require(language in listOf("ru","en","auto"))\n        require(spec in WhisperModelSpec.musicOptions(current,Long.MAX_VALUE,false,Long.MAX_VALUE))'),
+ ('return transcribeFile(c,uri,stem,"ru",null,tmp,status)','return transcribeFile(c,uri,stem,language,null,tmp,status)')
+]:
+    # Scope signature edit to transcribeQuality only (the download method has a different signature).
+    assert whisperText.count(old)==1,(old,whisperText.count(old))
+    whisperText=whisperText.replace(old,new)
+# QA42: reuse one verified download for a two-input comparison, never choose by reference.
+qualityStart=whisperText.index('    fun transcribeQuality(')
+qualityEnd=whisperText.index('    private fun transcribeFile(',qualityStart)
+quality=whisperText[qualityStart:qualityEnd]
+signature='    fun transcribeQuality(c:Context,uri:Uri,stem:StemEngine.Bundle?,spec:WhisperModelSpec.Model,language:String="ru",status:(String)->Unit):String{'
+assert quality.count(signature)==1
+quality=quality.replace(signature,'''    fun transcribeQuality(c:Context,uri:Uri,stem:StemEngine.Bundle?,spec:WhisperModelSpec.Model,language:String="ru",status:(String)->Unit):String =
+        withQualityWeights(c,spec,language,status){weights->transcribeFile(c,uri,stem,language,null,weights,status)}
+    fun transcribeQualityPair(c:Context,uri:Uri,stem:StemEngine.Bundle,spec:WhisperModelSpec.Model,language:String,status:(String)->Unit):Pair<String,String> =
+        withQualityWeights(c,spec,language,status){weights->
+            val mix=transcribeFile(c,uri,null,language,null,weights){status("Оригинал · "+it)}
+            check(!Thread.currentThread().isInterrupted)
+            val vocals=transcribeFile(c,uri,stem,language,null,weights){status("Вокал · "+it)}
+            mix to vocals
+        }
+    private fun <T> withQualityWeights(c:Context,spec:WhisperModelSpec.Model,language:String,status:(String)->Unit,work:(File)->T):T{''')
+oldReturn='return transcribeFile(c,uri,stem,language,null,tmp,status)'
+assert quality.count(oldReturn)==1
+quality=quality.replace(oldReturn,'return work(tmp)')
+whisperText=whisperText[:qualityStart]+quality+whisperText[qualityEnd:]
+whisperFile.write_text(whisperText)
+qaFile=root/'tests/WhisperModel62Test.kt'
+qaText=qaFile.read_text()
+qaAnchor='    check(WhisperModelSpec.qualityOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE).isEmpty())'
+assert qaText.count(qaAnchor)==1
+qaText=qaText.replace(qaAnchor,qaAnchor+'''
+    check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,false,Long.MAX_VALUE).size==5)
+    check(WhisperModelSpec.musicOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE).map{it.id}==listOf("large-v3-q5_0"))
+    check(WhisperModelSpec.musicOptions(models.last(),Long.MAX_VALUE,false,Long.MAX_VALUE).isEmpty())
+    check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,true,Long.MAX_VALUE).isEmpty())
+    check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,false,0).isEmpty())
+    check(WhisperModelSpec.musicOptions(base,2*1024*mib,false,250*mib).map{it.id}==listOf("small-q5_1"))
+''')
+qaFile.write_text(qaText)
+for name in ['LyricsLookup.kt','LyricsMatch.kt','WaveDiskCache.kt','LibrarySearch.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+core=root/'tests/run-core.sh';coreText=core.read_text();assert coreText.count('TimedLineEdit,LibrarySearch,')==1;core.write_text(coreText.replace('TimedLineEdit,LibrarySearch,','TimedLineEdit,LibrarySearch,LyricsMatch,'))
+styles=res/'values/styles.xml';xml=styles.read_text()
+assert '</style></resources>' in xml
+xml=xml.replace('</style></resources>','<item name="android:alertDialogTheme">@style/RemixAlert</item></style><style name="RemixAlert" parent="android:style/Theme.Material.Dialog.Alert"><item name="android:fontFamily">sans</item><item name="android:colorAccent">#C0B0FF</item><item name="android:colorBackgroundFloating">#1D202B</item><item name="android:textColorPrimary">#F5F3FA</item><item name="android:textColorSecondary">#BCB8CB</item><item name="android:windowBackground">@drawable/remix_dialog_bg</item></style></resources>')
+styles.write_text(xml)
+(res/'drawable/remix_dialog_bg.xml').write_text('<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="#1D202B"/><corners android:radius="20dp"/><padding android:left="12dp" android:top="8dp" android:right="12dp" android:bottom="8dp"/></shape>')
+print("PASS: drawer, optional categories, manual lyric search, model sheet and dark dialog theme")

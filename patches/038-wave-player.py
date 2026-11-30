@@ -61,9 +61,15 @@ replace('    private fun nowPlaying(){',r'''    private val waveCache=android.ut
         val generation=waveEpoch;val uri=t.uri;val app=applicationContext
         waveJob=waveIo.submit{
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-            val result=runCatching{WaveReader.read(app,Uri.parse(uri))}.getOrNull()
+            fun stillVisible()=!isDestroyed&&generation==waveEpoch&&uiStarted&&screen=="Плеер"&&current()?.uri==uri&&!MixerSession.active&&!stemBusy
+            // Reuse the decoder's existing 250 ms preview callback, never cache partial arrays.
+            val result=runCatching{WaveReader.read(app,Uri.parse(uri)){values,ready->
+                if(!Thread.currentThread().isInterrupted)runOnUiThread{
+                    if(stillVisible())bar.setWaveformPreview(values,ready)
+                }
+            }}.getOrNull()
             if(!Thread.currentThread().isInterrupted)runOnUiThread{
-                if(!isDestroyed&&generation==waveEpoch&&uiStarted&&screen=="Плеер"&&current()?.uri==uri&&!MixerSession.active){
+                if(stillVisible()){
                     if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}
                     waveJob=null
                 }

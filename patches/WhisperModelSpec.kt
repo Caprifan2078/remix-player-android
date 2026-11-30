@@ -3,9 +3,31 @@ package app.remix.player
 /** Pinned multilingual GGML artifacts. Memory thresholds are conservative heuristics, not benchmarks. */
 object WhisperModelSpec {
     data class Model(val id:String,val size:Long,val sha:String,val minFreeRam:Long,val revision:String="main"){
-        /** Extra memory margin for three competing decoder hypotheses; not a measured peak. */
-        fun beamSize(available:Long,lowMemory:Boolean):Int=
-            if(id!="tiny"&&!lowMemory&&available>=minFreeRam+512L*1024*1024)3 else 1
+        /** Conservative extra memory margins; not a measured peak. */
+        fun beamSize(available:Long,lowMemory:Boolean,language:String="en"):Int {
+            if(lowMemory||available<minFreeRam)return 1
+            val extra=available-minFreeRam
+            // QA32 improved only full Small. Retain its explicit Russian path;
+            // restore QA30 for Tiny, both Base variants, Small Q5 and auto detection.
+            if(language=="ru"&&id=="small"&&extra>=1024L*1024*1024)return 5
+            return if(id!="tiny"&&extra>=512L*1024*1024)3 else 1
+        }
+        // Experimental language-only prompt. No reference transcript or song metadata.
+        fun russianPrompt(language:String)=language=="ru"&&id in listOf("tiny","base")
+        fun preserveInput(language:String,hasStem:Boolean)=language=="ru"&&!hasStem&&id=="small"
+        // QA36: full Base alone improved on the original phrase, with no regression on the holdout.
+        fun fixedTemperature(language:String,hasStem:Boolean)=language=="ru"&&!hasStem&&id=="base"
+        val weakRussian get()=id in listOf("tiny","base-q5_1","base")
+        val russianAdvice get()=when(id){
+            "tiny"->"Русская синтетическая речь (QA48): порог точности не пройден; только черновик RU"
+            "base-q5_1"->"Русская синтетическая речь (QA48): порог точности не пройден; только черновик RU"
+            "base"->"Русская синтетическая речь (QA38): 3 ошибки из 7; на второй фразе 6 из 10; только черновик"
+            "small-q5_1"->"Русская синтетическая речь (QA35): 3 ошибки из 7"
+            "small"->"Русская синтетическая речь (QA35): 2 ошибки из 7"
+            "medium-q5_0"->"Русская синтетическая речь (QA35): 1 ошибка из 7"
+            "large-v3-turbo-q5_0","large-v3-q5_0"->"Русская синтетическая речь (QA48): 0 правок на 7 слов; пение не проверено"
+            else->"Точность русского не измерена"
+        }
         val description get()=when(id){
             "tiny"->"Быстрая проверка · на пении часто пропускает слова"
             "base-q5_1"->"Экономная Base · сжатые веса"
@@ -30,6 +52,51 @@ object WhisperModelSpec {
         Model("large-v3-turbo-q5_0",574041195L,"394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",3072L*1024*1024,"0b364b566045a405be7225ee1e415a073e04da77"),
         Model("large-v3-q5_0",1081140203L,"d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1",4096L*1024*1024,"fb5ed9369c26eaf08392504d8446da431e0fffb9")
     )
+    data class DecodeProfile(val beam:Int,val rawInput:Boolean,val russianPrompt:Boolean=false,val noTemperatureFallback:Boolean=false,val speechEmphasis:Boolean=false,val directPcm:Boolean=false){
+        init{require(beam in listOf(1,3,5))}
+    }
+    /** Experimental, length-preserving mild high-frequency emphasis. Disabled is identity. */
+    fun emphasizeSpeech(input:FloatArray,enabled:Boolean):FloatArray {
+        if(!enabled)return input
+        check(!Thread.currentThread().isInterrupted){"Отменено"}
+        if(input.isEmpty())return input.copyOf()
+        val out=FloatArray(input.size)
+        var prev=input[0];var peak=0f
+        for(i in input.indices){
+            if(i%8192==0)check(!Thread.currentThread().isInterrupted){"Отменено"}
+            val x=input[i];require(x.isFinite()&&kotlin.math.abs(x)<=1f)
+            val y=x+0.35f*(x-prev);out[i]=y;peak=maxOf(peak,kotlin.math.abs(y));prev=x
+        }
+        if(peak>0.98f){val gain=0.98f/peak;for(i in out.indices){
+            if(i%8192==0)check(!Thread.currentThread().isInterrupted){"Отменено"}
+            out[i]*=gain
+        }}
+        check(!Thread.currentThread().isInterrupted){"Отменено"}
+        return out
+    }
+    enum class Fit { READY, LOW_RAM, LOW_STORAGE }
+    /** Evaluate the same temporary-file and free-memory limits as activation.
+     * The currently installed model does not require a new download. */
+    fun fit(model:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long,installedId:String?):Fit {
+        if(lowMemory||availableRam<model.minFreeRam)return Fit.LOW_RAM
+        if(model.id!=installedId&&freeStorage<=model.size+32L*1024*1024)return Fit.LOW_STORAGE
+        return Fit.READY
+    }
+    private val russianOrder=listOf("large-v3-turbo-q5_0","medium-q5_0","large-v3-q5_0","small","small-q5_1","base","base-q5_1","tiny")
+    fun recommend(availableRam:Long,lowMemory:Boolean,freeStorage:Long,installedId:String?):Model? =
+        russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}.firstOrNull{fit(it,availableRam,lowMemory,freeStorage,installedId)==Fit.READY}
+    /** Only a model that met the original Russian gate can be a quality retry.
+     * Temporary weights do not replace the installed model. */
+    fun qualityOptions(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):List<Model> {
+        if(!current.weakRussian)return emptyList()
+        return russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
+            .filter{!it.weakRussian&&it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
+    }
+    /** Never advertise a failed Russian smoke model as a quality recommendation. */
+    fun recommendRussian(availableRam:Long,lowMemory:Boolean,freeStorage:Long,installedId:String?):Model? =
+        russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}.firstOrNull{!it.weakRussian&&fit(it,availableRam,lowMemory,freeStorage,installedId)==Fit.READY}
+    fun qualityRetry(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):Model? =
+        qualityOptions(current,availableRam,lowMemory,freeStorage).firstOrNull()
     val maxBytes get()=models.maxOf{it.size}
     fun bySize(size:Long)=models.singleOrNull{it.size==size}
     fun matches(size:Long,sha:String)=bySize(size)?.sha?.equals(sha,true)==true

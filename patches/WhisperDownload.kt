@@ -9,6 +9,13 @@ object WhisperDownload {
     fun source(spec:WhisperModelSpec.Model):URI {require(spec in WhisperModelSpec.models);return URI(spec.source.replace("/blob/","/resolve/"))}
     fun redirect(from:URI,to:String)=from.resolve(to).also{require(allowed(it)){"Неподдерживаемый сервер загрузки модели"}}
     fun fetch(spec:WhisperModelSpec.Model,file:File,progress:(Int)->Unit){
+        require(spec in WhisperModelSpec.models&&!file.exists())
+        var high=-1
+        ModelDnsRetry.run {
+            fetchOnce(spec,file){p->if(p>high){high=p;progress(p)}}
+        }
+    }
+    private fun fetchOnce(spec:WhisperModelSpec.Model,file:File,progress:(Int)->Unit){
         require(!file.exists());var uri=source(spec)
         try{for(hop in 0..5){
             check(!Thread.currentThread().isInterrupted){"Отменено"};require(allowed(uri))
