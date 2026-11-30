@@ -8,15 +8,20 @@ s=p.read_text()
 # QA51/52: patch 044 leaves the mini-seekbar initializer joined to the next
 # now.contentDescription statement. Replace the whole sequence atomically.
 old='};bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(32)))now.contentDescription'
-new='};miniSeek.minimumHeight=dp(48);bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(48)));now.contentDescription'
+new='};miniSeek.minimumHeight=dp(48);bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(48)));miniInfo.contentDescription'
 assert s.count(old)==1,("mini-player statement separator",s.count(old))
 s=s.replace(old,new,1)
 
-# The mini-player title is clickable too; keep its own touch target at 48dp.
+# One accessible title+artist target, rather than a 48dp title plus a separate tiny artist target.
 old='now.minimumHeight=0;now.textSize=14f'
-new='now.minimumHeight=dp(48);now.textSize=14f'
+new='now.minimumHeight=0;now.minHeight=0;now.textSize=14f;now.setPadding(0,0,0,0);now.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO'
 assert s.count(old)==1,("mini-player title target",s.count(old))
 s=s.replace(old,new,1)
+
+# Move the original navigation listener onto the entire metadata region.
+old='now.setOnClickListener'
+assert s.count(old)==1,("mini-player navigation listener",s.count(old))
+s=s.replace(old,'miniInfo.setOnClickListener',1)
 
 # Keep every primary transport action at the Android 48dp minimum target.
 old='transportControls=controls;bar.addView(controls);installLibraryTabs();installDrawer(nav)'
