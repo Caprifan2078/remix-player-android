@@ -162,7 +162,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                 }
             }
         }
-        sheet("Синхронизация по вокалу","Whisper сопоставит найденный текст именно с этим аудиофайлом, включая ускоренные и замедленные версии. Обработка требует времени и памяти; сомнительные совпадения не применяются.",listOf("Определить язык автоматически" to {start("auto")},"Русский" to {start("ru")},"Английский" to {start("en")}))
+        start("auto")
     }
     private fun lyricOffsetEditor(t:Track){
         if(lyricsBusy||stemBusy)return
