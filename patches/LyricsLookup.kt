@@ -41,19 +41,21 @@ object LyricsLookup {
             all.addAll(load(path))
             val rows=all.toList()
             if(durationSeconds!=null&&LyricsMatch.choose(q,durationSeconds,candidates(rows))!=null)return rows
-            if(durationSeconds==null&&rows.any{LyricsMatch.key(it.title) in setOf(LyricsMatch.key(q.title),LyricsMatch.key(original.title))&&
+            if(durationSeconds==null&&rows.any{it.synced!=null&&LyricsMatch.key(it.title) in setOf(LyricsMatch.key(q.title),LyricsMatch.key(original.title))&&
                     (q.artist.isBlank()||LyricsMatch.key(it.artist)==LyricsMatch.key(q.artist))})return rows
         }
         return all.take(60)
     }
-    fun fetch(title:String,artist:String,durationSeconds:Long?):String?{
-        val q=LyricsMatch.query(title,artist);if(q.title.isBlank())return null
+    data class AutomaticResult(val match:Result?,val suggestions:List<Result>)
+    fun automatic(title:String,artist:String,durationSeconds:Long?):AutomaticResult{
+        val q=LyricsMatch.query(title,artist);if(q.title.isBlank())return AutomaticResult(null,emptyList())
         if(q.artist.isNotBlank()&&durationSeconds!=null&&durationSeconds>0){
             val exact=request("get?track_name="+enc(q.title)+"&artist_name="+enc(q.artist)+(durationSeconds?.takeIf{it>0}?.let{"&duration=$it"}?:""),true)
-            if(exact!=null){val r=row(JSONObject(exact));if(r!=null&&LyricsMatch.choose(q,durationSeconds,listOf(LyricsMatch.Candidate(r.title,r.artist,r.seconds,r.synced!=null)))==0)return r.synced}
+            if(exact!=null){val r=row(JSONObject(exact));if(r!=null&&LyricsMatch.choose(q,durationSeconds,listOf(LyricsMatch.Candidate(r.title,r.artist,r.seconds,r.synced!=null)))==0)return AutomaticResult(r,listOf(r))}
         }
         val rows=search(q.title,q.artist,durationSeconds,manual=false)
         val index=LyricsMatch.choose(q,durationSeconds,candidates(rows))
-        return index?.let{rows[it].synced}
+        return AutomaticResult(index?.let{rows[it]},rows)
     }
+    fun fetch(title:String,artist:String,durationSeconds:Long?):String?=automatic(title,artist,durationSeconds).match?.synced
 }
