@@ -352,6 +352,20 @@ class MixerLyricsUiAcceptanceTest {
             shell("input keyevent 4")
         }
     }
+    @Test fun lyricsSearchKeepsGenericFallbacksWithinRequestBudget(){
+        val q=LyricsMatch.Query("Песня (remix)","Автор")
+        val paths=LyricsLookup.searchPaths(q)
+        fun enc(s:String)=java.net.URLEncoder.encode(s,"UTF-8")
+        assertTrue(paths.size<=6)
+        assertEquals(paths.size,paths.distinct().size)
+        assertEquals("search?track_name="+enc(q.title)+"&artist_name="+enc(q.artist),paths.first())
+        assertTrue(paths.contains("search?q="+enc("Автор Песня (remix)")))
+        assertTrue(paths.contains("search?q="+enc("Автор Песня")))
+        val plain=LyricsLookup.searchPaths(LyricsMatch.Query("Песня",""))
+        assertTrue(plain.size<=6)
+        assertTrue(plain.contains("search?q="+enc("Песня")))
+        assertEquals(plain.size,plain.distinct().size)
+    }
     @Test fun karaokeActualWordSpansSeekAndFollowToggle(){
         fixture { p->
             click("Текст")
