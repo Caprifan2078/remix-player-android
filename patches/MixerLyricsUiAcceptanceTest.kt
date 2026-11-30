@@ -322,11 +322,11 @@ class MixerLyricsUiAcceptanceTest {
                 await("Library navigation menu missing"){control("Меню навигации")!=null}
                 main{assertTrue(control("Меню навигации")!!.performClick())}
                 click("Настройки и память")
-                await("Settings groups not shown"){control("Модели и нейросети, свернуто")!=null&&control("Резервные копии, свернуто")!=null&&control("Хранилище и кеш, свернуто")!=null}
+                await("Settings groups not shown"){control("Модели и нейросети")!=null&&control("Импорт и экспорт")!=null&&control("Хранилище и кеш")!=null}
                 main{assertTrue(texts().none{it.isShown&&it.text.toString().startsWith("Whisper · установить")})}
                 capture("settings-grouped")
-                main{assertTrue(control("Модели и нейросети, свернуто")!!.performClick())}
-                await("Models group did not expand"){control("Модели и нейросети, раскрыто")!=null&&texts().any{it.isShown&&it.text.toString()=="Модели на устройстве"}}
+                main{assertTrue(control("Модели и нейросети")!!.performClick())}
+                await("Models group did not open"){control("Назад к настройкам")!=null&&texts().any{it.isShown&&it.text.toString()=="Нейросети на устройстве"}&&texts().any{it.isShown&&it.text.toString()=="Модели и нейросети"}}
                 capture("settings-models")
             }finally{main{Presets.active=old;p.playbackParameters=androidx.media3.common.PlaybackParameters(old.speed,old.pitch)}}
         }
