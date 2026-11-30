@@ -180,3 +180,41 @@ test.write_text(q.replace(anchor,anchor+r'''
     check(WhisperModelSpec.whisperWorkerCount(8,false,3)==1)
 '''))
 print('PASS: adaptive Whisper worker ceiling; no new services or model/decode gate changes')
+
+# QA46: coalesce previews when the UI thread is busy, preserving the exact final result.
+waveBins=src/'WaveBins.kt'
+waveBins.write_text(waveBins.read_text()+r'''
+/** One pending preview per decoder job. An offer returns true only when UI scheduling is needed. */
+internal class WavePreviewMailbox {
+    private val latest=java.util.concurrent.atomic.AtomicReference<Pair<FloatArray,Int>?>(null)
+    fun offer(values:FloatArray,ready:Int):Boolean = latest.getAndSet(values to ready)==null
+    fun take():Pair<FloatArray,Int>? = latest.getAndSet(null)
+}
+''')
+edit('MainActivity.kt',r'''            val result=runCatching{WaveDiskCache.readOrDecode(app,Uri.parse(uri)){values,ready->
+                if(!Thread.currentThread().isInterrupted)runOnUiThread{
+                    if(stillVisible())bar.setWaveformPreview(values,ready)
+                }
+            }}.getOrNull()''',r'''            val mailbox=WavePreviewMailbox()
+            val result=runCatching{WaveDiskCache.readOrDecode(app,Uri.parse(uri)){values,ready->
+                if(!Thread.currentThread().isInterrupted&&mailbox.offer(values,ready))runOnUiThread{
+                    val pending=mailbox.take()
+                    if(pending!=null&&stillVisible())bar.setWaveformPreview(pending.first,pending.second)
+                }
+            }}.getOrNull()''')
+q=qa.read_text()
+anchor='    @Test fun waveformGeometryIsReusedDuringPlayback(){'
+assert q.count(anchor)==1
+qa.write_text(q.replace(anchor,r'''    @Test fun waveformMailboxRetainsOnlyNewestPendingPreview(){
+        val box=WavePreviewMailbox()
+        org.junit.Assert.assertNull(box.take())
+        for(i in 1..10000){
+            org.junit.Assert.assertEquals(i==1,box.offer(floatArrayOf(i.toFloat()),i))
+        }
+        org.junit.Assert.assertEquals(10000,box.take()!!.second)
+        org.junit.Assert.assertNull(box.take())
+        org.junit.Assert.assertTrue(box.offer(floatArrayOf(.5f),80))
+        org.junit.Assert.assertEquals(80,box.take()!!.second)
+    }
+'''+anchor))
+print('PASS: bounded pending waveform preview and exact final disk cache retained')
