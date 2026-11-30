@@ -250,31 +250,34 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         if(stemBusy||title.isBlank())return
         val rev=lyricRevision(t);lyricsBusy=true
         val loading=android.app.Dialog(this)
+        val cancelled=java.util.concurrent.atomic.AtomicBoolean(false)
+        loading.setOnDismissListener{cancelled.set(true)}
         val panel=lyricSearchPanel();val header=row()
         header.addView(label("Ищем текст песни",20,Color.WHITE,true),weight())
-        header.addView(iconButton(R.drawable.remix_close,"Скрыть поиск"){loading.dismiss()});panel.addView(header)
+        header.addView(iconButton(R.drawable.remix_close,"Отменить поиск"){loading.dismiss()});panel.addView(header)
         val status=row();status.gravity=Gravity.CENTER_VERTICAL
         status.addView(android.widget.ProgressBar(this),LinearLayout.LayoutParams(dp(32),dp(32)).apply{marginEnd=dp(12)})
         status.addView(label(title,15,Color.WHITE,true),weight());panel.addView(status)
         panel.addView(label("Проверяем совпадения и синхронные версии в каталоге…",13,muted))
         showLyricPanel(loading,panel)
         io.execute{
-            val result=runCatching{LyricsLookup.search(title,artist,manual=true)}
+            val result=runCatching{LyricsLookup.searchDetailed(title,artist){cancelled.get()}}
             runOnUiThread{
                 if(!isDestroyed){
                     lyricsBusy=false
                     val visible=loading.isShowing;loading.dismiss()
                     if(visible&&lyricSearchCurrent(t,rev)){
-                        result.onSuccess{rows->
+                        result.onSuccess{found->
+                            val rows=found.rows
                             if(rows.isEmpty())sheet("Текст не найден","Попробуйте другое название или исполнителя.",listOf("Изменить запрос" to {manualLyricsSearch(t)}))
-                            else showLyricSearchResults(t,rev,title,artist,rows)
+                            else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
                         }.onFailure{sheet("Поиск недоступен","Проверьте подключение к интернету и повторите запрос.",listOf("Повторить поиск" to {startLyricSearch(t,title,artist)},"Изменить запрос" to {manualLyricsSearch(t)}))}
                     }
                 }
             }
         }
     }
-    private fun showLyricSearchResults(t:Track,revision:Any?,title:String,artist:String,rows:List<LyricsLookup.Result>){
+    private fun showLyricSearchResults(t:Track,revision:Any?,title:String,artist:String,rows:List<LyricsLookup.Result>,incomplete:Boolean=false){
         if(!lyricSearchCurrent(t,revision))return
         val dialog=android.app.Dialog(this);val panel=lyricSearchPanel()
         val header=row();header.addView(label("Результаты поиска",21,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
@@ -282,13 +285,14 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         val known=libraryIndex.get(t.uri)?.tempoRatio
         val order=LyricsMatch.manualOrder(LyricsMatch.query(title,artist),ms,known,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)})
         panel.addView(label(title+(if(artist.isBlank())"" else " · "+artist)+"\nНайдено: "+rows.size+(if(ms>0)" · ваш файл "+fmt(ms) else ""),13,muted).apply{setPadding(0,0,0,dp(12))})
+        if(incomplete)panel.addView(label("Поиск завершён не полностью. Доступны уже найденные записи.",13,muted).apply{setPadding(0,0,0,dp(8))})
         for(i in order){
             val r=rows[i];val advice=LyricsMatch.timingAdvice(r.seconds,ms,r.synced!=null,known)
             val item=column().apply{
                 minimumHeight=dp(48);setPadding(dp(12),dp(10),dp(12),dp(10))
                 background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22FFFFFF),rounded(bg,14),rounded(Color.WHITE,14))
                 isClickable=true;isFocusable=true
-                setOnClickListener{dialog.dismiss();chooseLyricResult(t,revision,r)}
+                setOnClickListener{dialog.dismiss();previewLyricResult(t,revision,r){showLyricSearchResults(t,revision,title,artist,rows,incomplete)}}
             }
             val top=row();top.addView(label(r.title,16,Color.WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END},weight())
             top.addView(label(if(r.seconds>0)fmt(r.seconds*1000L)else "—",12,muted));item.addView(top)
@@ -298,6 +302,23 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         }
         panel.addView(btn("Изменить запрос"){dialog.dismiss();manualLyricsSearch(t)})
         panel.addView(label("Разница длительности может означать другой монтаж, а не только скорость. Тайминги изменяются лишь при подтверждении.",12,muted))
+        showLyricPanel(dialog,panel)
+    }
+    private fun previewLyricResult(t:Track,revision:Any?,r:LyricsLookup.Result,back:()->Unit){
+        if(!lyricSearchCurrent(t,revision)){toast("Композиция или текст изменились");return}
+        val dialog=android.app.Dialog(this);val panel=lyricSearchPanel()
+        val header=row();header.addView(label("Предпросмотр текста",21,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
+        panel.addView(label(r.title,18,Color.WHITE,true))
+        panel.addView(label(r.artist.ifBlank{"Исполнитель неизвестен"},14,muted))
+        val advice=LyricsMatch.timingAdvice(r.seconds,lyricSearchTargetMs(),r.synced!=null,libraryIndex.get(t.uri)?.tempoRatio)
+        panel.addView(label(lyricTimingHint(advice),13,accent).apply{setPadding(0,dp(8),0,dp(10))})
+        val plain=r.synced?.let{Lrc.parse(it).joinToString("\n"){line->WordLyrics.parse(line).text}}?.takeIf{it.isNotBlank()}?:r.plain.orEmpty()
+        val excerpt=plain.lineSequence().filter{it.isNotBlank()}.take(8).joinToString("\n").take(1200)
+        panel.addView(label("Первые строки",12,muted))
+        val textView=label(excerpt,17,Color.WHITE).apply{maxLines=8;ellipsize=android.text.TextUtils.TruncateAt.END;setLineSpacing(dp(4).toFloat(),1f);setPadding(dp(12),dp(12),dp(12),dp(12));background=rounded(bg,14)}
+        panel.addView(textView,LinearLayout.LayoutParams(-1,-2))
+        panel.addView(btn("Использовать этот текст"){dialog.dismiss();chooseLyricResult(t,revision,r)}.apply{background=rounded(accent,12);setTextColor(bg)})
+        panel.addView(btn("К результатам поиска"){dialog.dismiss();back()})
         showLyricPanel(dialog,panel)
     }
     private fun chooseLyricResult(t:Track,revision:Any?,r:LyricsLookup.Result){
@@ -542,7 +563,7 @@ qaText=qaText.replace(qaAnchor,qaAnchor+'''
     check(WhisperModelSpec.musicOptions(base,2*1024*mib,false,250*mib).map{it.id}==listOf("small-q5_1"))
 ''')
 qaFile.write_text(qaText)
-for name in ['LyricsLookup.kt','LyricsMatch.kt','WaveDiskCache.kt','LibrarySearch.kt','LyricSync.kt','AutoLyricAlignment.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+for name in ['LyricsLookup.kt','LyricsMatch.kt','WaveDiskCache.kt','LibrarySearch.kt','LyricSync.kt','AutoLyricAlignment.kt','LyricRequestPlan.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
 core=root/'tests/run-core.sh';coreText=core.read_text();assert coreText.count('TimedLineEdit,LibrarySearch,')==1;core.write_text(coreText.replace('TimedLineEdit,LibrarySearch,','TimedLineEdit,LibrarySearch,LyricsMatch,'))
 styles=res/'values/styles.xml';xml=styles.read_text()
 assert '</style></resources>' in xml

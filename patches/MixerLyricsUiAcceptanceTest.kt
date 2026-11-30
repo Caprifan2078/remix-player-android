@@ -475,6 +475,41 @@ class MixerLyricsUiAcceptanceTest {
             }
         }
     }
+    @Test fun lyricPreviewDoesNotOverwriteUntilConfirmed(){
+        fixture { p->
+            click("Текст")
+            var id=""
+            main{id=p.currentMediaItem!!.mediaId}
+            fun stored():String{
+                val rows=org.json.JSONArray(c.getSharedPreferences("library",0).getString("tracks","[]"))
+                for(i in 0 until rows.length()){val r=rows.getJSONObject(i);if(r.optString("uri")==id)return r.optString("lyrics")}
+                error("Fixture lyric missing")
+            }
+            val old=stored()
+            val fake=LyricsLookup.Result("QA UI synthetic","QA",30,"[00:02.000]Новый тестовый текст",null)
+            fun openPreview(){
+                val a=activity()?:error("No activity")
+                val methods=a.javaClass.declaredMethods
+                val track=methods.single{it.name=="current"&&it.parameterCount==0}.apply{isAccessible=true}.invoke(a)?:error("Missing current track")
+                val rev=methods.single{it.name=="lyricRevision"&&it.parameterCount==1}.apply{isAccessible=true}.invoke(a,track)
+                val back:()->Unit={}
+                methods.single{it.name=="previewLyricResult"&&it.parameterCount==4}.apply{isAccessible=true}.invoke(a,track,rev,fake,back)
+            }
+            main{openPreview()}
+            fun visible(text:String)=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.any{it.text?.toString()==text&&it.isVisibleToUser}==true
+            val until=SystemClock.elapsedRealtime()+8000
+            var shown=false
+            while(SystemClock.elapsedRealtime()<until&&!shown){shown=visible("Предпросмотр текста")&&visible("Новый тестовый текст");if(!shown)SystemClock.sleep(100)}
+            assertTrue("Preview not visible",shown)
+            assertEquals("Preview modified stored lyrics",old,stored())
+            capture("lyrics-result-preview")
+            shell("input keyevent 4")
+            assertEquals("Dismissal modified stored lyrics",old,stored())
+            main{openPreview()}
+            clickSheetText("Использовать этот текст")
+            await("Confirmed synced text not saved"){stored()==fake.synced}
+        }
+    }
     @Test fun inAppLyricSearchFormUsesTrackMetadata(){
         fixture {
             click("Текст")
