@@ -313,6 +313,12 @@ jobs:
         run: bash patches/run-power-lyrics.sh "source/$PROJECT"
       - name: Tempo and remix-speed search regression
         run: bash patches/run-tempo-search.sh "source/$PROJECT"
+      - name: Mini artwork request gate regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/MiniArtworkGate.kt" patches/MiniArtworkGateTest.kt -include-runtime -d "$tmp/artwork.jar"
+          java -jar "$tmp/artwork.jar"
       - name: Waveform exact PCM regression
         run: bash patches/run-wave-player.sh "source/$PROJECT"
       - name: Lyrics match regression
