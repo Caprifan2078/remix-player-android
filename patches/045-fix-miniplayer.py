@@ -29,3 +29,20 @@ s=s.replace(old,new,1)
 
 p.write_text(s)
 print('PASS: promote mini-player title view to activity state; enforce 48dp row, artwork and seek targets')
+
+# Temporary CI diagnostics: expose the exact generated Kotlin and the 48dp gate.
+generated=p.read_text().splitlines()
+for i in range(max(0,222-6),min(len(generated),222+6)):
+    print(f"QA53_DEBUG MainActivity.kt:{i+1}: {generated[i]}")
+found_gate=False
+for candidate in list(root.rglob('*.py'))+list(root.rglob('*.sh')):
+    try: lines=candidate.read_text(errors='ignore').splitlines()
+    except OSError: continue
+    for i,line in enumerate(lines):
+        if 'playback row target 48dp' in line:
+            found_gate=True
+            print(f"QA53_DEBUG accessibility gate: {candidate}")
+            for j in range(max(0,i-5),min(len(lines),i+6)):
+                print(f"QA53_DEBUG gate:{j+1}: {lines[j]}")
+if not found_gate:
+    print("QA53_DEBUG accessibility gate source not found under project root")
