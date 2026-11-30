@@ -239,3 +239,107 @@ qa.write_text(q.replace(anchor,r'''    @Test fun waveformCancellationStopsBefore
 '''+anchor))
 print('PASS: PCM processing chunks bounded to 8192 samples between cancellation checks')
 
+
+# QA46: system media notification actions share the existing playback service/session.
+# Do not silently replace an existing callback or a different session configuration.
+# The original archive contains a local-content URI validator inside the anonymous callback.
+# Extend that callback, preserving its original implementation and session activity.
+service=src/'PlaybackService.kt'
+service_text=service.read_text()
+old_session='MediaSession.Builder(this,player).setSessionActivity(open).setCallback(object: MediaSession.Callback {'
+new_session='MediaSession.Builder(this,player).setSessionActivity(open).setCustomLayout(SystemMediaControls.buttons()).setCallback(object: SystemMediaControls(this@PlaybackService) {'
+assert service_text.count(old_session)==1,('original session builder',service_text.count(old_session))
+assert 'Only local content URIs' in service_text,'original local URI validation missing'
+service.write_text(service_text.replace(old_session,new_session))
+(src/'SystemMediaControls.kt').write_text(r'''
+package app.remix.player
+
+import android.content.Context
+import android.os.Bundle
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+
+/** Global transport actions: operate on the currently selected song, never launch another service. */
+internal object SystemMediaPolicy {
+    private val speeds=listOf(.8f,1f,1.25f,1.5f)
+    private val effects=listOf("Оригинал","Sped Up","Sped Up + Reverb","Nightcore","Nightcore Reverb","Slowed + Reverb")
+    fun nextSpeed(current:Float):Float{
+        val i=speeds.indexOfFirst{kotlin.math.abs(it-current)<.001f}
+        return if(i<0)1f else speeds[(i+1)%speeds.size]
+    }
+    fun nextEffect(current:String,available:Set<String>):String?{
+        val choices=effects.filter{it in available}
+        if(choices.size<2)return null
+        return choices[(choices.indexOf(current)+1)%choices.size]
+    }
+    fun allowed(track:String?,mixing:Boolean,canSetSpeed:Boolean)=!track.isNullOrBlank()&&!mixing&&canSetSpeed
+}
+
+@UnstableApi
+internal open class SystemMediaControls(context:Context):MediaSession.Callback {
+    private val app=context.applicationContext
+    companion object{
+        const val SPEED="app.remix.player.session.NEXT_SPEED"
+        const val EFFECT="app.remix.player.session.NEXT_EFFECT"
+        fun buttons()=listOf(
+            CommandButton.Builder().setDisplayName("Скорость").setIconResId(R.drawable.remix_session_speed).setSessionCommand(SessionCommand(SPEED,Bundle.EMPTY)).build(),
+            CommandButton.Builder().setDisplayName("Эффект").setIconResId(R.drawable.remix_session_effect).setSessionCommand(SessionCommand(EFFECT,Bundle.EMPTY)).build()
+        )
+    }
+    private fun allowedController(c:MediaSession.ControllerInfo)=c.packageName==app.packageName||c.isTrusted
+    override fun onConnect(session:MediaSession,controller:MediaSession.ControllerInfo):MediaSession.ConnectionResult{
+        val base=super.onConnect(session,controller)
+        if(!base.isAccepted||!allowedController(controller))return base
+        val commands=base.availableSessionCommands.buildUpon()
+            .add(SessionCommand(SPEED,Bundle.EMPTY)).add(SessionCommand(EFFECT,Bundle.EMPTY)).build()
+        return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).setAvailablePlayerCommands(base.availablePlayerCommands).build()
+    }
+    override fun onCustomCommand(session:MediaSession,controller:MediaSession.ControllerInfo,customCommand:SessionCommand,args:Bundle):ListenableFuture<SessionResult>{
+        val command=customCommand.customAction
+        if(command!=SPEED&&command!=EFFECT)return super.onCustomCommand(session,controller,customCommand,args)
+        if(!allowedController(controller))return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+        val p=session.player
+        if(!SystemMediaPolicy.allowed(p.currentMediaItem?.mediaId,MixerSession.active||p.playerError!=null,p.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)))
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_INVALID_STATE))
+        val preset=if(command==SPEED){
+            val speed=SystemMediaPolicy.nextSpeed(p.playbackParameters.speed)
+            if(speed==1f)Presets.all.first()else Preset("Скорость ×"+speed,speed,1f)
+        }else{
+            val name=SystemMediaPolicy.nextEffect(Presets.active.name,Presets.all.map{it.name}.toSet())
+            Presets.all.firstOrNull{it.name==name}
+        }?:return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+        Presets.active=preset
+        p.playbackParameters=PlaybackParameters(preset.speed,preset.pitch)
+        PulseWidget.refresh(app)
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+}
+''')
+draw=root/'app/src/main/res/drawable'
+for name,shape in [('speed','M3,17 A9,9 0 1 1 21,17 M12,13 L17,8 M6,17 H18'),('effect','M3,10 V14 M7,7 V17 M11,3 V21 M15,6 V18 M19,9 V15')]:
+    (draw/('remix_session_'+name+'.xml')).write_text(f'<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="{shape}"/></vector>')
+q=qa.read_text()
+anchor='    @Test fun waveformGeometryIsReusedDuringPlayback(){'
+assert q.count(anchor)==1
+qa.write_text(q.replace(anchor,r'''    @Test fun systemMediaPolicyCyclesAndRejectsUnavailablePlayback(){
+        val p=SystemMediaPolicy
+        org.junit.Assert.assertEquals(1.25f,p.nextSpeed(1f),0f)
+        org.junit.Assert.assertEquals(1.5f,p.nextSpeed(1.25f),0f)
+        org.junit.Assert.assertEquals(.8f,p.nextSpeed(1.5f),0f)
+        org.junit.Assert.assertEquals(1f,p.nextSpeed(Float.NaN),0f)
+        val available=setOf("Оригинал","Sped Up","Sped Up + Reverb","Nightcore","Nightcore Reverb","Slowed + Reverb")
+        org.junit.Assert.assertEquals("Sped Up",p.nextEffect("Оригинал",available))
+        org.junit.Assert.assertEquals("Оригинал",p.nextEffect("Slowed + Reverb",available))
+        org.junit.Assert.assertNull(p.nextEffect("Оригинал",setOf("Оригинал")))
+        for(track in listOf(null,"","track"))for(mixing in listOf(false,true))for(speed in listOf(false,true))
+            org.junit.Assert.assertEquals(track=="track"&&!mixing&&speed,p.allowed(track,mixing,speed))
+    }
+'''+anchor))
+print('PASS: system media callback and two custom actions wired to the existing session')
