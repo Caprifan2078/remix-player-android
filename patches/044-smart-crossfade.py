@@ -373,8 +373,69 @@ edit('MainActivity.kt','header.addView(iconButton(R.drawable.remix_settings,"Н�
 edit('MainActivity.kt','else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;','else if(screen=="Настройки"&&settingsPage!=null){settingsPage=null;render()}else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;')
 # Make normal mini-player seekable and identify the current song on lyrics screen too.
 edit('MainActivity.kt','compactTransport.visibility=if(full)View.GONE else View.VISIBLE','compactTransport.visibility=if(player)View.GONE else View.VISIBLE')
-edit('MainActivity.kt','seek.visibility=if(full)View.VISIBLE else View.GONE','seek.visibility=View.VISIBLE')
+edit('MainActivity.kt','seek.visibility=if(full)View.VISIBLE else View.GONE','seek.visibility=if(player)View.VISIBLE else View.GONE;miniSeek.visibility=if(player)View.GONE else View.VISIBLE')
 edit('MainActivity.kt','timeRow.visibility=if(full)View.VISIBLE else View.GONE','timeRow.visibility=View.VISIBLE')
 edit('MainActivity.kt','transportControls.visibility=if(full)View.VISIBLE else View.GONE','transportControls.visibility=if(player)View.VISIBLE else View.GONE')
 edit('MainActivity.kt','compactTransport.addView(compactPlay);compactTransport.addView(iconButton','compactTransport.addView(iconButton(android.R.drawable.ic_media_previous,"Предыдущая композиция"){stopPreview();controller?.seekToPrevious()});compactTransport.addView(compactPlay);compactTransport.addView(iconButton')
 print("PASS: device feedback navigation and mini transport")
+
+# Native in-app compact seek bar and bounded mini cover lookup using the existing artwork cache.
+edit('MainActivity.kt','    private lateinit var compactTransport:LinearLayout',r'''    private lateinit var miniCover:ImageView
+    private lateinit var miniArtist:TextView
+    private lateinit var miniSeek:SeekBar
+    private var miniCoverKey:String?=null
+    private lateinit var compactTransport:LinearLayout''')
+edit('MainActivity.kt','compactTransport.addView(now,weight());bar.addView(compactTransport);now.minimumHeight=dp(48);',r'''miniCover=ImageView(this).apply{setImageResource(R.drawable.remix_artwork);scaleType=ImageView.ScaleType.CENTER_CROP;contentDescription="Обложка текущей песни";background=rounded(surface,8);clipToOutline=true;setOnClickListener{now.performClick()}}
+        compactTransport.addView(miniCover,LinearLayout.LayoutParams(dp(44),dp(44)).apply{marginEnd=dp(8)})
+        val miniInfo=column();now.minimumHeight=0;now.textSize=14f
+        miniArtist=label("",11,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;setOnClickListener{now.performClick()}}
+        miniInfo.addView(now);miniInfo.addView(miniArtist);compactTransport.addView(miniInfo,weight());bar.addView(compactTransport);
+        miniSeek=SeekBar(this).apply{
+            max=1000;contentDescription="Перемотка мини-плеера"
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onStartTrackingTouch(s:SeekBar){dragging=true;seekTarget=currentSeekTarget()}
+                override fun onStopTrackingTouch(s:SeekBar){val target=seekTarget;seekTarget=null;dragging=false;applySeek(target,s.progress)}
+                override fun onProgressChanged(s:SeekBar,p:Int,user:Boolean){if(user&&!dragging)applySeek(currentSeekTarget(),p)}
+            })
+        };bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(32)))''')
+edit('MainActivity.kt','        val mode=if(full)1 else 0','        val mode=if(player)1 else 0')
+edit('MainActivity.kt','        compactPlay.contentDescription=if(play.text.toString()=="▶")"Воспроизвести" else "Пауза"',r'''        compactPlay.contentDescription=if(play.text.toString()=="▶")"Воспроизвести" else "Пауза"
+        if(!player){
+            val t=libraryIndex.get(MixerSession.request?.source)?:current()
+            setTextChanged(now,t?.title?:"Выберите композицию")
+            setTextChanged(miniArtist,t?.artist.orEmpty())
+            miniSeek.isEnabled=controller?.duration?.let{it>0}==true&&!MixerSession.active
+            if(!dragging){
+                val p=controller;val dur=p?.duration?:0L
+                val progress=if(dur>0)(1000.0*(p?.currentPosition?:0L)/dur).toInt().coerceIn(0,1000) else 0
+                if(miniSeek.progress!=progress)miniSeek.progress=progress
+            }
+            val source=t?.let{libraryIndex.get(it.group)?:it}
+            val key=source?.uri
+            val cached=key?.let{coverCache.get(it)}
+            if(key!=miniCoverKey){
+                miniCoverKey=key
+                miniCover.setImageResource(R.drawable.remix_artwork)
+                if(cached==null&&key!=null&&missingCovers.get(key)==null){
+                    coverIo.execute{
+                        val bitmap=runCatching{val r=MediaMetadataRetriever();try{
+                            r.setDataSource(this,Uri.parse(key))
+                            val bytes=r.embeddedPicture?:return@runCatching null
+                            if(bytes.size>12*1024*1024)return@runCatching null
+                            val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+                            val sample=PlayerUiSafety.coverSample(bounds.outWidth,bounds.outHeight)?:return@runCatching null
+                            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,android.graphics.BitmapFactory.Options().apply{inSampleSize=sample})
+                        }finally{runCatching{r.release()}}}.getOrNull()
+                        runOnUiThread{if(!isDestroyed){
+                            if(bitmap==null)missingCovers.put(key,true)else{
+                                coverCache.put(key,bitmap)
+                                if(miniCoverKey==key)miniCover.setImageBitmap(bitmap)
+                            }
+                        }}
+                    }
+                }
+            }
+            if(cached!=null&&miniCover.drawable !is android.graphics.drawable.BitmapDrawable)miniCover.setImageBitmap(cached)
+        }''')
+print("PASS: compact metadata, real seek bar and artwork")
