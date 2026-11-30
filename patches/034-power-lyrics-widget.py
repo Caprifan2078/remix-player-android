@@ -81,7 +81,7 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
                     val ms=lyricSearchTargetMs()
                     val raw=match?.synced
                     val advice=match?.let{LyricsMatch.timingAdvice(it.seconds,ms,raw!=null,ratio)}
-                    if(raw!=null&&(advice?.kind==LyricsMatch.TimingKind.SAME_LENGTH||advice?.kind==LyricsMatch.TimingKind.KNOWN_SPEED)){
+                    if(raw!=null&&advice!=null&&LyricsMatch.query(title,artist).artist.isNotBlank()&&(advice.kind==LyricsMatch.TimingKind.SAME_LENGTH||advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)){
                         target.lyrics=if(advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)TimeStretch.lyrics(raw,advice.ratio!!)else raw
                         val origin=libraryIndex.get(sourceId);if(origin!=null&&origin.uri!=target.uri&&origin.lyrics==sourceBefore&&origin.lyrics.isBlank())origin.lyrics=raw
                         save()
