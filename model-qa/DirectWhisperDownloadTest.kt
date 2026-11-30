@@ -347,6 +347,39 @@ class DirectWhisperDownloadTest {
                     }
                 }
             }
+            // QA49: independently check upstream plain/beam-5 candidate on the Android JNI path.
+            // Both profiles consume identical pinned 16 kHz PCM; preserve default and all existing gates.
+            if(id=="tiny"||id=="base-q5_1"){
+                val target=File(c.filesDir,"qa-recovery-$id.json")
+                target.delete()
+                val rows=org.json.JSONArray()
+                for((fixture,reference) in listOf(
+                    "qa-whisper-ru-16k.wav" to "Музыка играет. Послушай песню сегодня. Это тест.",
+                    "qa-whisper-ru-holdout-16k.wav" to "Утром за окном светит солнце. Мы идём гулять в парк.",
+                    "qa-whisper-ru-validation-a-16k.wav" to "Вечером друзья встретились возле дома и долго разговаривали.",
+                    "qa-whisper-ru-validation-b-16k.wav" to "На станции объявили прибытие поезда с большим опозданием."
+                )){
+                    val file=File(c.filesDir,"mixes/$fixture")
+                    assertTrue("Missing recovery fixture: $fixture",file.isFile)
+                    val uri=FileProvider.getUriForFile(c,"app.remix.player.files",file)
+                    val expected=tokens(reference)
+                    for(beam in listOf(1,5)){
+                        val start=android.os.SystemClock.elapsedRealtime()
+                        val profile=WhisperModelSpec.DecodeProfile(beam,true,false,true,directPcm=true)
+                        var seen=false
+                        val raw=WhisperLocal.transcribeProfile(c,uri,null,"ru",profile){if(it=="Whisper · PCM 16 кГц")seen=true}
+                        assertTrue("Direct PCM path not used",seen)
+                        val parsed=Lrc.parse(raw)
+                        assertTrue(parsed.isNotEmpty()&&parsed.all{it.ms in 0L..19999L}&&parsed.zipWithNext().all{(a,b)->a.ms<=b.ms})
+                        val actual=tokens(parsed.joinToString(" "){WordLyrics.parse(it).text})
+                        assertTrue(actual.isNotEmpty())
+                        val errors=edits(expected,actual)
+                        rows.put(org.json.JSONObject().put("fixture",fixture).put("beam",beam).put("transcript",actual.joinToString(" "))
+                            .put("edits",errors).put("words",expected.size).put("inferenceMs",android.os.SystemClock.elapsedRealtime()-start))
+                        target.writeText(org.json.JSONObject().put("id",id).put("productionChanged",false).put("experiments",rows).toString())
+                    }
+                }
+            }
             if(spec.weakRussian){
                 val retry=WhisperModelSpec.models.single{it.id=="small-q5_1"}
                 val file=File(c.filesDir,"mixes/qa-whisper-ru.wav")
