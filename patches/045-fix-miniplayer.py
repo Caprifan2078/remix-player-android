@@ -5,10 +5,10 @@ root=Path(sys.argv[1])
 p=root/'app/src/main/java/app/remix/player/MainActivity.kt'
 s=p.read_text()
 
-# QA51/52: patch 044 replaced the mini-seekbar initializer but consumed the
-# separator before the existing now.contentDescription statement.
-old='LinearLayout.LayoutParams(-1,dp(48)))now.contentDescription'
-new='LinearLayout.LayoutParams(-1,dp(48)));now.contentDescription'
+# QA51/52: patch 044 leaves the mini-seekbar initializer joined to the next
+# now.contentDescription statement. Replace the whole sequence atomically.
+old='};bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(32)))now.contentDescription'
+new='};miniSeek.minimumHeight=dp(48);bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(48)));now.contentDescription'
 assert s.count(old)==1,("mini-player statement separator",s.count(old))
 s=s.replace(old,new,1)
 
@@ -18,17 +18,13 @@ new='transportControls=controls;bar.addView(controls);transportControls.minimumH
 assert s.count(old)==1,("playback transport row",s.count(old))
 s=s.replace(old,new,1)
 
-# Keep mini-player row, artwork and seekbar touch regions accessible.
+# Keep mini-player row and artwork touch regions accessible.
 old='miniCover=ImageView(this).apply{'
 assert s.count(old)==1,("mini cover initializer",s.count(old))
 s=s.replace(old,'compactTransport.minimumHeight=dp(48)\n        miniCover=ImageView(this).apply{',1)
 old='compactTransport.addView(miniCover,LinearLayout.LayoutParams(dp(44),dp(44)).apply{marginEnd=dp(8)})'
 new='compactTransport.addView(miniCover,LinearLayout.LayoutParams(dp(48),dp(48)).apply{marginEnd=dp(8)})'
 assert s.count(old)==1,("mini cover target",s.count(old))
-s=s.replace(old,new,1)
-old='};bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(32)))'
-new='};miniSeek.minimumHeight=dp(48);bar.addView(miniSeek,LinearLayout.LayoutParams(-1,dp(48)))'
-assert s.count(old)==1,("mini seek target",s.count(old))
 s=s.replace(old,new,1)
 
 p.write_text(s)
