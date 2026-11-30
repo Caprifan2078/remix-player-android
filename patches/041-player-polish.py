@@ -63,7 +63,7 @@ replace('        mainNav.visibility=if(player)View.GONE else View.VISIBLE','''  
 replace('    private fun lyrics(){',r'''    private fun manualLyricsSearch(t:Track){
         if(lyricsBusy||stemBusy)return
         val original=libraryIndex.get(t.group)?:t
-        val cleaned=LyricsMatch.query(original.title,original.artist)
+        val cleaned=LyricsMatch.originalQuery(LyricsMatch.query(original.title,original.artist))
         val dialog=android.app.Dialog(this)
         val panel=column().apply{background=rounded(surface,22);setPadding(dp(18),dp(14),dp(18),dp(18))}
         panel.addView(label("Найти текст песни",20,Color.WHITE,true))
@@ -85,7 +85,28 @@ replace('    private fun lyrics(){',r'''    private fun manualLyricsSearch(t:Tra
                             val choices=rows.map{r->(r.artist+" — "+r.title+" · "+fmt(r.seconds*1000)+(if(r.synced!=null)" · синхронный" else " · обычный")) to {
                                 val live=libraryIndex.get(t.uri)
                                 if(live==null||lyricRevision(live)!=rev||(libraryIndex.get(MixerSession.request?.source)?:current())?.uri!=t.uri)toast("Композиция или текст изменились")
-                                else{val raw=r.synced?:r.plain.orEmpty();live.lyrics=if(r.synced!=null&&live.tempoRatio!=null)TimeStretch.lyrics(raw,live.tempoRatio!!)else raw;save();render()};Unit
+                                else{
+                                    val targetMs=if(MixerSession.active)(MixerSession.request?.frames?:0L)*1000L/44100L else controller?.duration?:0L
+                                    val synced=r.synced
+                                    val plain=r.plain?:synced?.let{Lrc.parse(it).joinToString("\n"){line->WordLyrics.parse(line).text}}.orEmpty()
+                                    fun commit(raw:String){
+                                        val currentTrack=libraryIndex.get(t.uri)
+                                        if(raw.isBlank()||currentTrack==null||lyricRevision(currentTrack)!=rev||(libraryIndex.get(MixerSession.request?.source)?:current())?.uri!=t.uri)toast("Композиция или текст изменились")
+                                        else{currentTrack.lyrics=raw;save();render()}
+                                    }
+                                    val known=live.tempoRatio?.takeIf{it.isFinite()&&it in .5..2.0&&r.seconds>0&&targetMs>0&&kotlin.math.abs(targetMs*it-r.seconds*1000.0)<=3000}
+                                    if(synced==null)commit(plain)
+                                    else if(known!=null)commit(TimeStretch.lyrics(synced,known))
+                                    else if(r.seconds>0&&targetMs>0&&kotlin.math.abs(r.seconds*1000L-targetMs)<=3000)commit(synced)
+                                    else{
+                                        val ratio=LyricsMatch.confirmedRatio(r.seconds,targetMs)
+                                        val options=mutableListOf<Pair<String,()->Unit>>()
+                                        if(ratio!=null)options.add("Это та же песня, только быстрее или медленнее" to {commit(TimeStretch.lyrics(synced,ratio))})
+                                        if(plain.isNotBlank())options.add("Сохранить обычный текст без таймингов" to {commit(plain)})
+                                        options.add("Использовать исходные тайминги без изменений" to {commit(synced)})
+                                        sheet("Другая длительность","Каталог: "+fmt(r.seconds*1000)+" · ваш файл: "+fmt(targetMs.coerceAtLeast(0))+". Если изменена структура или куплеты, не растягивайте тайминги автоматически.",options)
+                                    }
+                                };Unit
                             }}
                             sheet("Результаты поиска","Выберите запись, соответствующую вашей версии песни",choices)
                         }
