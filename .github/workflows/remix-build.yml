@@ -313,6 +313,12 @@ jobs:
         run: bash patches/run-power-lyrics.sh "source/$PROJECT"
       - name: Tempo and remix-speed search regression
         run: bash patches/run-tempo-search.sh "source/$PROJECT"
+      - name: Transport UI state regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/TransportUiGate.kt" patches/TransportUiGateTest.kt -include-runtime -d "$tmp/transport.jar"
+          java -jar "$tmp/transport.jar"
       - name: Mini artwork request gate regression
         run: |
           tmp=$(mktemp -d)

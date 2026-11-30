@@ -48,6 +48,9 @@ class MixerLyricsUiAcceptanceTest {
     }
     private fun texts():List<TextView> = activity()?.window?.decorView?.let{views(it).filterIsInstance<TextView>().toList()}.orEmpty()
     private fun button(text:String):Button?=texts().filterIsInstance<Button>().firstOrNull{it.text.toString()==text&&it.isShown&&it.isEnabled}
+    private fun matchesDescription(value:CharSequence?,expected:String):Boolean{
+        return value==expected||(expected=="Открыть экран воспроизведения"&&value?.toString()?.startsWith(expected+": ")==true)
+    }
     private fun click(text:String){
         main{if(button(text)==null&&text in listOf("Музыка","Версии","Студия","Текст","Онлайн","Настройки и память")){
             val menu=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription=="Меню навигации"}}
@@ -172,7 +175,7 @@ class MixerLyricsUiAcceptanceTest {
         fixture(twoTracks=true){p->
             click("Музыка")
             fun shown()=activity()?.window?.decorView?.let{views(it).filter{v->v.isShown}.toList()}.orEmpty()
-            fun control(desc:String)=shown().firstOrNull{it.contentDescription==desc}
+            fun control(desc:String)=shown().firstOrNull{matchesDescription(it.contentDescription,desc)}
             await("Missing mini-player controls"){control("Обложка текущей песни")!=null&&control("Перемотка мини-плеера") is android.widget.SeekBar&&control("Предыдущая композиция")!=null}
             main{assertNull(control("Настройки"))}
             main{assertTrue(control("Меню навигации")!!.performClick())}
@@ -194,7 +197,7 @@ class MixerLyricsUiAcceptanceTest {
     @Test fun drawerRoutesCloseOverlayAndKeepLibraryReachable(){
         fixture(twoTracks=true){p->
             click("Музыка")
-            fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription==desc}}
+            fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&matchesDescription(v.contentDescription,desc)}}
             fun open(){
                 await("Navigation shortcut unavailable"){control("Меню навигации")!=null}
                 main{assertTrue(control("Меню навигации")!!.performClick())}
@@ -226,7 +229,7 @@ class MixerLyricsUiAcceptanceTest {
     @Test fun miniPlayerTouchTargetsAreAtLeast48Dp(){
         fixture { p->
             click("Музыка")
-            fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription==desc}}
+            fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&matchesDescription(v.contentDescription,desc)}}
             await("Mini-player controls missing"){control("Обложка текущей песни")!=null&&control("Перемотка мини-плеера")!=null&&control("Предыдущая композиция")!=null&&control("Открыть экран воспроизведения")!=null}
             main{
                 val density=activity()!!.resources.displayMetrics.density
@@ -241,6 +244,7 @@ class MixerLyricsUiAcceptanceTest {
                 assertTrue("Metadata target below 48dp: ${title.width}x${title.height}",title.width>=min&&title.height>=min)
                 val metadata=title as? ViewGroup ?: error("Title and artist must share one target")
                 assertTrue(metadata.isClickable)
+                assertTrue("Track title must be announced",metadata.contentDescription.toString().contains("QA UI synthetic"))
                 assertEquals(2,metadata.childCount)
                 assertTrue("Duplicate tiny metadata action",(0 until metadata.childCount).none{metadata.getChildAt(it).isClickable})
                 val row=cover.parent as? ViewGroup ?: error("Mini-player row is not a ViewGroup")
@@ -253,7 +257,7 @@ class MixerLyricsUiAcceptanceTest {
         fixture { p->
             click("Музыка")
             fun shown()=activity()?.window?.decorView?.let{views(it).filter{v->v.isShown}.toList()}.orEmpty()
-            fun control(desc:String)=shown().firstOrNull{it.contentDescription==desc&&it.isClickable}
+            fun control(desc:String)=shown().firstOrNull{matchesDescription(it.contentDescription,desc)&&it.isClickable}
             fun waveKey():String?{val a=activity()?:return null;return a.javaClass.getDeclaredField("waveKey").apply{isAccessible=true}.get(a) as? String}
             await("Library mini-player missing"){control("Открыть экран воспроизведения")!=null}
             main{assertNull("Hidden waveform must not decode in library",waveKey())}
@@ -315,7 +319,7 @@ class MixerLyricsUiAcceptanceTest {
             val old=Presets.active
             try{
                 click("Музыка")
-                fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription==desc}}
+                fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&matchesDescription(v.contentDescription,desc)}}
                 await("Mini-player missing"){control("Открыть экран воспроизведения")!=null}
                 main{assertTrue(control("Открыть экран воспроизведения")!!.performClick())}
                 await("Effects action missing"){control("Эффекты")!=null}
@@ -341,7 +345,7 @@ class MixerLyricsUiAcceptanceTest {
     @Test fun artworkSwipeBothDirectionsAndTransitionDiscovery(){
         fixture(twoTracks=true){p->
             click("Музыка")
-            fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription==desc}}
+            fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&matchesDescription(v.contentDescription,desc)}}
             await("Drawer did not close after navigation"){control("Открыть экран воспроизведения")!=null&&control("Закрыть меню")==null}
             main{assertTrue(control("Открыть экран воспроизведения")!!.performClick())}
             await("Player artwork missing"){control("Обложка композиции")?.width?.let{it>100}==true}
