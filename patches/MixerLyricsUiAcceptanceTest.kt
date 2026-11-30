@@ -419,6 +419,27 @@ class MixerLyricsUiAcceptanceTest {
         assertTrue(plain.contains("search?q="+enc("Песня")))
         assertEquals(plain.size,plain.distinct().size)
     }
+    @Test fun inAppLyricSearchFormUsesTrackMetadata(){
+        fixture {
+            click("Текст")
+            fun tools()=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription=="Инструменты текста"}}
+            await("Lyrics tools not visible"){tools()!=null}
+            main{assertTrue(tools()!!.performClick())}
+            clickSheetText("Найти по названию и исполнителю…")
+            fun hasText(value:String,field:Boolean=false):Boolean=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(value)?.any{
+                it.isVisibleToUser&&it.text?.toString()==value&&(!field||it.className?.toString()=="android.widget.EditText")
+            }==true
+            val until=SystemClock.elapsedRealtime()+8000
+            var ready=false
+            while(SystemClock.elapsedRealtime()<until&&!ready){
+                ready=hasText("QA UI synthetic",true)&&hasText("QA",true)&&hasText("Найти текст")&&hasText("Поиск внутри плеера · LRCLIB")
+                if(!ready)SystemClock.sleep(100)
+            }
+            assertTrue("In-app lyric query form must contain prefilled title, artist and search action",ready)
+            capture("lyrics-search-form")
+            shell("input keyevent 4")
+        }
+    }
     @Test fun karaokeActualWordSpansSeekAndFollowToggle(){
         fixture { p->
             click("Текст")

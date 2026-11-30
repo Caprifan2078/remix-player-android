@@ -64,7 +64,7 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
     private fun autoLyricsEnabled()=getSharedPreferences("play_options",MODE_PRIVATE).getBoolean("auto_lyrics",false)
     private fun toggleAutoLyrics(){
         if(autoLyricsEnabled()){getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",false).apply();render();return}
-        android.app.AlertDialog.Builder(this).setTitle("Автопоиск текста").setMessage("При открытии текста пустой песни Pulse один раз запросит LRCLIB по названию, исполнителю и длительности. Аудио не отправляется. В фоне поиск и Whisper не запускаются.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",true).apply();autoLyricAttempted.clear();render()}.show()
+        android.app.AlertDialog.Builder(this).setTitle("Автопоиск текста").setMessage("При открытии пустого текста Remix Player один раз проверит каталог LRCLIB по названию, исполнителю и длительности. Точный текст будет сохранён, остальные совпадения будут предложены внутри плеера. Аудио не отправляется; в фоне поиск не запускается.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",true).apply();autoLyricAttempted.clear();render()}.show()
     }
     private fun maybeAutoLyrics(t:Track){
         if(!autoLyricsEnabled()||lyricsBusy||stemBusy||!uiStarted||rawLyrics(t).isNotBlank()||!autoLyricAttempted.add(t.uri))return
@@ -73,13 +73,21 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
         val seconds=if(MixerSession.active)MixerSession.request?.frames?.div(44100L) else controller?.duration?.takeIf{it>0}?.let{(it*(t.tempoRatio?:1.0)/1000).toLong()}
         val title=original.title;val artist=original.artist;val sourceId=original.uri;val targetId=t.uri;val ratio=t.tempoRatio
         lyricsBusy=true
-        io.execute{val result=runCatching{LyricsLookup.fetch(title,artist,seconds)}
+        io.execute{val result=runCatching{LyricsLookup.automatic(title,artist,seconds)}
             runOnUiThread{if(!isDestroyed){
-                lyricsBusy=false;val raw=result.getOrNull();val target=libraryIndex.get(targetId)
-                if(autoLyricsEnabled()&&raw!=null&&target!=null&&lyricRevision(target)==revision&&rawLyrics(target).isBlank()){
-                    target.lyrics=if(ratio!=null)TimeStretch.lyrics(raw,ratio)else raw
-                    val origin=libraryIndex.get(sourceId);if(origin!=null&&origin.uri!=target.uri&&origin.lyrics==sourceBefore&&origin.lyrics.isBlank())origin.lyrics=raw
-                    save()
+                lyricsBusy=false;val found=result.getOrNull();val target=libraryIndex.get(targetId)
+                if(autoLyricsEnabled()&&found!=null&&target!=null&&lyricSearchCurrent(target,revision)&&rawLyrics(target).isBlank()){
+                    val match=found.match
+                    val ms=lyricSearchTargetMs()
+                    val raw=match?.synced
+                    val advice=match?.let{LyricsMatch.timingAdvice(it.seconds,ms,raw!=null,ratio)}
+                    if(raw!=null&&advice!=null&&LyricsMatch.query(title,artist).artist.isNotBlank()&&(advice.kind==LyricsMatch.TimingKind.SAME_LENGTH||advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)){
+                        target.lyrics=if(advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)TimeStretch.lyrics(raw,advice.ratio!!)else raw
+                        val origin=libraryIndex.get(sourceId);if(origin!=null&&origin.uri!=target.uri&&origin.lyrics==sourceBefore&&origin.lyrics.isBlank())origin.lyrics=raw
+                        save()
+                    }else if(found.suggestions.isNotEmpty()){
+                        showLyricSearchResults(target,revision,title,artist,found.suggestions)
+                    }
                 }
                 if(screen=="Текст")render()
             }}
