@@ -21,6 +21,9 @@ done
 adb logcat -c
 # Run each independently so a model failure cannot hide the other results.
 status=0
+scope="${REMIX_MODEL_SCOPE:-full}"
+[[ "$scope" == full || "$scope" == weak ]] || exit 2
+if [[ "$scope" == full ]]; then
 for test in actualFourStemDemucs actualSixStemDemucs actualAstClassifier actualWhisperTinySpeech; do
   log="model-results/$test.txt"
   # Retry only an isolated DNS failure; preserve the failed log and require
@@ -46,8 +49,11 @@ for test in actualFourStemDemucs actualSixStemDemucs actualAstClassifier actualW
   done
   if [[ "$passed" != 1 ]]; then status=1; fi
 done
+fi
 # Run direct download last; the preceding test cleans up the active model.
-for test in downloadActivateAndTranscribeOnDevice quantizedBaseSpeech fullBaseSpeech quantizedSmallSpeech fullSmallSpeech quantizedMediumSpeech turboSpeech fullLargeV3Speech; do
+tests=(downloadActivateAndTranscribeOnDevice quantizedBaseSpeech)
+if [[ "$scope" == full ]]; then tests+=(fullBaseSpeech quantizedSmallSpeech fullSmallSpeech quantizedMediumSpeech turboSpeech fullLargeV3Speech); fi
+for test in "${tests[@]}"; do
   log="model-results/$test.txt"
   adb shell am force-stop app.remix.player
   adb shell run-as app.remix.player rm -f files/whisper-tiny.bin || true
@@ -97,12 +103,14 @@ for test in downloadActivateAndTranscribeOnDevice quantizedBaseSpeech fullBaseSp
       ;;
   esac
 done
+if [[ "$scope" == full ]]; then
 python3 model-qa/verify_holdout.py model-results > model-results/holdout-summary.txt || status=1
 python3 model-qa/verify_ablation.py model-results > model-results/ablation-summary.txt || status=1
 python3 model-qa/compare_qa30.py model-results > model-results/qa30-comparison.txt || status=1
 python3 model-qa/verify_temperature.py model-results | tee model-results/temperature-summary.txt || status=1
 python3 model-qa/verify_emphasis.py model-results | tee model-results/emphasis-summary.txt || status=1
 python3 model-qa/verify_direct_pcm.py model-results | tee model-results/direct-pcm-summary.txt || status=1
+fi
 # Strict diagnostic evidence: compare the candidate with the baseline on both held-out samples.
 python3 - <<'PY' | tee model-results/recovery-summary.txt || status=1
 import json,pathlib
@@ -123,4 +131,5 @@ for model in ("tiny","base-q5_1"):
     wins=lambda group: all(by[f,5]["edits"]<=by[f,1]["edits"] for f in group) and sum(by[f,5]["edits"] for f in group)<sum(by[f,1]["edits"] for f in group)
     print(f"{model}: development improvement={wins(dev)}; independent improvement={wins(holdout)}; production unchanged")
 PY
+if [[ "$scope" == weak ]]; then printf 'Isolated weak-model diagnostic only; not release acceptance\n' | tee model-results/scope.txt; fi
 exit "$status"
