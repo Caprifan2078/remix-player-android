@@ -125,7 +125,7 @@ for model in ("tiny","base-q5_1"):
     for f in names:
         a,b=(by[f,k] for k in (1,5))
         assert a["words"]==b["words"] and a["words"]>0
-        assert all(r["inferenceMs"]>0 and r["edits"]>=0 and r["transcript"] for r in (a,b))
+        assert all(r["inferenceMs"]>0 and r["edits"]>=0 and isinstance(r["transcript"],str) and r["empty"]==(not bool(r["transcript"])) for r in (a,b))
         print(f"{model} {f}: beam1 {a['edits']}/{a['words']} -> beam5 {b['edits']}/{b['words']}; {a['inferenceMs']} -> {b['inferenceMs']} ms")
     dev=names[:2]; holdout=names[2:]
     wins=lambda group: all(by[f,5]["edits"]<=by[f,1]["edits"] for f in group) and sum(by[f,5]["edits"] for f in group)<sum(by[f,1]["edits"] for f in group)
