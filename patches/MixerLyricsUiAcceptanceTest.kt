@@ -148,6 +148,51 @@ class MixerLyricsUiAcceptanceTest {
             main{assertEquals(id,p.currentMediaItem?.mediaId);assertFalse(p.playWhenReady)}
         }
     }
+    @Test fun portalWidgetShowsRealSeekAndOutputControls(){
+        main{
+            val holder=android.widget.FrameLayout(c)
+            val root=PulseWidget.testView(c,280,208).apply(c,holder)
+            val back=root.findViewById<View>(R.id.widget_back10)
+            val next=root.findViewById<View>(R.id.widget_forward10)
+            val output=root.findViewById<TextView>(R.id.widget_quarter)
+            val progress=root.findViewById<View>(R.id.widget_progress)
+            assertEquals(View.VISIBLE,back.visibility)
+            assertEquals(View.VISIBLE,next.visibility)
+            assertEquals(View.VISIBLE,progress.visibility)
+            assertEquals(View.VISIBLE,output.visibility)
+            assertEquals("Выход",output.text.toString())
+            assertEquals("Аудиовыход и заряд",output.contentDescription.toString())
+            assertEquals("QA Artist · Nightcore + Bass",root.findViewById<TextView>(R.id.widget_artist).text.toString())
+        }
+        assertEquals(0,HeadphoneBattery.percent(byteArrayOf(0)))
+        assertEquals(100,HeadphoneBattery.percent(byteArrayOf(100)))
+        assertNull(HeadphoneBattery.percent(byteArrayOf(101)))
+        assertNull(HeadphoneBattery.percent(byteArrayOf(-1)))
+        assertNull(HeadphoneBattery.percent(byteArrayOf()))
+        assertNull(HeadphoneBattery.percent(byteArrayOf(50,60)))
+    }
+    @Test fun onlinePortalAndAudioOutputEntryPoints(){
+        fixture{
+            click("Онлайн")
+            click("Музыкальный портал")
+            fun visible(value:String)=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(value)?.any{it.isVisibleToUser}==true
+            var end=SystemClock.elapsedRealtime()+5000
+            while(SystemClock.elapsedRealtime()<end&&!visible("Музыкальный портал"))SystemClock.sleep(100)
+            assertTrue(visible("Музыкальный портал"))
+            assertTrue(visible("Bandcamp"))
+            shell("input keyevent 4")
+            main{
+                val a=activity()?:error("Missing activity")
+                val button=views(a.window.decorView).firstOrNull{it.isShown&&it.contentDescription=="Аудиовыход и заряд"}?:error("Missing audio output")
+                assertTrue(button.performClick())
+            }
+            end=SystemClock.elapsedRealtime()+5000
+            while(SystemClock.elapsedRealtime()<end&&!visible("Проверить заряд наушников"))SystemClock.sleep(100)
+            assertTrue(visible("Проверить заряд наушников"))
+            assertTrue(visible("Выбрать устройство воспроизведения"))
+            shell("input keyevent 4")
+        }
+    }
     @Test fun licensedCatalogSeparatesStreamFromDownloadPermission(){
         val json="""{"headers":{"status":"success"},"results":[{"id":"100","name":"Allowed","artist_name":"QA","album_name":"QA","audio":"https://prod-1.storage.jamendo.com/?trackid=100","audiodownload":"https://prod-1.storage.jamendo.com/download/track/100/mp32/","audiodownload_allowed":true,"releasedate":"2026-01-03","duration":180},{"id":"101","name":"Stream only","artist_name":"QA","audio":"https://prod-1.storage.jamendo.com/?trackid=101","audiodownload":"https://prod-1.storage.jamendo.com/download/track/101/mp32/","audiodownload_allowed":false},{"id":"102","name":"Wrong origin","artist_name":"QA","audio":"https://example.org/a","audiodownload":"https://jamendo.com.example.org/download","audiodownload_allowed":true}]}"""
         val entries=JamendoCatalog.parse(json)
