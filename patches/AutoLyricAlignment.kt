@@ -12,8 +12,8 @@ internal object AutoLyricAlignment {
     data class Result(val raw:String,val words:Int,val lines:Int,val wordLevel:Boolean)
     private fun key(s:String)=nonletters.replace(Normalizer.normalize(s,Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('ё','е'),"")
     fun align(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long):Result? =
-        match(reference,heard,duration,false)?:match(reference,heard,duration,true)
-    private fun match(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long,approximate:Boolean):Result? {
+        match(reference,heard,duration,false)?:match(reference,heard,duration,true)?:match(reference,heard,duration,true,true)
+    private fun match(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long,approximate:Boolean,allowGap:Boolean=false):Result? {
         if(duration !in 1..MAX_MS||reference.size !in 1..1000||heard.size !in 1..20000||reference.sumOf{it.length.toLong()}>150000)return null
         if(heard.any{it.ms !in 0..duration}||heard.zipWithNext().any{(a,b)->a.ms>=b.ms})return null
         val rows=reference.filter{it.isNotBlank()}
@@ -30,7 +30,9 @@ internal object AutoLyricAlignment {
             if(Thread.currentThread().isInterrupted)throw InterruptedException()
             val next=ArrayList<Candidate>()
             var p=0;var paths=0;var unique:Candidate?=null
-            for(start in 0..(heard.size-wanted.size)){
+            val spans=if(allowGap&&wanted.size>=6)intArrayOf(wanted.size-1,wanted.size,wanted.size+1)else intArrayOf(wanted.size)
+            for(start in 0..(heard.size-spans[0])){
+                if(start%256==0&&Thread.currentThread().isInterrupted)throw InterruptedException()
                 while(p<previous.size&&previous[p].end<start){
                     val entry=previous[p++]
                     unique=if(paths==0&&entry.count==1)entry else null
@@ -38,22 +40,34 @@ internal object AutoLyricAlignment {
                 }
                 if(i>0&&paths==0)continue
                 if(observed[start]!=wanted[0])continue
-                val exact=wanted.indices.all{k->observed[start+k]==wanted[k]}
-                if(!exact){
-                    // A substitution within a long line can establish its onset, not the
-                    // timing of the misheard word. Require both outer words and >=80% exact.
-                    if(!approximate||wanted.size<5||observed[start+wanted.lastIndex]!=wanted.last()||
-                        wanted.indices.count{k->observed[start+k]==wanted[k]}*5<wanted.size*4)continue
+                for(span in spans){
+                    val end=start+span-1
+                    if(end>=heard.size)continue
+                    if(span==wanted.size){
+                        val exact=wanted.indices.all{k->observed[start+k]==wanted[k]}
+                        if(!exact&&(!approximate||wanted.size<5||observed[end]!=wanted.last()||
+                            wanted.indices.count{k->observed[start+k]==wanted[k]}*5<wanted.size*4))continue
+                    }else{
+                        // Anchor both ends; accept a single interior insertion or deletion only.
+                        if(observed[end]!=wanted.last())continue
+                        var a=0;var b=0;var skips=0
+                        while(a<wanted.size&&b<span){
+                            if(wanted[a]==observed[start+b]){a++;b++}
+                            else{
+                                if(++skips>1)break
+                                if(span<wanted.size)a++ else b++
+                            }
+                        }
+                        if(skips!=1||a!=wanted.size||b!=span)continue
+                    }
+                    if(heard[end].ms-heard[start].ms>minOf(60_000L,wanted.size*4000L))continue
+                    if((start+1..end).any{k->heard[k].ms-heard[k-1].ms>8000L})continue
+                    if(++allocated>100000)return null
+                    next.add(Candidate(start,end,if(i==0)1 else paths,unique))
                 }
-                val end=start+wanted.lastIndex
-                // Reject a supposed line assembled across a long instrumental break.
-                if(heard[end].ms-heard[start].ms>minOf(60_000L,wanted.size*4000L))continue
-                if((start+1..end).any{k->heard[k].ms-heard[k-1].ms>8000L})continue
-                if(++allocated>100000)return null
-                next.add(Candidate(start,end,if(i==0)1 else paths,unique))
             }
             if(next.isEmpty())return null
-            previous=next
+            previous=if(allowGap)next.sortedBy{it.end}else next
         }
         if(previous.sumOf{it.count}!=1)return null
         var match:Candidate?=previous.single{it.count==1}

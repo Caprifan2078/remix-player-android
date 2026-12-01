@@ -22,5 +22,31 @@ fun autoAlignmentTest(){
     check(!fallback.wordLevel&&fallback.words==0&&fallback.raw=="[00:01.000]one two three four five\n[00:03.500]six seven eight nine ten")
     check(AutoLyricAlignment.align(imperfect,partial.mapIndexed{i,x->if(i==0)x.copy(text="wrong")else x},10000)==null)
     check(AutoLyricAlignment.align(imperfect,partial+partial.map{it.copy(ms=it.ms+10000)},20000)==null)
+    val gapLine="Мы снова вместе слышим тихую музыку"
+    val gapWords=gapLine.split(' ')
+    fun gapHeard(xs:List<String>,offset:Long=1000L)=xs.mapIndexed{i,x->LyricSync.MeasuredWord(offset+500L*i,x)}
+    fun gapTest(xs:List<String>)=AutoLyricAlignment.align(listOf(gapLine),gapHeard(xs),10000)
+    val deleted=gapWords.filterIndexed{i,_->i!=2}
+    check(gapTest(deleted)?.raw=="[00:01.000]$gapLine")
+    val inserted=gapWords.take(3)+"лишнее"+gapWords.drop(3)
+    check(gapTest(inserted)?.raw=="[00:01.000]$gapLine")
+    check(gapTest(gapWords)?.wordLevel==true)
+    check(gapTest(gapWords.drop(1))==null)
+    check(gapTest(gapWords.dropLast(1))==null)
+    check(gapTest(gapWords.filterIndexed{i,_->i!=2&&i!=3})==null)
+    check(AutoLyricAlignment.align(listOf(gapLine),gapHeard(deleted)+gapHeard(deleted,6000L),12000)==null)
+    check(AutoLyricAlignment.align(listOf(gapLine),gapHeard(deleted).mapIndexed{i,w->if(i>=3)w.copy(ms=w.ms+9000)else w},20000)==null)
+    val other="Теперь слышны совсем другие новые звуки"
+    val otherWords=other.split(' ')
+    for(n in 0 until 2000){
+        val gap=1+n%4
+        val a=gapWords.filterIndexed{i,_->i!=gap}
+        val b=otherWords.take(gap)+"ошибка"+otherWords.drop(gap)
+        val start=1000L+n
+        val result=AutoLyricAlignment.align(listOf(gapLine,other),gapHeard(a,start)+gapHeard(b,start+5000L),20000)
+        check(result!=null&&!result.wordLevel&&result.words==0&&result.lines==2)
+        check(result.raw=="["+LyricSync.stamp(start)+"]"+gapLine+"\n["+LyricSync.stamp(start+5000L)+"]"+other)
+    }
+    println("PASS: 2000 mixed gap cases, exact timing and ambiguity rejection")
     println("PASS: exact measured alignment, Russian spelling, repeats, ambiguity rejection, missing words, duration bounds and 1000 scaled timelines")
 }
