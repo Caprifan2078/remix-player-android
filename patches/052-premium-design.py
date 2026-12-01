@@ -57,7 +57,7 @@ for file in (res/'layout').glob('*pulse_widget*.xml'):
     setv(layout,id='@+id/widget_root',background='@drawable/widget_theme_0')
     for n,icon in [('widget_prev','previous'),('widget_play','play'),('widget_next','next')]:
         setv(find(layout,n),src='@drawable/remix_'+icon)
-    single=find(layout,'widget_quarter');setv(single,drawableStart='@drawable/widget_battery_single',drawablePadding='3dp',text='—%',layout_width='60dp')
+    single=find(layout,'widget_quarter');setv(single,drawableStart='@drawable/widget_battery_single',drawablePadding='3dp',text='—%',layout_width='60dp',layout_height='28dp')
     # The progress bar is neutral; palette accent is used in selected chips and text.
     setv(find(layout,'widget_progress'),progressTint='#FFF5F2FF',progressBackgroundTint='#55FFFFFF')
     for name in ('widget_battery_left','widget_battery_right','widget_battery_case'):
