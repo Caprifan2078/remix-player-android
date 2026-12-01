@@ -293,7 +293,7 @@ import com.google.common.util.concurrent.ListenableFuture
 /** Global transport actions: operate on the currently selected song, never launch another service. */
 internal object SystemMediaPolicy {
     private val speeds=listOf(.8f,1f,1.25f,1.5f)
-    private val effects=listOf("Оригинал","Sped Up","Nightcore","Slowed + Reverb","Dreamwave","Dark Bass","Club Mix","Warm Analog","Deep Space","Phonk Drive","Sped Up + Reverb","Nightcore Reverb")
+    private val effects=listOf("Оригинал","Sped Up","Nightcore","Slowed + Reverb","Dreamwave","Dark Bass","Club Mix","Warm Analog","Deep Space Motion","Phonk Drive","Sped Up + Reverb","Nightcore Reverb")
     fun nextSpeed(current:Float):Float{
         val i=speeds.indexOfFirst{kotlin.math.abs(it-current)<.001f}
         return if(i<0)1f else speeds[(i+1)%speeds.size]
@@ -361,7 +361,7 @@ qa.write_text(q.replace(anchor,r'''    @Test fun systemMediaPolicyCyclesAndRejec
         val available=setOf("Оригинал","Sped Up","Sped Up + Reverb","Nightcore","Nightcore Reverb","Slowed + Reverb")
         org.junit.Assert.assertEquals("Sped Up",p.nextEffect("Оригинал",available))
         org.junit.Assert.assertEquals("Оригинал",p.nextEffect("Nightcore Reverb",available))
-        val expanded=available+setOf("Dreamwave","Dark Bass","Club Mix","Warm Analog","Deep Space","Phonk Drive")
+        val expanded=available+setOf("Dreamwave","Dark Bass","Club Mix","Warm Analog","Deep Space Motion","Phonk Drive")
         var current="Оригинал"
         val visited=mutableSetOf(current)
         repeat(expanded.size-1){current=p.nextEffect(current,expanded)!!;org.junit.Assert.assertTrue(visited.add(current))}
