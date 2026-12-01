@@ -24,7 +24,7 @@ internal object WidgetAppearance {
         return Rows(expanded&&config.artwork&&mode in setOf(Format.AUTO,Format.COVER,Format.STUDIO),
             expanded,expanded&&mode!=Format.MINIMAL,
             expanded&&mode in setOf(Format.AUTO,Format.EFFECTS,Format.STUDIO),
-            expanded&&config.battery&&mode!=Format.MINIMAL,
+            expanded&&config.battery&&mode in setOf(Format.AUTO,Format.BATTERY,Format.COVER,Format.STUDIO),
             studio&&mode in setOf(Format.AUTO,Format.STUDIO))
     }
 }
