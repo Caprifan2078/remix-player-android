@@ -126,6 +126,28 @@ class MixerLyricsUiAcceptanceTest {
             capture("library-continuous-sort")
         }
     }
+    @Test fun onlineRecognitionExtractsBoundedMonoClipAndParsesResult(){
+        fixture{p->
+            var id="";main{id=p.currentMediaItem!!.mediaId}
+            val clip=OnlineAudioRecognition.extractClip(c,android.net.Uri.parse(id),5000L)
+            val h=java.nio.ByteBuffer.wrap(clip).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            assertEquals("RIFF",String(clip,0,4,Charsets.US_ASCII))
+            assertEquals(clip.size-8,h.getInt(4))
+            assertEquals(1,h.getShort(22).toInt())
+            assertEquals(44100,h.getInt(24))
+            assertEquals(16,h.getShort(34).toInt())
+            assertEquals(44100*10*2,h.getInt(40))
+            assertEquals(44+44100*10*2,clip.size)
+            assertTrue(clip.drop(44).any{it.toInt()!=0})
+            val hit=OnlineAudioRecognition.parse("""{"status":"success","result":{"title":"Адская колыбельная","artist":"Пошлая Молли","album":"QA","timecode":"00:20"}}""")
+            assertEquals("Адская колыбельная",hit?.title);assertEquals("Пошлая Молли",hit?.artist)
+            assertNull(OnlineAudioRecognition.parse("""{"status":"success","result":null}"""))
+            assertTrue(runCatching{OnlineAudioRecognition.parse("""{"status":"error","error":{"error_code":901}}""")}.isFailure)
+            assertFalse(OnlineAudioRecognition.validToken("bad\r\nheader"))
+            assertTrue(OnlineAudioRecognition.validToken("example_token-123"))
+            main{assertEquals(id,p.currentMediaItem?.mediaId);assertFalse(p.playWhenReady)}
+        }
+    }
     @Test fun musicBrainzRecordingResponseKeepsCyrillicIdentity(){
         val raw="""{"recordings":[{"id":"01234567-89ab-cdef-0123-456789abcdef","title":"Адская колыбельная","length":179000,"artist-credit":[{"name":"Пошлая Молли"}]},{"id":"not-an-id","title":"Fake","artist-credit":[{"name":"QA"}]}]}"""
         val result=RecordingCatalog.parse(raw)
