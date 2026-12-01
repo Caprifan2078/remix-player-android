@@ -92,5 +92,14 @@ fun main(){
     check(LyricsMatch.originalTextCandidate(named.copy(artist=""),versions)==null)
     check(LyricsMatch.originalTextCandidate(named,listOf(r("Нон стоп","Другой артист",167)))==null)
     println("PASS: actual reported K3MP3R remix filename, exact 167s preference and original fallback")
+    val glued=LyricsMatch.query("01tatu_not_gonna_get_us_(muzebra.net)","Unknown artist")
+    check(glued==LyricsMatch.Query("not gonna get us","t.A.T.u.")){glued}
+    check(LyricsMatch.choose(glued,210,listOf(r("Not Gonna Get Us","Tatu",210)))==0)
+    val cover=LyricsMatch.query("【m19】 Switch ft. IA - Miss Wanna-Die 【rus】","Неизвестный исполнитель")
+    check(cover.title=="Miss Wanna-Die 【rus】")
+    check(LyricsMatch.discoveryQuery(cover)==LyricsMatch.Query("Miss Wanna-Die","Switch ft. IA"))
+    check(decoded(LyricsMatch.discoveryPaths(cover,true)).any{it=="search?track_name=Miss Wanna-Die"})
+    check(LyricsMatch.choose(cover,209,listOf(r("Miss Wanna-Die","Switch ft. IA",209)))==null)
+    println("PASS: exact Samsung screenshot filenames and safe cover discovery")
     println("PASS: filenames, bilingual aliases, transliteration, alternate search and safe recording matching")
 }

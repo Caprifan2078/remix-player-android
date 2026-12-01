@@ -123,3 +123,16 @@ print("PASS: local playback initial buffer target 500ms; unchanged rebuffer targ
 p=src/'MainActivity.kt'
 edit(p,'future=MediaController.Builder(this,SessionToken','future=MediaController.Builder(applicationContext,SessionToken')
 print("PASS: application-context MediaController binding, existing explicit release retained")
+
+# QA92: physical-device screenshot regressions. Reserve the right edge for row actions,
+# refresh the active track in-place, and give the current row a consistent vector glyph.
+p=src/'MainActivity.kt'
+edit(p,'        refreshOutputChips()','        refreshOutputChips()\n        libraryPlaybackRefresh?.invoke()')
+draw=root/'app/src/main/res/drawable'
+(draw/'remix_playing.xml').write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:pathData="M3,9h3v10H3z M9,4h3v15H9z M15,7h3v12h-3z M21,11h2v8h-2z"/></vector>')
+# Keep the normal Android permission prompt user-initiated at the first audio-output tap.
+# Previously the permission was hidden behind a second action in the sheet.
+edit(p,'private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact()){audioOutputSheet()}.apply{','private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact()){if(!HeadphoneBattery.permitted(this)&&Build.VERSION.SDK_INT>=31)batteryPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT) else audioOutputSheet()}.apply{')
+# Avoid an empty result dead end: offer the existing real recognition and web search directly.
+edit(p,'"Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},','"Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},\n                "Определить песню по звуку (AudD)" to {identifyOnline()},\n                "Поиск текста в интернете" to {val q=LyricsMatch.discoveryQuery(LyricsMatch.query(title,artist));webSongSearch(q.title,q.artist,true)},')
+print("PASS: active song marker, nonoverlapping list controls, filename discovery and immediate Bluetooth permission entry")
