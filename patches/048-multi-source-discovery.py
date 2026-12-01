@@ -243,11 +243,12 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
         if(onlineMode=="idle"){
             val intro=column().apply{background=rounded(surface,18);setPadding(dp(12),dp(10),dp(12),dp(10))}
             intro.addView(label("Открой новую музыку",21,Color.WHITE,true))
-            intro.addView(label("Поиск по трём каталогам. Выбирай нужное издание, ремикс или демоверсию.",14,muted))
+            intro.addView(label("Послушай запись перед скачиванием. Ищи независимую музыку, разные издания и разрешённые загрузки.",14,muted))
+            if(!JamendoCatalog.validClient(jamendoClient()))intro.addView(btn("Подключить Jamendo"){configureJamendo()})
             panel.addView(intro)
             return
         }
-        val mode=when(onlineMode){"search"->"Результаты поиска";"popular"->"Популярное";"latest"->"Последние релизы Audius";"underground"->"Независимые исполнители Audius";else->"Музыка"}
+        val mode=when(onlineMode){"search"->"Результаты поиска";"popular"->"Популярное за неделю";"latest"->"Последние релизы";"underground"->"Новые имена";else->"Музыка"}
         panel.addView(label(mode,19,Color.WHITE,true))
         if(onlineSources.isNotEmpty())panel.addView(label(onlineSources.entries.joinToString("  ·  "){it.key+": "+it.value},12,muted))
         if(onlineBusy)panel.addView(btn("Остановить поиск"){cancelOnlineLookup()})
@@ -257,8 +258,9 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
             onlineJamendo.map{DiscoveryRank.Entry("Jamendo",it.id,it.title,it.artist,it.seconds*1000L,it.date,album=it.album,downloadable=it.download!=null)}
         val ranked=if(onlineMode=="search")DiscoveryRank.rank(onlineSubmitted,all)else all
         val available=ranked.count{it.downloadable}
+        val playable=ranked.count{it.downloadable||onlineListenUrl(it)!=null}
         val filter=row()
-        filter.addView(label(if(downloadableOnly)"Можно скачать: "+available else "Записей: "+ranked.size,13,muted),weight())
+        filter.addView(label(if(downloadableOnly)"Можно скачать: "+available else if(playableOnly)"Доступное аудио: "+playable else "Записей: "+ranked.size,13,muted),weight())
         filter.addView(btn(if(downloadableOnly)"Все записи" else "Можно скачать · "+available){downloadableOnly=!downloadableOnly;renderOnlineResults()}.apply{background=rounded(if(downloadableOnly)accent else surface,12);setTextColor(if(downloadableOnly)bg else Color.WHITE)})
         panel.addView(filter)
         val modes=row()
@@ -357,7 +359,7 @@ a='override fun onStop(){'
 assert s.count(a)==1,(a,s.count(a))
 s=s.replace(a,a+'closeOnlineSample();')
 a='    private fun downloadOnlineSong(song:AudiusCatalog.Song){'
-b='    private fun downloads(){'
+b='    private fun identifyOnline(){'
 section(a,b,r'''    private fun downloadOnlineSong(song:AudiusCatalog.Song){
         if(stemBusy||!song.downloadable)return
         closeOnlineSample()
