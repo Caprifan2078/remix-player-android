@@ -13,6 +13,7 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
     private var onlineRecordings=listOf<RecordingCatalog.Song>()
     private var onlineStore=listOf<StoreCatalog.Song>()
     private var onlineJamendo=listOf<JamendoCatalog.Song>()
+    private var onlineCommons=listOf<FreeAudioCatalog.Song>()
     private var playableOnly=true
     private var onlineQuery=""
     private var onlineSubmitted=""
@@ -62,15 +63,15 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
         cancelOnlineTasks()
         val generation=++onlineGeneration
         onlineMode=kind;onlineSubmitted=term;onlineBusy=true
-        onlineRows=emptyList();onlineRecordings=emptyList();onlineStore=emptyList();onlineJamendo=emptyList();onlineSources.clear()
+        onlineRows=emptyList();onlineRecordings=emptyList();onlineStore=emptyList();onlineJamendo=emptyList();onlineCommons=emptyList();onlineSources.clear()
         val country=onlineCountry()
         val jamendo=jamendoClient().takeIf{JamendoCatalog.validClient(it)}
-        val tasks=when(kind){"search"->listOf("MusicBrainz","iTunes","Audius");"popular"->listOf("Apple Music · "+country,"Audius");else->listOf("Audius")}+(if(jamendo!=null)listOf("Jamendo")else emptyList())
+        val tasks=when(kind){"search"->listOf("MusicBrainz","iTunes","Audius","Commons");"popular"->listOf("Apple Music · "+country,"Audius");else->listOf("Audius")}+(if(jamendo!=null)listOf("Jamendo")else emptyList())
         for(name in tasks)onlineSources[name]="Поиск…"
         if(jamendo==null)onlineSources["Jamendo"]="Не подключён"
         var pending=tasks.size
         renderOnlineResults()
-        val pool=onlineExecutor?:java.util.concurrent.ThreadPoolExecutor(4,4,15L,java.util.concurrent.TimeUnit.SECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(4)).apply{allowCoreThreadTimeOut(true);onlineExecutor=this}
+        val pool=onlineExecutor?:java.util.concurrent.ThreadPoolExecutor(5,5,15L,java.util.concurrent.TimeUnit.SECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(5)).apply{allowCoreThreadTimeOut(true);onlineExecutor=this}
         fun <T> submit(name:String,load:()->List<T>,apply:(List<T>)->Unit){
             onlineTasks.add(pool.submit{
                 val result=runCatching{load()}
@@ -88,6 +89,7 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
         if(kind=="search"){
             submit("MusicBrainz",{RecordingCatalog.search(term)}){onlineRecordings=it}
             submit("iTunes",{StoreCatalog.search(term,country)}){onlineStore=it}
+            submit("Commons",{FreeAudioCatalog.search(term)}){onlineCommons=it}
         }else if(kind=="popular")submit("Apple Music · "+country,{StoreCatalog.chart(country)}){onlineStore=it}
         if(jamendo!=null)submit("Jamendo",{JamendoCatalog.discover(jamendo,kind,term)}){onlineJamendo=it}
         submit("Audius",{when(kind){"popular"->AudiusCatalog.trending();"latest"->AudiusCatalog.latest();"underground"->AudiusCatalog.underground();else->AudiusCatalog.search(term)}}){onlineRows=it}
@@ -102,9 +104,11 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
         val apple=onlineStore.firstOrNull{entry.source=="Apple"&&it.id==entry.id}
         val audius=onlineRows.firstOrNull{entry.source=="Audius"&&it.id==entry.id}
         val jamendo=onlineJamendo.firstOrNull{entry.source=="Jamendo"&&it.id==entry.id}
+        val commons=onlineCommons.firstOrNull{entry.source=="Commons"&&it.id==entry.id}
         val actions=mutableListOf<Pair<String,()->Unit>>()
         onlineListenUrl(entry)?.let{url->actions.add("Предпрослушивание" to {showOnlineSample(entry,url)})}
         if(jamendo?.download!=null)actions.add("Скачать и слушать офлайн" to {downloadJamendoSong(jamendo)})
+        if(commons!=null){actions.add("Скачать · "+commons.license to {downloadCommonsSong(commons)});actions.add("Автор и лицензия записи" to {openSearchPage(commons.page)})}
         if(jamendo!=null)actions.add("Открыть Jamendo" to {openSearchPage("https://www.jamendo.com/track/"+jamendo.id)})
         if(audius?.downloadable==true)actions.add("Скачать и слушать офлайн" to {downloadOnlineSong(audius)})
         if(audius!=null){
@@ -130,6 +134,7 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
     private fun onlineListenUrl(entry:DiscoveryRank.Entry):String?=when(entry.source){
         "Audius"->onlineRows.firstOrNull{it.id==entry.id}?.let{AudiusCatalog.streamUrl(it)}
         "Jamendo"->onlineJamendo.firstOrNull{it.id==entry.id}?.audio
+        "Commons"->onlineCommons.firstOrNull{it.id==entry.id}?.audio
         else->null
     }
     private var onlineSample:androidx.media3.exoplayer.ExoPlayer?=null
@@ -164,6 +169,7 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
             when(entry.source){
                 "Audius"->onlineRows.firstOrNull{it.id==entry.id&&it.downloadable}?.let{downloadOnlineSong(it)}
                 "Jamendo"->onlineJamendo.firstOrNull{it.id==entry.id&&it.download!=null}?.let{downloadJamendoSong(it)}
+                "Commons"->onlineCommons.firstOrNull{it.id==entry.id}?.let{downloadCommonsSong(it)}
             }
         }.apply{background=rounded(accent,12);setTextColor(bg)})
         panel.addView(btn("Закрыть"){closeOnlineSample()})
@@ -236,6 +242,13 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
             MusicDownload.fetch(this,url,"Jamendo"){n->updateWork("Скачивание: "+n+"%")}
         },discard={file->file.delete()}){file->addDownloadedOnline(file,song.title,song.artist,song.album)}
     }
+    private fun downloadCommonsSong(song:FreeAudioCatalog.Song){
+        if(stemBusy)return
+        closeOnlineSample()
+        android.app.AlertDialog.Builder(this).setTitle(song.title).setMessage("Автор: "+song.artist+"\nЛицензия: "+song.license+"\nСведения об авторстве: "+song.page).setNeutralButton("Лицензия и источник"){_,_->openSearchPage(song.page)}.setNegativeButton("Отмена",null).setPositiveButton("Скачать"){_,_->
+            stemWork("Загрузка свободной записи…",{MusicDownload.fetch(this,song.audio){n->updateWork("Скачивание: "+n+"%")}},discard={file->file.delete()}){file->addDownloadedOnline(file,song.title,song.artist,"Commons · "+song.license+" · "+song.page)}
+        }.show()
+    }
     private fun renderOnlineResults(){
         val panel=onlineResults?:return
         if(screen!="Загрузки")return
@@ -255,7 +268,8 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
         val all=onlineRecordings.map{DiscoveryRank.Entry("MusicBrainz",it.id,it.title,it.artist,it.ms,it.date,it.edition,it.album,it.isrcs)}+
             onlineStore.map{DiscoveryRank.Entry("Apple",it.id,it.title,it.artist,it.ms,it.date,album=it.album)}+
             onlineRows.map{DiscoveryRank.Entry("Audius",it.id,it.title,it.artist,it.seconds*1000L,it.date,downloadable=it.downloadable)}+
-            onlineJamendo.map{DiscoveryRank.Entry("Jamendo",it.id,it.title,it.artist,it.seconds*1000L,it.date,album=it.album,downloadable=it.download!=null)}
+            onlineJamendo.map{DiscoveryRank.Entry("Jamendo",it.id,it.title,it.artist,it.seconds*1000L,it.date,album=it.album,downloadable=it.download!=null)}+
+            onlineCommons.map{DiscoveryRank.Entry("Commons",it.id,it.title,it.artist,date=it.date,edition=it.license,downloadable=true)}
         val ranked=if(onlineMode=="search")DiscoveryRank.rank(onlineSubmitted,all)else all
         val available=ranked.count{it.downloadable}
         val playable=ranked.count{it.downloadable||onlineListenUrl(it)!=null}
@@ -299,6 +313,7 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
                 when(entry.source){
                     "Audius"->onlineRows.firstOrNull{it.id==entry.id&&it.downloadable}?.let{downloadOnlineSong(it)}
                     "Jamendo"->onlineJamendo.firstOrNull{it.id==entry.id&&it.download!=null}?.let{downloadJamendoSong(it)}
+                "Commons"->onlineCommons.firstOrNull{it.id==entry.id}?.let{downloadCommonsSong(it)}
                 }
             }.apply{background=rounded(bg,12);setTextColor(accent)},weight())
             if(controls.childCount>0)card.addView(controls)
@@ -371,5 +386,5 @@ section(a,b,r'''    private fun downloadOnlineSong(song:AudiusCatalog.Song){
     }
 ''')
 p.write_text(s)
-for name in ['StoreCatalog.kt','DiscoveryRank.kt','CatalogMediaPolicy.kt','JamendoCatalog.kt','MusicDownload.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+for name in ['StoreCatalog.kt','DiscoveryRank.kt','CatalogMediaPolicy.kt','JamendoCatalog.kt','MusicDownload.kt','FreeAudioCatalog.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
 print("PASS: parallel three-source discovery, version-aware ranking, source-specific charts and downloadable-only filter")
