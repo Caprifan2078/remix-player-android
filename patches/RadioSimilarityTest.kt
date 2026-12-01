@@ -44,5 +44,22 @@ fun main(){
     check(SmartMix.arrange(listOf(seed),"seed",true)==listOf(seed))
     check(SmartMix.arrange(listOf(seed),"unknown",true).isEmpty())
     println("PASS: 1000 randomized radio lists, stable ties, same results and bounded evaluation count")
+    check(RadioSimilarity.score(Double.NaN,.5,.5,.5,.5,.5,.5).isFinite())
+    val quiet=SmartMix.Entry("quiet",84.0,"C major",.2,.20,.30,.60)
+    val energetic=SmartMix.Entry("energetic",169.0,"C major",.2,.85,.70,1.30)
+    val unknown=SmartMix.Entry("unknown",null,null,null)
+    check(MoodRadio.arrange(listOf(energetic,unknown,quiet),MoodRadio.Mode.RELAX).first()==quiet)
+    check(MoodRadio.arrange(listOf(quiet,unknown,energetic),MoodRadio.Mode.ENERGY).first()==energetic)
+    check(MoodRadio.score(unknown,MoodRadio.Mode.FOCUS)==null)
+    repeat(2000){
+        val entries=List(20){i->SmartMix.Entry("$i",50+rng.nextDouble()*170,null,null,rng.nextDouble(),rng.nextDouble(),rng.nextDouble()*2)}
+        for(mode in MoodRadio.Mode.values()){
+            val sorted=MoodRadio.arrange(entries,mode)
+            check(sorted.size==entries.size&&sorted.toSet()==entries.toSet())
+            check(sorted.zipWithNext().all{(a,b)->MoodRadio.score(a,mode)!!<=MoodRadio.score(b,mode)!!})
+            check(sorted==MoodRadio.arrange(entries,mode))
+        }
+    }
+    println("PASS: 8000 local scene rankings, deterministic order and unknown feature rejection")
     println("PASS: 10000 symmetric bounded radio scores, acoustic ranking and missing features")
 }
