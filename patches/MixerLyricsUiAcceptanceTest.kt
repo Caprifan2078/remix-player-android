@@ -350,9 +350,15 @@ class MixerLyricsUiAcceptanceTest {
                 field("onlineRows",listOf(AudiusCatalog.Song("QA123","QA independent track","QA","Test",120,true,true,"2026")))
                 a.javaClass.getDeclaredMethod("renderOnlineResults").apply{isAccessible=true}.invoke(a)
             }
-            await("Default online screen prioritizes usable audio"){
+            await("Default online screen keeps recording metadata visible"){
                 val labels=texts().map{it.text.toString()}
-                "QA independent track" in labels&&"Paparazzi (demo)" !in labels&&"Послушать" in labels&&"Скачать" in labels
+                "QA independent track" in labels&&"Paparazzi (demo)" in labels&&"Послушать" in labels&&"Скачать" in labels
+            }
+            capture("online-all-first")
+            click("Только доступное аудио")
+            await("Playable-only filter excludes metadata without an audio source"){
+                val labels=texts().map{it.text.toString()}
+                "QA independent track" in labels&&"Paparazzi (demo)" !in labels
             }
             capture("online-playable-first")
             click("Показать сведения обо всех версиях")

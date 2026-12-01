@@ -48,6 +48,27 @@ internal object LyricsMatch {
         val words=s.trim().split(Regex("\\s+"));val changed=words.map(::flip)
         return (listOf(changed.joinToString(" "))+words.indices.take(8).map{i->words.mapIndexed{j,w->if(i==j)changed[j]else w}.joinToString(" ")}).filter{it!=s}.distinct()
     }
+    /** Artist playlist identity is intentionally separate from lyrics recording identity.
+     * Merge full-name casing, punctuation, spacing and transliteration. Never merge
+     * unrelated artists merely because a substring matches. */
+    fun artistPlaylistKey(s:String):String{
+        val k=key(s).replace(" ","")
+        if(k.isBlank()||k in setOf("unknown","unknownartist","неизвестныйисполнитель","неизвестно","безисполнителя"))return ""
+        if(k in setOf("badcurt","бэдкёрт","бэдкерт","бадкурт","бедкерт","бадкерт"))return "badcurt"
+        if(k in setOf("tatu","тату"))return "tatu"
+        return searchKey(s).replace(" ","")
+    }
+    fun artistPlaylistLabels(names:List<String>):Map<String,String>{
+        return names.filter{artistPlaylistKey(it).isNotBlank()}.groupBy(::artistPlaylistKey).mapValues{(_,aliases)->
+            // Prefer a spelling already present in the library; use stable tie breakers.
+            aliases.groupingBy{it.trim()}.eachCount().entries.sortedWith(
+                compareByDescending<Map.Entry<String,Int>>{it.value}
+                    .thenByDescending{it.key.contains(' ')}
+                    .thenByDescending{it.key.firstOrNull()?.isUpperCase()==true}
+                    .thenBy{it.key.lowercase(Locale.ROOT)}.thenBy{it.key}
+            ).first().key
+        }
+    }
     private fun artistKey(s:String):String{
         val k=key(s)
         return if(k.replace(" ","") in setOf("tatu","тату"))"tatu" else k

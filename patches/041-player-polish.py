@@ -44,9 +44,27 @@ replace('    private lateinit var mainHeader:LinearLayout',r'''    private latei
         categoryMode=priorMode
         sheet("Папки",if(items.isEmpty())"Нет доступных папок" else "",listOf("Все папки" to {selectedPlaylist=null;categoryMode=2;category=null;shownSongs=100;render()})+items.map{name->name to {selectedPlaylist=null;categoryMode=2;category=name;shownSongs=100;render()}})
     }
+    private var artistIndexOwner:Any?=null
+    private var artistLabels=emptyMap<String,String>()
+    private fun artistPlaylistLabel(t:Track):String{
+        if(artistIndexOwner!==libraryIndex){
+            artistIndexOwner=libraryIndex
+            artistLabels=LyricsMatch.artistPlaylistLabels(tracks.filter{it.uri==it.group}.map{LyricsMatch.query(it.title,it.artist).artist})
+        }
+        val name=LyricsMatch.query(t.title,t.artist).artist
+        return artistLabels[LyricsMatch.artistPlaylistKey(name)]?:"Без исполнителя"
+    }
+    private fun artistPlaylistSheet(){
+        val groups=tracks.filter{it.uri==it.group}.groupingBy(::artistPlaylistLabel).eachCount()
+        val entries=groups.entries.sortedWith(compareBy<Map.Entry<String,Int>>{it.key=="Без исполнителя"}.thenBy{it.key.lowercase(java.util.Locale.ROOT)})
+        sheet("Исполнители","Автоматические подборки · обновляются при добавлении музыки",
+            entries.map{(name,count)->"$name · $count" to {
+                selectedPlaylist=null;categoryMode=3;category=name;query="";onlyFavorites=false;shownSongs=100;render()
+            }}+listOf("Все песни" to {selectedPlaylist=null;categoryMode=0;category=null;query="";onlyFavorites=false;render()}))
+    }
     private fun playlistSheet(){
         val names=playlists.keys.toList()
-        sheet("Плейлисты",actions=listOf<Pair<String,()->Unit>>("Все песни" to {selectedPlaylist=null;categoryMode=0;category=null;shownSongs=100;render()},"Новый плейлист" to {newPlaylist()})+names.map{name->name to {if(name in playlists){selectedPlaylist=name;categoryMode=0;category=null;sortMode=0;shownSongs=100;render()}}}+listOf("Управление плейлистами" to {playlistFilter()}))
+        sheet("Плейлисты",actions=listOf<Pair<String,()->Unit>>("Все песни" to {selectedPlaylist=null;categoryMode=0;category=null;shownSongs=100;render()},"Новый плейлист" to {newPlaylist()},"По исполнителям" to {artistPlaylistSheet()})+names.map{name->name to {if(name in playlists){selectedPlaylist=name;categoryMode=0;category=null;sortMode=0;shownSongs=100;render()}}}+listOf("Управление плейлистами" to {playlistFilter()}))
     }
     private fun installLibraryTabs(){
         libraryTabs=row()

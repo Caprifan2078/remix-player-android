@@ -90,7 +90,16 @@ section('    private fun sheet(title:String,','    private fun toast(s:String)',
                 setPadding(dp(10),dp(10),dp(10),dp(10));setLineSpacing(dp(2).toFloat(),1f)
                 background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22FFFFFF),null,rounded(Color.WHITE,12))
                 setOnClickListener{dialog.dismiss();action()}
-            };items.addView(item,LinearLayout.LayoutParams(-1,-2))
+            }
+            val effect=if(title=="Эффекты"||title=="Все эффекты")(Presets.all+customPresets).firstOrNull{p->name.removePrefix("✓ ")==p.name||name.removePrefix("✓ ").startsWith(p.name+" · ")}else null
+            if(effect==null)items.addView(item,LinearLayout.LayoutParams(-1,-2))
+            else{
+                val entry=column();entry.addView(item,LinearLayout.LayoutParams(-1,-2))
+                entry.addView(label(presetDescription(effect),12,muted).apply{
+                    setPadding(dp(10),0,dp(10),dp(10));setOnClickListener{dialog.dismiss();action()}
+                },LinearLayout.LayoutParams(-1,-2))
+                items.addView(entry,LinearLayout.LayoutParams(-1,-2))
+            }
         }
         val scroll=object:ScrollView(this){
             override fun onMeasure(w:Int,h:Int){
@@ -117,7 +126,9 @@ section('    private fun sheet(title:String,','    private fun toast(s:String)',
                     val query=s?.toString()?.trim().orEmpty().lowercase(java.util.Locale.ROOT)
                     var n=0
                     for(i in actions.indices){
-                        val match=actions[i].first.lowercase(java.util.Locale.ROOT).contains(query)
+                        val name=actions[i].first
+                        val effect=(Presets.all+customPresets).firstOrNull{p->name.removePrefix("✓ ")==p.name||name.removePrefix("✓ ").startsWith(p.name+" · ")}
+                        val match=LibrarySearch.normalize(name+" "+(effect?.let(::presetDescription)?:"")).contains(LibrarySearch.normalize(query))
                         items.getChildAt(i).visibility=if(match)View.VISIBLE else View.GONE
                         if(match)n++
                     }

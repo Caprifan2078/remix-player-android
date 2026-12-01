@@ -206,3 +206,31 @@ edit(p,'        libraryPlaybackRefresh?.invoke()','        libraryPlaybackRefres
 # A manual check of a uniquely matched connected device needs no redundant picker.
 edit(p,'        val devices=HeadphoneBattery.devices(this)','        if(maybeReadActiveBattery(true)){toast("Проверяем заряд подключённых наушников…");return}\n        val devices=HeadphoneBattery.devices(this)')
 print("PASS: track-bound audible intro floor, foreground Bluetooth grant and automatic connected-device charge")
+
+# QA95: dynamic artist playlists and short descriptions derived from real DSP parameters.
+p=src/'MainActivity.kt'
+edit(p,'3->t.artist;else->""','3->artistPlaylistLabel(t);else->""')
+edit(p,'listOf(it.title,it.artist,it.album,it.folder)}.also{searchIndex=it}','''LyricsMatch.query(it.title,it.artist).let{q->listOf(it.title,it.artist,it.album,it.folder,q.title,q.artist,LyricsMatch.artistPlaylistKey(q.artist),artistPlaylistLabel(it))}}.also{searchIndex=it}''')
+edit(p,'    private fun quickPresetSheet(){',r'''    private fun presetDescription(p:Preset):String{
+        val parts=mutableListOf<String>()
+        fun percent(v:Float)=kotlin.math.round(v*100).toInt()
+        if(p.speed>1.005f)parts.add("Быстрее на "+percent(p.speed-1)+"%")
+        if(p.speed<.995f)parts.add("Медленнее на "+percent(1-p.speed)+"%")
+        if(p.pitch>1.005f)parts.add("выше тон")
+        if(p.pitch<.995f)parts.add("ниже тон")
+        if(p.bass>0f)parts.add(if(p.bass>=.8f)"глубокий бас" else "усиленный бас")
+        if(p.room>0f)parts.add(if(p.room>=.65f)"длинное эхо" else "реверберация")
+        if(p.pan>0f)parts.add("движение звука в стерео")
+        if(p.drive>0f)parts.add(if(p.drive>=.5f)"сильное искажение" else "мягкая сатурация")
+        if(p.muffled>0f)parts.add(if(p.muffled>=.7f)"приглушённые частоты" else "мягкие высокие частоты")
+        return parts.joinToString(" · ").ifBlank{"Исходный звук без дополнительных эффектов"}
+    }
+    private fun quickPresetSheet(){''')
+# The old effect could remain in AudioTrack after DSP config had already changed.
+# Reduce PCM output buffer bounds without changing compressed input buffering or
+# seeking/restarting playback. The platform minimum remains respected by Media3.
+p=src/'PlaybackService.kt'
+edit(p,'.setAudioProcessors(arrayOf(RemixProcessor())).build()',r'''.setAudioProcessors(arrayOf(RemixProcessor()))
+                .setAudioTrackBufferSizeProvider(androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
+                    .setMinPcmBufferDurationUs(120_000).setMaxPcmBufferDurationUs(240_000).build()).build()''')
+print("PASS: artist playlists, real preset descriptions, bounded PCM output buffering")
