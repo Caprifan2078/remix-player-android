@@ -8,7 +8,7 @@ import org.json.JSONObject
 
 /** MusicBrainz returns recording metadata, not audio or download permissions. */
 internal object RecordingCatalog {
-    data class Song(val id:String,val title:String,val artist:String,val ms:Long)
+    data class Song(val id:String,val title:String,val artist:String,val ms:Long,val date:String="",val edition:String="",val album:String="",val isrcs:Set<String> = emptySet())
     private val idPattern=Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private val special=Regex("""[+\-!(){}\[\]^"~*?:\\/|&]""")
     fun query(term:String):String=term.trim().take(200).split(Regex("\\s+")).filter{it.isNotBlank()&&it.any{ch->ch.isLetterOrDigit()}}.take(16)
@@ -16,6 +16,11 @@ internal object RecordingCatalog {
             val escaped=special.replace(word){m->"\\"+m.value}
             "(recording:\"$escaped\" OR artist:\"$escaped\")"
         }
+    fun editionQuery(term:String):String=term.trim().take(200).split(Regex("\\s+")).filter{it.any{ch->ch.isLetterOrDigit()}}.take(16).joinToString(" AND "){word->
+        val escaped=special.replace(word){m->"\\"+m.value}
+        if(word.matches(Regex("(?:19|20)\\d{2}"))) "(firstreleasedate:$word* OR recording:\"$escaped\" OR comment:\"$escaped\" OR release:\"$escaped\")"
+        else "(recording:\"$escaped\" OR artist:\"$escaped\" OR comment:\"$escaped\" OR release:\"$escaped\")"
+    }
     fun parse(raw:String):List<Song>{
         require(raw.length<=1_048_576)
         val entries=JSONObject(raw).optJSONArray("recordings")?:return emptyList()
@@ -29,12 +34,17 @@ internal object RecordingCatalog {
                 c.optString("name",c.optJSONObject("artist")?.optString("name").orEmpty()).take(200)+c.optString("joinphrase").take(20)
             }.joinToString("").take(400)
             if(artist.isBlank())return@mapNotNull null
-            Song(id,title,artist,row.optLong("length",0).coerceIn(0,86_400_000))
+            val releases=row.optJSONArray("releases")
+            val codes=row.optJSONArray("isrcs")
+            val isrcs=if(codes==null)emptySet() else (0 until minOf(codes.length(),20)).mapNotNull{k->codes.optString(k).uppercase(java.util.Locale.ROOT).takeIf{it.matches(Regex("[A-Z]{2}[A-Z0-9]{3}[0-9]{7}"))}}.toSet()
+            Song(id,title,artist,row.optLong("length",0).coerceIn(0,86_400_000),
+                row.optString("first-release-date").take(10),row.optString("disambiguation").take(300),
+                releases?.optJSONObject(0)?.optString("title")?.take(300).orEmpty(),isrcs)
         }.distinctBy{it.id}
     }
     private var lastRequest=0L
     @Synchronized fun search(term:String):List<Song>{
-        val q=query(term);if(q.isBlank())return emptyList()
+        val q=editionQuery(term);if(q.isBlank())return emptyList()
         val elapsed=System.nanoTime()/1_000_000L-lastRequest
         if(elapsed in 0..999)Thread.sleep(1000-elapsed)
         lastRequest=System.nanoTime()/1_000_000L
