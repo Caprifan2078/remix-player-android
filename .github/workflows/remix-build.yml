@@ -87,6 +87,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/046-library-online.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
           test -f "source/$PROJECT/app/build.gradle.kts"
@@ -266,6 +267,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/046-library-online.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
@@ -350,6 +352,12 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/LyricRequestPlan.kt patches/LyricRequestPlanTest.kt -include-runtime -d "$tmp/lyric-network.jar"
           java -jar "$tmp/lyric-network.jar"
+      - name: Multi-source version ranking regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/DiscoveryRank.kt patches/DiscoveryRankTest.kt -include-runtime -d "$tmp/discovery.jar"
+          java -jar "$tmp/discovery.jar"
       - name: Lyrics match regression
         run: |
           tmp=$(mktemp -d)
@@ -444,6 +452,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/046-library-online.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -523,6 +532,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/046-library-online.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -609,6 +619,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/046-library-online.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
