@@ -10,6 +10,13 @@ TRACKS=(
  ("de","Freifliegen_-_durch.dick.und.duenn","CC BY-SA"),
  ("es","Esencia_-_NandoMalo_","CC BY-SA"),
 )
+AUDIO_REV="f093b7a74e034deac21eb5ea3fc40769b29c35b0"
+AUDIO_PINS={
+ "Lower_Loveday_-_Is_It_Right_":(4521984,"100c0881da8838968df29cf9193fcb8b39e5d4ba"),
+ "CHRISTMAS_AVEC_TOI_-_imfreshyourepretty":(6289920,"6fd2df47e540d3d477a846542db6b96f3215eab0"),
+ "Freifliegen_-_durch.dick.und.duenn":(6141339,"ceb79ac06624ebc114380a21d52e1dcdc97278f0"),
+ "Esencia_-_NandoMalo_":(6230528,"775a1c89e54ad2dbba9884b7bd44ec8a2f314802"),
+}
 MODELS={
  "small-q5_1":("c521a4b02f422512d734391fdf08bb08c0862f68",190085487,"ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
  "medium-q5_0":("0b364b566045a405be7225ee1e415a073e04da77",539212467,"19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f"),
@@ -76,7 +83,15 @@ def main():
             meta=index[name+".mp3"]
             if meta["LicenseType"]!=license:raise ValueError("Unexpected license")
             audio=root/"source.mp3";anno=root/"words.csv";lyrics=root/"words.txt"
-            for path,dest,limit in (("mp3/"+name+".mp3",audio,20000000),("annotations/words/"+name+".csv",anno,100000),("lyrics/"+name+".words.txt",lyrics,100000)):
+            # HF repository can expose text links instead of audio. Obtain the
+            # exact historical source MP3 directly, with Git blob verification.
+            audio_size,blob=AUDIO_PINS[name]
+            fetch("https://raw.githubusercontent.com/f90/jamendolyrics/"+AUDIO_REV+"/mp3/"+quote(name+".mp3"),audio,audio_size)
+            data=audio.read_bytes()
+            if len(data)!=audio_size or hashlib.sha1(("blob %d\0"%len(data)).encode()+data).hexdigest()!=blob:
+                raise ValueError("Original source MP3 Git blob mismatch")
+            del data
+            for path,dest,limit in (("annotations/words/"+name+".csv",anno,100000),("lyrics/"+name+".words.txt",lyrics,100000)):
                 fetch(BASE+quote(path,safe="/"),dest,limit)
             rows=list(csv.DictReader(anno.open(encoding="utf-8")))
             words=lyrics.read_text(encoding="utf-8").split()
@@ -95,11 +110,11 @@ def main():
                 if result.returncode or not out.with_suffix(".txt").exists():raise RuntimeError("Decoder failed")
                 predicted=norm(out.with_suffix(".txt").read_text(encoding="utf-8"))
                 elapsed=time.monotonic()-start;e=distance(ref,predicted)
-                row=dict(track=name,artist=meta["Artist"],title=meta["Title"],source=meta["URL"],license=license,language=lang,condition=condition,clipStart=left,clipEnd=right,seconds=seconds,words=len(ref),edits=e,wer=e/len(ref),rtf=elapsed/seconds,audioSha256=digest(clip))
+                row=dict(track=name,artist=meta["Artist"],title=meta["Title"],source=meta["URL"],license=license,language=lang,condition=condition,clipStart=left,clipEnd=right,seconds=seconds,words=len(ref),edits=e,wer=e/len(ref),rtf=elapsed/seconds,sourceAudioBlob=blob,audioSha256=digest(clip))
                 records.append(row);print(json.dumps(row,ensure_ascii=False),flush=True)
         assert len(records)==12
         summary={mode:sum(r["edits"] for r in records if r["condition"]==mode)/sum(r["words"] for r in records if r["condition"]==mode) for mode in CONDITIONS}
-        report=dict(model=a.model,weightsSha256=sha,datasetRevision=REV,scope="4 clips, 4 languages, diagnostic only; Russian not included; not standard full-song Jam-ALT WER",results=records,wer=summary,productionChanged=False)
+        report=dict(model=a.model,weightsSha256=sha,datasetRevision=REV,audioRevision=AUDIO_REV,scope="4 clips, 4 languages, diagnostic only; Russian not included; not standard full-song Jam-ALT WER",results=records,wer=summary,productionChanged=False)
         a.output.parent.mkdir(parents=True,exist_ok=True)
         a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2))
         print(json.dumps(summary))
