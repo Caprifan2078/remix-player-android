@@ -18,6 +18,25 @@ def edit(path,a,b):
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>''')
+# Apply the same default to dialogs created indirectly from the application's
+# themed context, including helpers that do not use MainActivity as a literal.
+manifest=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot()
+android_ns='{http://schemas.android.com/apk/res/android}'
+app=manifest.find('application')
+theme=app.get(android_ns+'theme','') if app is not None else ''
+if theme.startswith('@style/'):
+    theme_name=theme.removeprefix('@style/')
+    for file in res.glob('values*/*.xml'):
+        tree=ET.parse(file)
+        changed=False
+        for style in tree.getroot().findall('style'):
+            if style.get('name')!=theme_name:continue
+            entries=[x for x in style.findall('item') if x.get('name')=='android:alertDialogTheme']
+            if not entries:entries=[ET.SubElement(style,'item',name='android:alertDialogTheme')]
+            entries[0].text='@style/RemixDialog';changed=True
+        if changed:
+            ET.register_namespace('android','http://schemas.android.com/apk/res/android')
+            tree.write(file,encoding='utf-8',xml_declaration=True)
 # Keep platform dialogs' input validation, choice selection and cancel semantics.
 # External system-owned pickers and permission prompts are deliberately unchanged.
 count=0
