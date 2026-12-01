@@ -30,5 +30,21 @@ fun main(){
     for(value in listOf(Float.NaN,Float.POSITIVE_INFINITY,Float.NEGATIVE_INFINITY))check(AudioPassPolicy.pcm16(value).toInt()==0)
     check(AudioPassPolicy.pcm16(100f).toInt()==32767)
     check(AudioPassPolicy.pcm16(-100f).toInt()==-32768)
+    for(rate in listOf(8000,22050,44100,48000,96000,192000,384000)){
+        val n=AudioPassPolicy.fadeFrames(rate)
+        check(n==rate/100)
+        var previous=-1f
+        for(i in n downTo 0){
+            val w=AudioPassPolicy.fadeWeight(i,n)
+            check(w in 0f..1f&&w>=previous)
+            val mixed=AudioPassPolicy.blend(.8f,-.8f,w)
+            check(mixed in -.800001f.. .800001f)
+            if(i==n)check(mixed==.8f)
+            if(i==0)check(abs(mixed+.8f)<1e-6f)
+            if(previous>=0f)check(w-previous<=1f/n+1e-6f)
+            previous=w
+        }
+    }
+    check(AudioPassPolicy.blend(Float.NaN,Float.POSITIVE_INFINITY,.5f)==0f)
     println("PASS: effect bypass, exact offline identity and 100000 linked peak-margin cases")
 }
