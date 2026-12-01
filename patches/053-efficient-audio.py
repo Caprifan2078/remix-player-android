@@ -9,7 +9,10 @@ shutil.copyfile(Path(__file__).parent/'AudioPassPolicy.kt',src/'AudioPassPolicy.
 edit(root/'tests/run-core.sh','AudioCore,Tempo,','AudioCore,AudioPassPolicy,Tempo,')
 p=src/'PlaybackService.kt'
 # Only the PCM effect chain is bypassed. Media3 speed/pitch and its other processors still run.
-edit(p,'(p==Presets.all.first() && levels.all{it==0f})','(!AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled) && levels.all{it==0f})')
+edit(p,'dsp=Dsp(inputAudioFormat.sampleRate,a.size);lastPreset=null','dsp=null;lastPreset=null')
+edit(p,'if(lastPreset!==p){lastPreset=p;dsp=if(a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}','val effects=AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled)\n        if(lastPreset!==p){lastPreset=p;dsp=if(effects&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}')
+edit(p,'(p==Presets.all.first() && levels.all{it==0f}) || d==null','(!effects && frameEq==null) || (effects && d==null)')
+edit(p,'d.frame(a,b,p); frameEq?.frame(b);','if(d!=null)d.frame(a,b,p) else a.copyInto(b); frameEq?.frame(b);')
 p=src/'PlayerExtras.kt'
 edit(p,'val target=if(peak>1f)1f/peak else 1f','val target=if(filters.isEmpty())1f else AudioPassPolicy.eqPeakGain(peak)')
 p=src/'EffectRender.kt'
