@@ -9,10 +9,8 @@ shutil.copyfile(Path(__file__).parent/'AudioPassPolicy.kt',src/'AudioPassPolicy.
 edit(root/'tests/run-core.sh','AudioCore,Tempo,','AudioCore,AudioPassPolicy,Tempo,')
 p=src/'PlaybackService.kt'
 # Only the PCM effect chain is bypassed. Media3 speed/pitch and its other processors still run.
-edit(p,'dsp=Dsp(inputAudioFormat.sampleRate,a.size);lastPreset=null','dsp=null;lastPreset=null')
-edit(p,'if(lastPreset!==p){lastPreset=p;dsp=if(a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}','val effects=AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled)\n        if(lastPreset!==p){lastPreset=p;dsp=if(effects&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}')
-edit(p,'(p==Presets.all.first() && levels.all{it==0f}) || d==null','(!effects && frameEq==null) || (effects && d==null)')
-edit(p,'d.frame(a,b,p); frameEq?.frame(b);','if(d!=null)d.frame(a,b,p) else a.copyInto(b); frameEq?.frame(b);')
+# Patch 034 already introduced the DSP bypass. Reuse its exact post-patch state.
+edit(p,'val needsDsp=p.bass!=0f||p.room!=0f||p.pan!=0f||p.drive!=0f||p.muffled!=0f','val needsDsp=AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled)')
 p=src/'PlayerExtras.kt'
 edit(p,'val target=if(peak>1f)1f/peak else 1f','val target=if(filters.isEmpty())1f else AudioPassPolicy.eqPeakGain(peak)')
 p=src/'EffectRender.kt'
@@ -52,5 +50,5 @@ edit(p,'        val frames=raw.length()/4;val pitched=(frames/pitch).roundToLong
 # Existing audio processor test now asserts unchanged PCM for EVERY preset
 # without spectral/spatial effects, including pitch/speed-only.
 p=root/'app/src/androidTest/java/app/remix/player/PlaybackInstrumentedTest.kt'
-edit(p,'if(preset==Presets.all.first())assertArrayEquals("Original PCM changed",original,bytes)','if(!AudioPassPolicy.needsEffects(preset.bass,preset.room,preset.pan,preset.drive,preset.muffled))assertArrayEquals("Transparent PCM path changed: "+preset.name,original,bytes)')
+edit(p,'if(preset.bass==0f&&preset.room==0f&&preset.pan==0f&&preset.drive==0f&&preset.muffled==0f)assertArrayEquals("Unprocessed PCM changed",original,bytes)','if(!AudioPassPolicy.needsEffects(preset.bass,preset.room,preset.pan,preset.drive,preset.muffled))assertArrayEquals("Transparent PCM path changed: "+preset.name,original,bytes)')
 print("PASS: transparent live PCM bypass, direct offline effect path, atomic exports and active EQ sample headroom")
