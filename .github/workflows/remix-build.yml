@@ -352,6 +352,12 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/LyricRequestPlan.kt patches/LyricRequestPlanTest.kt -include-runtime -d "$tmp/lyric-network.jar"
           java -jar "$tmp/lyric-network.jar"
+      - name: Catalog media permission and redirect regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/CatalogMediaPolicy.kt patches/CatalogMediaPolicyTest.kt -include-runtime -d "$tmp/media-policy.jar"
+          java -jar "$tmp/media-policy.jar"
       - name: Multi-source version ranking regression
         run: |
           tmp=$(mktemp -d)
