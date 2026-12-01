@@ -7,7 +7,7 @@ def replace(old,new):
     global s
     assert s.count(old)==1,(old[:150],s.count(old))
     s=s.replace(old,new)
-replace('    private fun nowPlaying(){',r'''    private val waveCache=android.util.LruCache<String,FloatArray>(64)
+replace('    private fun nowPlaying(){',r'''    private val waveCache=android.util.LruCache<String,FloatArray>(16)
     private val waveDecodeGate=WaveDecodeGate()
     private val waveIo=java.util.concurrent.ThreadPoolExecutor(0,1,15L,java.util.concurrent.TimeUnit.SECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(1),java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
     private var waveJob:java.util.concurrent.Future<*>?=null

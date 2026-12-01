@@ -216,6 +216,6 @@ replace('label(wordLines[idx].text,22,muted,true).apply{','label(wordLines[idx].
 replace('label(visibleTranslation[idx],15,muted)','label(visibleTranslation[idx],17,muted)')
 replace('v.setTextColor(accent);if(lyricFollow)','v.setTextColor(Color.WHITE);if(lyricFollow)')
 # Keep the warm waveform cache, but decode only on the visible full-player screen.
-replace('android.util.LruCache<String,FloatArray>(16)','android.util.LruCache<String,FloatArray>(32)')
+replace('android.util.LruCache<String,FloatArray>(16)','android.util.LruCache<String,FloatArray>(64)')
 p.write_text(s)
 print('PASS: compact library, distinct mini/full transport, vector icons, readable loop sheet and lyrics-first layout')
