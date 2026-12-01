@@ -310,23 +310,61 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
     private fun recognizeMissingLyrics(t:Track,revision:Any?,knownText:String?=null){
         if(stemBusy||lyricsBusy||!lyricSearchCurrent(t,revision)||MixerSession.active)return
         if(!WhisperLocal.available||WhisperLocal.installed(this)==null){
-            sheet("Нужна модель распознавания","Аудио не отправляется в интернет. После установки модели повторите распознавание.",listOf("Выбрать модель" to {whisperModelDialog()}));return
+            val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val memory=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
+            val best=WhisperModelSpec.recommendRussian(memory.availMem,memory.lowMemory,filesDir.usableSpace,null)
+            val actions=mutableListOf<Pair<String,()->Unit>>()
+            if(WhisperLocal.available&&best!=null)actions.add(("Скачать "+best.title+" и распознать") to {
+                if(lyricSearchCurrent(t,revision)&&!stemBusy){
+                    val fresh=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
+                    if(WhisperModelSpec.fit(best,fresh.availMem,fresh.lowMemory,filesDir.usableSpace,null)!=WhisperModelSpec.Fit.READY)toast("Недостаточно ресурсов")
+                    else stemWork("Загрузка модели…",{WhisperLocal.download(this,best){updateWork("Whisper: $it%")}}){_->
+                        if(lyricSearchCurrent(t,revision))handler.post{recognizeMissingLyrics(t,revision,knownText)}
+                    }
+                }
+            })
+            actions.add("Выбрать другую модель" to {whisperModelDialog()})
+            sheet("Нужна модель распознавания","Аудио остаётся на телефоне. Размер загрузки указан в названии модели; точность пения не гарантирована.",actions);return
         }
         val before=rawLyrics(t)
         val language=if(t.title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
         val duration=lyricSearchTargetMs()
         val known=knownText.orEmpty().lines().filter{it.isNotBlank()}.takeIf{it.size<=1000&&it.sumOf{line->line.length.toLong()}<=150000&&it.isNotEmpty()}
         stemWork("Распознаём текст текущего аудиофайла…",{
-            val raw=WhisperLocal.transcribe(this,Uri.parse(t.uri),null,language){updateWork(it)}
-            check(!Thread.currentThread().isInterrupted)
-            val measured=if(known==null)emptyList()else Lrc.parse(raw).flatMap{cue->
+            val uri=Uri.parse(t.uri)
+            val stem=runCatching{getSharedPreferences("stem_cache",MODE_PRIVATE).getString(t.uri,null)?.let{StemEngine.load(this,it)}}.getOrNull()
+            fun transcribe(input:StemEngine.Bundle?):String{
+                check(!Thread.currentThread().isInterrupted)
+                return WhisperLocal.transcribe(this,uri,input,language){updateWork((if(input==null)"Микс · " else "Вокал · ")+it)}
+            }
+            fun align(raw:String):AutoLyricAlignment.Result?{
+                check(!Thread.currentThread().isInterrupted)
+                val measured=if(known==null)emptyList()else Lrc.parse(raw).flatMap{cue->
                 val line=WordLyrics.parse(cue)
                 line.words.mapNotNull{w->
                     if(w.start>=0&&w.end in w.start..line.text.length)line.text.substring(w.start,w.end).takeIf{it.isNotBlank()}?.let{LyricSync.MeasuredWord(w.ms,it)}else null
                 }
             }
-            val aligned=known?.let{AutoLyricAlignment.align(it,measured,duration)}
-            raw to aligned
+                return known?.let{AutoLyricAlignment.align(it,measured,duration)}
+            }
+            val first=transcribe(stem)
+            val firstAlignment=align(first)
+            // Prefer cached isolated vocals. Retry the full mix only if it may
+            // improve measured alignment or the isolated input returned no words.
+            val firstHasWords=Lrc.parse(first).any{WordLyrics.parse(it).text.isNotBlank()}
+            if(stem==null||firstAlignment?.wordLevel==true||(known==null&&firstHasWords)){
+                first to firstAlignment
+            }else{
+                val second=transcribe(null)
+                val secondAlignment=align(second)
+                when{
+                    secondAlignment?.wordLevel==true->second to secondAlignment
+                    firstAlignment!=null->first to firstAlignment
+                    secondAlignment!=null->second to secondAlignment
+                    firstHasWords->first to null
+                    else->second to null
+                }
+            }
         }){result->
             val raw=result.first;val aligned=result.second
             if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before||lyricSearchTargetMs()!=duration){toast("Композиция или текст изменились")}

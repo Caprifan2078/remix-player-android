@@ -267,3 +267,7 @@ print("PASS: adaptive expanded widget, explicit effect labels and direct ten-per
 # Opt in at the narrow Media3 bridge only; retain all other lint checks.
 p=src/'PulseWidget.kt'
 edit(p,'        fun refresh(context:Context){SystemMediaControls.refreshAttached();publish(context)}','        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)\n        fun refresh(context:Context){SystemMediaControls.refreshAttached();publish(context)}')
+
+# The checkpoint also invokes the opted-in Media3 bridge.
+p=src/'PulseWidget.kt'
+edit(p,'        fun progressCheckpoint(context:Context){','        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)\n        fun progressCheckpoint(context:Context){')
