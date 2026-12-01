@@ -49,7 +49,7 @@ replace('    private var transportMode=-1',r'''    private val transportIconStat
         val repeat=p?.repeatMode?:0
         if(!transportUiGate.changed(playing,shuffle,repeat,bg,accent,muted))return
         transportIcon(play,if(playing)R.drawable.remix_pause else R.drawable.remix_play,bg)
-        transportIcon(compactPlay,if(playing)R.drawable.remix_pause else R.drawable.remix_play,Color.WHITE)
+        transportIcon(compactPlay,if(playing)R.drawable.remix_pause else R.drawable.remix_play,bg)
         transportIcon(transportControls.getChildAt(0) as Button,R.drawable.remix_shuffle,if(shuffle)accent else muted)
         transportIcon(transportControls.getChildAt(1) as Button,R.drawable.remix_previous,Color.WHITE)
         transportIcon(transportControls.getChildAt(3) as Button,R.drawable.remix_next,Color.WHITE)

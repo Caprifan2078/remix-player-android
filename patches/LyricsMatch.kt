@@ -13,9 +13,10 @@ internal object LyricsMatch {
     fun query(title:String,artist:String):Query{
         var t=clean(title)
         var a=clean(artist).takeUnless{it.lowercase(Locale.ROOT) in setOf("неизвестный исполнитель","unknown artist","unknown","<unknown>","неизвестно")} .orEmpty()
-        if(a.isBlank()){
-            val parts=t.split(Regex("\\s+[-–—]\\s+"),limit=2)
-            if(parts.size==2&&parts.all{it.isNotBlank()}){a=parts[0];t=parts[1]}
+        val parts=t.split(Regex("\\s+[-–—]\\s+"),limit=2)
+        if(parts.size==2&&parts.all{it.isNotBlank()}){
+            if(a.isBlank()){a=parts[0];t=parts[1]}
+            else if(key(a)==key(parts[0]))t=parts[1]
         }
         return Query(t,a)
     }
@@ -54,10 +55,13 @@ internal object LyricsMatch {
     }
     // Discovery only: never automatically attach a timed original to an unknown edit.
     private val versionTag=Regex("(?i)\\s*(?:[\\[(]\\s*(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?\\s*[\\])]|\\s+[·–—-]\\s+(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?|\\s+(?:sped[ -]?up|speed[ -]?up|slowed\\s*\\+\\s*reverb|nightcore))\\s*$")
+    // Only trailing, explicitly version-marked brackets are removed for discovery.
+    // Keep a named remix in the strict recording identity.
+    private val namedVersion=Regex("(?iu)\\s*[\\[(][^\\[\\]()]{0,100}\\b(?:remix|mix|edit|bootleg|nightcore|slowed|sped[ -]?up|ремикс|микс)\\b[^\\[\\]()]{0,100}[\\])]\\s*$")
     fun originalQuery(q:Query):Query{
         var title=q.title
         repeat(3){
-            val next=title.replace(versionTag,"").trim(' ','-','·')
+            val next=title.replace(namedVersion,"").replace(versionTag,"").trim(' ','-','·')
             if(next.isNotBlank())title=next
         }
         return Query(title,q.artist)
@@ -73,7 +77,8 @@ internal object LyricsMatch {
         fun generic(v:Query)="search?q="+enc(listOf(v.artist,v.title).filter{it.isNotBlank()}.joinToString(" "))
         val primary=listOf(structured(q),structured(original),generic(q),generic(original)).distinct()
         val alternate=variants.map(::structured).filter{it !in primary}
-        if(!manual)return (primary+alternate).distinct().take(6)
+        val titleOnly=if(original.artist.isNotBlank())listOf(structured(original.copy(artist="")))else emptyList()
+        if(!manual)return (primary+titleOnly+alternate).distinct().take(6)
         val corrected=layoutVariants(original.title).firstOrNull{key(it)!=key(original.title)}
         val correctedArtist=layoutVariants(original.artist).firstOrNull{key(it)!=key(original.artist)}
         val layout=if(corrected.isNullOrBlank())emptyList() else {
@@ -82,7 +87,7 @@ internal object LyricsMatch {
             listOf(structured(sameArtist),generic(both))
         }
         // Keep at least one transliteration/artist-alias fallback when available.
-        return (primary+alternate.take(1)+layout+alternate.drop(1)).distinct().take(6)
+        return (primary+layout+titleOnly+alternate).distinct().take(6)
     }
     /** Ratio is proposed only after a human identifies the same full song. */
     fun confirmedRatio(originalSeconds:Long,versionMs:Long):Double?{
@@ -113,7 +118,13 @@ internal object LyricsMatch {
         }
         val expected=targetMs.toDouble()*(knownRatio?.takeIf{it.isFinite()&&it in .5..2.0}?:1.0)
         fun durationError(r:Candidate)=if(r.seconds>0&&expected>0)kotlin.math.abs(r.seconds*1000.0-expected) else Double.POSITIVE_INFINITY
-        return rows.indices.sortedWith(compareByDescending<Int>{identity(rows[it])}
+        val explicitVersion=key(q.title)!=key(base.title)
+        fun exactVersion(r:Candidate):Boolean {
+            if(!explicitVersion||artist.isBlank()||!r.synced||expected<=0||durationError(r)>3000)return false
+            val rt=key(r.title);val ra=artistKey(r.artist)
+            return (rt==key(q.title)||cross(key(q.title),rt))&&(ra==artist||cross(artist,ra))
+        }
+        return rows.indices.sortedWith(compareByDescending<Int>{exactVersion(rows[it])}.thenByDescending{identity(rows[it])}
             .thenBy{when(timingAdvice(rows[it].seconds,targetMs,rows[it].synced,knownRatio).kind){
                 TimingKind.SAME_LENGTH,TimingKind.KNOWN_SPEED->0
                 TimingKind.POSSIBLE_SPEED->1

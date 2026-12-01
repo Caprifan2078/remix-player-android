@@ -88,7 +88,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
     private fun manualLyricsSearch(t:Track){
         if(lyricsBusy||stemBusy)return
         val original=libraryIndex.get(t.group)?:t
-        val cleaned=LyricsMatch.originalQuery(LyricsMatch.query(original.title,original.artist))
+        val cleaned=LyricsMatch.query(original.title,original.artist)
         val dialog=android.app.Dialog(this)
         val panel=lyricSearchPanel()
         val header=row();header.addView(label("Найти текст песни",21,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
@@ -244,7 +244,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
     }
     private fun findLyricsForTrack(t:Track){
         val original=libraryIndex.get(t.group)?:t
-        val cleaned=LyricsMatch.originalQuery(LyricsMatch.query(original.title,original.artist))
+        val cleaned=LyricsMatch.query(original.title,original.artist)
         if(cleaned.title.isBlank())manualLyricsSearch(t) else startLyricSearch(t,cleaned.title,cleaned.artist)
     }
     private fun startLyricSearch(t:Track,title:String,artist:String){
@@ -253,7 +253,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         val rev=lyricRevision(t);lyricsBusy=true
         val targetMs=lyricSearchTargetMs()
         val ratio=libraryIndex.get(t.uri)?.tempoRatio?.takeIf{it.isFinite()&&it in .5..2.0}?:1.0
-        val expectedSeconds=(targetMs*ratio/1000.0).toLong().takeIf{it>0}
+        val expectedSeconds=kotlin.math.round(targetMs*ratio/1000.0).toLong().takeIf{it>0}
         val loading=android.app.Dialog(this)
         val cancelled=java.util.concurrent.atomic.AtomicBoolean(false)
         loading.setOnDismissListener{cancelled.set(true)}
@@ -263,7 +263,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         val status=row();status.gravity=Gravity.CENTER_VERTICAL
         status.addView(android.widget.ProgressBar(this),LinearLayout.LayoutParams(dp(32),dp(32)).apply{marginEnd=dp(12)})
         status.addView(label(title,15,Color.WHITE,true),weight());panel.addView(status)
-        panel.addView(label("Проверяем совпадения и синхронные версии в каталоге…",13,muted))
+        panel.addView(label("Сначала точная версия и длительность, затем оригинал и варианты написания…",13,muted))
         showLyricPanel(loading,panel)
         io.execute{
             val result=runCatching{LyricsLookup.searchDetailed(title,artist,expectedSeconds){cancelled.get()}}
@@ -275,10 +275,42 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                         result.onSuccess{found->
                             val rows=found.rows
                             if(rows.isEmpty())sheet("Текст не найден","Попробуйте другое название или исполнителя.",listOf("Изменить запрос" to {manualLyricsSearch(t)}))
-                            else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
+                            else{
+                                val q=LyricsMatch.query(title,artist)
+                                val index=if(found.incomplete||expectedSeconds==null||q.artist.isBlank())null else LyricsMatch.choose(q,expectedSeconds,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)})
+                                val exact=index?.let{rows[it]}?.takeIf{kotlin.math.abs(it.seconds-expectedSeconds!!)<=1}
+                                if(exact!=null)previewLyricResult(t,rev,exact){showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)}
+                                else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
+                            }
                         }.onFailure{sheet("Поиск недоступен","Проверьте подключение к интернету и повторите запрос.",listOf("Повторить поиск" to {startLyricSearch(t,title,artist)},"Изменить запрос" to {manualLyricsSearch(t)}))}
                     }
                 }
+            }
+        }
+    }
+    private fun lyricFallback(t:Track,revision:Any?,title:String,artist:String,incomplete:Boolean){
+        if(!lyricSearchCurrent(t,revision))return
+        sheet(if(incomplete)"Поиск не завершён" else "Синхронный текст не найден",
+            "Проверены название, исполнитель и варианты записи. Можно получить черновик субтитров непосредственно из этого аудиофайла; текст не будет придуман по названию.",
+            listOf("Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},
+                "Повторить поиск" to {startLyricSearch(t,title,artist)},
+                "Изменить запрос" to {manualLyricsSearch(t)}))
+    }
+    private fun recognizeMissingLyrics(t:Track,revision:Any?){
+        if(stemBusy||lyricsBusy||!lyricSearchCurrent(t,revision)||MixerSession.active)return
+        if(!WhisperLocal.available||WhisperLocal.installed(this)==null){
+            sheet("Нужна модель распознавания","Аудио не отправляется в интернет. После установки модели повторите распознавание.",listOf("Выбрать модель" to {whisperModelDialog()}));return
+        }
+        val before=rawLyrics(t)
+        val language=if(t.title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
+        stemWork("Распознаём текст текущего аудиофайла…",{
+            WhisperLocal.transcribe(this,Uri.parse(t.uri),null,language){updateWork(it)}
+        }){raw->
+            if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before){toast("Композиция или текст изменились")}
+            else if(Lrc.parse(raw).isEmpty())toast("Не удалось распознать слова")
+            else{
+                val preview=Lrc.parse(raw).take(8).joinToString("\n"){WordLyrics.parse(it).text}
+                sheet("Черновик субтитров",preview+"\n\nТайминги получены из аудио. Проверьте слова при прослушивании.",listOf("Сохранить субтитры" to {saveLyricTiming(t,revision,before,raw)}))
             }
         }
     }

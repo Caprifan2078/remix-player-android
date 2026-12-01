@@ -48,8 +48,27 @@ object LyricsLookup {
         }
         return SearchResult(batch.rows,batch.incomplete)
     }
-    fun searchDetailed(title:String,artist:String,durationSeconds:Long?=null,cancelled:()->Boolean={false}):SearchResult=
-        collect(LyricsMatch.query(title,artist),durationSeconds,true,LyricRequestPlan.Budget(cancelled))
+    fun searchDetailed(title:String,artist:String,durationSeconds:Long?=null,cancelled:()->Boolean={false}):SearchResult{
+        val q=LyricsMatch.query(title,artist)
+        val budget=LyricRequestPlan.Budget(cancelled,maxMillis=24_000L)
+        var seed=emptyList<Result>()
+        // Ask the catalogue for this exact recording before expanding the search.
+        // A missing exact record is normal and never disables discovery.
+        if(q.title.isNotBlank()&&q.artist.isNotBlank()&&durationSeconds!=null&&durationSeconds in 5..86400){
+            try{
+                val text=request("get-cached?track_name="+enc(q.title)+"&artist_name="+enc(q.artist)+"&album_name=&duration="+durationSeconds,budget,true)
+                if(text!=null){
+                    val candidate=row(JSONObject(text))
+                    if(candidate!=null){
+                        seed=listOf(candidate)
+                        if(LyricsMatch.manualStop(q,durationSeconds,candidates(seed)))return SearchResult(seed,false)
+                    }
+                }
+            }catch(e:IOException){budget.remaining()}
+             catch(e:JSONException){budget.remaining()}
+        }
+        return collect(q,durationSeconds,true,budget,seed)
+    }
     fun search(title:String,artist:String,durationSeconds:Long?=null,manual:Boolean=durationSeconds==null):List<Result>{
         val found=collect(LyricsMatch.query(title,artist),durationSeconds,manual,LyricRequestPlan.Budget())
         return if(!manual&&found.incomplete)emptyList()else found.rows

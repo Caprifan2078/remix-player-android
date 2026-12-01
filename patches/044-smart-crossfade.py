@@ -380,7 +380,7 @@ edit('MainActivity.kt','else if(screen!="Музыка"){screen="Музыка";re
 # Make normal mini-player seekable and identify the current song on lyrics screen too.
 edit('MainActivity.kt','compactTransport.visibility=if(full)View.GONE else View.VISIBLE','compactTransport.visibility=if(player)View.GONE else View.VISIBLE')
 edit('MainActivity.kt','seek.visibility=if(full)View.VISIBLE else View.GONE','seek.visibility=if(player)View.VISIBLE else View.GONE;miniTimeline.visibility=if(player)View.GONE else View.VISIBLE')
-edit('MainActivity.kt','timeRow.visibility=if(full)View.VISIBLE else View.GONE','timeRow.visibility=View.VISIBLE')
+edit('MainActivity.kt','timeRow.visibility=if(full)View.VISIBLE else View.GONE','timeRow.visibility=if(player)View.VISIBLE else View.GONE')
 edit('MainActivity.kt','transportControls.visibility=if(full)View.VISIBLE else View.GONE','transportControls.visibility=if(player)View.VISIBLE else View.GONE')
 edit('MainActivity.kt','compactTransport.addView(compactPlay);compactTransport.addView(iconButton','compactTransport.addView(iconButton(R.drawable.remix_previous,"Предыдущая композиция"){stopPreview();controller?.seekToPrevious()});compactTransport.addView(compactPlay);compactTransport.addView(iconButton')
 print("PASS: device feedback navigation and mini transport")
@@ -394,6 +394,8 @@ edit('MainActivity.kt','    private lateinit var compactTransport:LinearLayout',
     private var miniSpokenArtist:String?=null
     private lateinit var miniSeek:SeekBar
     private lateinit var miniTimeline:LinearLayout
+    private lateinit var miniElapsed:TextView
+    private lateinit var miniDuration:TextView
     private val miniArtworkGate=MiniArtworkGate()
     private fun syncMiniArtwork(key:String?){
         if(!::miniCover.isInitialized)return
@@ -433,6 +435,9 @@ edit('MainActivity.kt','compactTransport.addView(now,weight());bar.addView(compa
         miniInfo.addView(now);miniInfo.addView(miniArtist);compactTransport.addView(miniInfo,weight());bar.addView(compactTransport);
         miniSeek=SeekBar(this).apply{
             max=1000;contentDescription="Перемотка мини-плеера"
+            progressTintList=android.content.res.ColorStateList.valueOf(accent)
+            thumb=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(accent);setSize(dp(10),dp(10))}
+            thumbOffset=dp(5);splitTrack=false;setPadding(dp(6),0,dp(6),0)
             setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
                 override fun onStartTrackingTouch(s:SeekBar){dragging=true;seekTarget=currentSeekTarget()}
                 override fun onStopTrackingTouch(s:SeekBar){val target=seekTarget;seekTarget=null;dragging=false;applySeek(target,s.progress)}
@@ -444,10 +449,16 @@ edit('MainActivity.kt','        compactPlay.contentDescription=if(play.text.toSt
         if(!android.text.TextUtils.equals(compactPlay.contentDescription,playDescription))compactPlay.contentDescription=playDescription
         if(!player){
             val t=libraryIndex.get(MixerSession.request?.source)?:current()
-            val title=t?.title?:"Выберите композицию"
-            val artist=t?.artist.orEmpty()
+            val meta=t?.let{LyricsMatch.query(it.title,it.artist)}
+            val title=meta?.title?.ifBlank{t?.title.orEmpty()}?:"Выберите композицию"
+            val artist=meta?.artist.orEmpty()
+            val media=controller
+            val duration=media?.duration?.coerceAtLeast(0L)?:0L
+            val position=(media?.currentPosition?:0L).coerceIn(0L,duration)
+            if(::miniElapsed.isInitialized){setTextChanged(miniElapsed,fmt(position));setTextChanged(miniDuration,if(duration>0)fmt(duration)else "—")}
             setTextChanged(now,title)
             setTextChanged(miniArtist,artist)
+            if(miniArtist.visibility!=(if(artist.isBlank())View.GONE else View.VISIBLE))miniArtist.visibility=if(artist.isBlank())View.GONE else View.VISIBLE
             if(miniSpokenTitle!=title||miniSpokenArtist!=artist){
                 miniSpokenTitle=title;miniSpokenArtist=artist
                 miniInfo.contentDescription="Открыть экран воспроизведения: "+title+(if(artist.isBlank())"" else " · "+artist)
