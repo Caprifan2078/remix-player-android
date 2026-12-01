@@ -86,6 +86,11 @@ fun main(){
     check(LyricsMatch.choose(named,167,versions)==1)
     check(LyricsMatch.choose(named,167,listOf(versions.first()))==null)
     check(LyricsMatch.choose(named,167,listOf(versions.last()))==null)
+    check(LyricsMatch.originalTextCandidate(named,versions)==0)
+    check(LyricsMatch.originalTextCandidate(named,listOf(versions[1],versions[2]))==null)
+    check(LyricsMatch.originalTextCandidate(named,listOf(versions[0],versions[0].copy(seconds=190)))==null)
+    check(LyricsMatch.originalTextCandidate(named.copy(artist=""),versions)==null)
+    check(LyricsMatch.originalTextCandidate(named,listOf(r("Нон стоп","Другой артист",167)))==null)
     println("PASS: actual reported K3MP3R remix filename, exact 167s preference and original fallback")
     println("PASS: filenames, bilingual aliases, transliteration, alternate search and safe recording matching")
 }

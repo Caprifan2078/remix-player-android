@@ -14,7 +14,7 @@ s=s.replace(old,new,1)
 
 # One accessible title+artist target, rather than a 48dp title plus a separate tiny artist target.
 old='now.minimumHeight=0;now.textSize=14f'
-new='now.minimumHeight=0;now.minHeight=0;now.textSize=14f;now.setPadding(0,0,0,0);now.setSingleLine(true);now.maxLines=1;now.ellipsize=android.text.TextUtils.TruncateAt.END;now.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO'
+new='now.minimumHeight=0;now.minHeight=0;now.textSize=14f;now.setPadding(0,0,0,0);now.setSingleLine(false);now.maxLines=2;now.ellipsize=android.text.TextUtils.TruncateAt.END;now.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO'
 assert s.count(old)==1,("mini-player title target",s.count(old))
 s=s.replace(old,new,1)
 

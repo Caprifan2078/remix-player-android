@@ -494,7 +494,7 @@ class MixerLyricsUiAcceptanceTest {
                 assertTrue("Previous target below 48dp: ${previous.width}x${previous.height}",previous.width>=min&&previous.height>=min)
                 assertTrue("Next target below 48dp",next.width>=min&&next.height>=min)
                 val config=activity()!!.resources.configuration
-                val split=config.screenWidthDp<400||(config.fontScale>1.15f&&config.screenWidthDp<480)
+                val split=config.screenWidthDp<350||(config.fontScale>1.25f&&config.screenWidthDp<420)
                 if(split){
                     assertSame("Previous belongs beside timeline",seek.parent,previous.parent)
                     assertSame("Next belongs beside timeline",seek.parent,next.parent)

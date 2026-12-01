@@ -263,3 +263,7 @@ edit(p,'            v.setContentDescription(R.id.widget_progress,"Открыть
 edit(p,'val selected=WidgetPolicy.effects[action]==s.preset','''val selected=WidgetPolicy.effects[action]==s.preset
                 v.setContentDescription(id,(if(selected)"Активно: " else "Включить: ")+(WidgetPolicy.effects[action]?:"Оригинал"))''')
 print("PASS: adaptive expanded widget, explicit effect labels and direct ten-percent seek regions")
+
+# Opt in at the narrow Media3 bridge only; retain all other lint checks.
+p=src/'PulseWidget.kt'
+edit(p,'        fun refresh(context:Context){SystemMediaControls.refreshAttached();publish(context)}','        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)\n        fun refresh(context:Context){SystemMediaControls.refreshAttached();publish(context)}')

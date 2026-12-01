@@ -139,6 +139,13 @@ internal object LyricsMatch {
         val r=rows[index]
         return r.seconds>0&&kotlin.math.abs(r.seconds-seconds)<=1
     }
+    /** Original words may be used for audio alignment, never as evidence of the same timeline.
+     * A single unambiguous recording identity is required; conflicting variants stay manual. */
+    fun originalTextCandidate(q:Query,rows:List<Candidate>):Int?{
+        val base=originalQuery(q);val title=key(base.title);val artist=artistKey(base.artist)
+        if(title.isBlank()||artist.isBlank())return null
+        return rows.indices.filter{i->val r=rows[i];key(r.title)==title&&artistKey(r.artist)==artist}.singleOrNull()
+    }
     fun choose(q:Query,seconds:Long?,rows:List<Candidate>):Int?{
         val title=key(q.title);val artist=artistKey(q.artist);val timed=seconds!=null&&seconds>0
         if(title.isBlank())return null

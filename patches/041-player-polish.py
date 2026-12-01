@@ -250,7 +250,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
     private fun startLyricSearch(t:Track,title:String,artist:String){
         if(lyricsBusy){toast("Поиск текста уже выполняется");return}
         if(stemBusy||title.isBlank())return
-        val rev=lyricRevision(t);lyricsBusy=true
+        val rev=lyricRevision(t);val before=rawLyrics(t);lyricsBusy=true
         val targetMs=lyricSearchTargetMs()
         val ratio=libraryIndex.get(t.uri)?.tempoRatio?.takeIf{it.isFinite()&&it in .5..2.0}?:1.0
         val expectedSeconds=kotlin.math.round(targetMs*ratio/1000.0).toLong().takeIf{it>0}
@@ -279,8 +279,16 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                                 val q=LyricsMatch.query(title,artist)
                                 val index=if(found.incomplete||expectedSeconds==null||q.artist.isBlank())null else LyricsMatch.choose(q,expectedSeconds,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)})
                                 val exact=index?.let{rows[it]}?.takeIf{kotlin.math.abs(it.seconds-expectedSeconds!!)<=1}
-                                if(exact!=null)previewLyricResult(t,rev,exact){showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)}
-                                else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
+                                val advice=exact?.let{LyricsMatch.timingAdvice(it.seconds,targetMs,it.synced!=null,libraryIndex.get(t.uri)?.tempoRatio)}
+                                if(exact?.synced!=null&&before.isBlank()&&rawLyrics(t)==before&&lyricSearchTargetMs()==targetMs&&advice?.kind in listOf(LyricsMatch.TimingKind.SAME_LENGTH,LyricsMatch.TimingKind.KNOWN_SPEED)){
+                                    val raw=if(advice?.kind==LyricsMatch.TimingKind.KNOWN_SPEED)TimeStretch.lyrics(exact.synced,advice.ratio!!)else exact.synced
+                                    saveLyricTiming(t,rev,before,raw)
+                                }else if(exact!=null)previewLyricResult(t,rev,exact){showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)}
+                                else if(before.isBlank()&&rawLyrics(t)==before&&canRecognizeMissingLyrics(t,rev)){
+                                    val candidate=LyricsMatch.originalTextCandidate(q,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)})?.let{rows[it]}
+                                    val words=candidate?.plain?:candidate?.synced?.let{Lrc.parse(it).joinToString("\n"){cue->WordLyrics.parse(cue).text}}
+                                    recognizeMissingLyrics(t,rev,words)
+                                }else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
                             }
                         }.onFailure{sheet("Поиск недоступен","Проверьте подключение к интернету и повторите запрос.",listOf("Повторить поиск" to {startLyricSearch(t,title,artist)},"Изменить запрос" to {manualLyricsSearch(t)}))}
                     }
@@ -290,23 +298,39 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
     }
     private fun lyricFallback(t:Track,revision:Any?,title:String,artist:String,incomplete:Boolean){
         if(!lyricSearchCurrent(t,revision))return
+        if(rawLyrics(t).isBlank()&&canRecognizeMissingLyrics(t,revision)){recognizeMissingLyrics(t,revision);return}
         sheet(if(incomplete)"Поиск не завершён" else "Синхронный текст не найден",
             "Проверены название, исполнитель и варианты записи. Можно получить черновик субтитров непосредственно из этого аудиофайла; текст не будет придуман по названию.",
             listOf("Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},
                 "Повторить поиск" to {startLyricSearch(t,title,artist)},
                 "Изменить запрос" to {manualLyricsSearch(t)}))
     }
-    private fun recognizeMissingLyrics(t:Track,revision:Any?){
+    private fun canRecognizeMissingLyrics(t:Track,revision:Any?)=
+        !stemBusy&&!lyricsBusy&&!MixerSession.active&&lyricSearchCurrent(t,revision)&&WhisperLocal.available&&WhisperLocal.installed(this)!=null&&lyricSearchTargetMs()>0
+    private fun recognizeMissingLyrics(t:Track,revision:Any?,knownText:String?=null){
         if(stemBusy||lyricsBusy||!lyricSearchCurrent(t,revision)||MixerSession.active)return
         if(!WhisperLocal.available||WhisperLocal.installed(this)==null){
             sheet("Нужна модель распознавания","Аудио не отправляется в интернет. После установки модели повторите распознавание.",listOf("Выбрать модель" to {whisperModelDialog()}));return
         }
         val before=rawLyrics(t)
         val language=if(t.title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
+        val duration=lyricSearchTargetMs()
+        val known=knownText.orEmpty().lines().filter{it.isNotBlank()}.takeIf{it.size<=1000&&it.sumOf{line->line.length.toLong()}<=150000&&it.isNotEmpty()}
         stemWork("Распознаём текст текущего аудиофайла…",{
-            WhisperLocal.transcribe(this,Uri.parse(t.uri),null,language){updateWork(it)}
-        }){raw->
-            if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before){toast("Композиция или текст изменились")}
+            val raw=WhisperLocal.transcribe(this,Uri.parse(t.uri),null,language){updateWork(it)}
+            check(!Thread.currentThread().isInterrupted)
+            val measured=if(known==null)emptyList()else Lrc.parse(raw).flatMap{cue->
+                val line=WordLyrics.parse(cue)
+                line.words.mapNotNull{w->
+                    if(w.start>=0&&w.end in w.start..line.text.length)line.text.substring(w.start,w.end).takeIf{it.isNotBlank()}?.let{LyricSync.MeasuredWord(w.ms,it)}else null
+                }
+            }
+            val aligned=known?.let{AutoLyricAlignment.align(it,measured,duration)}
+            raw to aligned
+        }){result->
+            val raw=result.first;val aligned=result.second
+            if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before||lyricSearchTargetMs()!=duration){toast("Композиция или текст изменились")}
+            else if(aligned!=null&&before.isBlank()&&Lrc.parse(aligned.raw).size==aligned.lines){saveLyricTiming(t,revision,before,aligned.raw)}
             else if(Lrc.parse(raw).isEmpty())toast("Не удалось распознать слова")
             else{
                 val preview=Lrc.parse(raw).take(8).joinToString("\n"){WordLyrics.parse(it).text}
