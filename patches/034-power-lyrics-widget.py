@@ -21,7 +21,7 @@ replace(p,'Preset("Fast Stereo Orbit",1.2f,1.05f,pan=.95f,room=.15f))','''Preset
         Preset("Dark Bass",.90f,.85f,bass=.45f),
         Preset("Club Mix",1.12f,1f,bass=.25f,drive=.12f),
         Preset("Warm Analog",1f,1f,drive=.08f,muffled=.12f),
-        Preset("Deep Space",.88f,.95f,room=.45f,pan=.25f),
+        Preset("Deep Space Motion",.88f,.95f,room=.45f,pan=.25f),
         Preset("Phonk Drive",1.08f,.95f,bass=.32f,drive=.20f))''')
 p=root/'tests/CoreTest.kt'
 replace(p,'check(Presets.all.size==41)','check(Presets.all.size==50)')
@@ -101,4 +101,4 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
     }
     private fun editLyrics(t:Track){''')
 replace(p,'});val raw=rawLyrics(t);body.addView(btn("Редактировать текст / LRC"){editLyrics(t)});','''});maybeAutoLyrics(t);val raw=rawLyrics(t);body.addView(btn("Автопоиск текста: "+if(autoLyricsEnabled())"вкл." else "выкл."){toggleAutoLyrics()});body.addView(btn("Редактировать текст / LRC"){editLyrics(t)});if(raw.isNotBlank()&&!stemBusy)body.addView(btn("Сохранить MP3 с текстом…"){tagMp3(t,raw)});''')
-print('PASS: adaptive playback cadence, exact DSP bypass, three presets, opt-in lyrics lookup, MP3 tag copy and event-driven home widget')
+print('PASS: adaptive playback cadence, exact DSP bypass, nine additional presets, opt-in lyrics lookup, MP3 tag copy and event-driven home widget')
