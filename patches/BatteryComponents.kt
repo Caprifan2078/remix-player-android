@@ -1,0 +1,27 @@
+package app.remix.player
+
+/** Bluetooth SIG presentation-format descriptions; main is a case only when both sides
+ * are present (the documented accessory convention), not when it is a single battery. */
+internal object BatteryComponents {
+    const val LEFT=0x010d
+    const val RIGHT=0x010e
+    const val MAIN=0x0106
+    data class Sample(val description:Int?,val percent:Int?)
+    data class Reading(val single:Int?=null,val left:Int?=null,val right:Int?=null,val case:Int?=null,val split:Boolean=false){
+        fun compact():String=if(split)"Л "+format(left)+" · П "+format(right)+" · К "+format(case) else format(single)
+        fun known()=listOf(single,left,right,case).any{it!=null}
+    }
+    fun format(p:Int?)=p?.takeIf{it in 0..100}?.let{"$it%"}?:"—%"
+    fun description(bytes:ByteArray):Int?{
+        if(bytes.size!=7||(bytes[4].toInt() and 255)!=1)return null
+        return (bytes[5].toInt() and 255) or ((bytes[6].toInt() and 255) shl 8)
+    }
+    fun combine(samples:List<Sample>):Reading{
+        val safe=samples.map{it.copy(percent=it.percent?.takeIf{p->p in 0..100})}
+        fun unique(id:Int)=safe.filter{it.description==id}.singleOrNull()?.percent
+        val hasLeft=safe.any{it.description==LEFT}
+        val hasRight=safe.any{it.description==RIGHT}
+        if(hasLeft||hasRight)return Reading(left=unique(LEFT),right=unique(RIGHT),case=if(hasLeft&&hasRight)unique(MAIN)else null,split=true)
+        return Reading(single=safe.singleOrNull()?.percent)
+    }
+}

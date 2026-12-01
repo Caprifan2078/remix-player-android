@@ -158,18 +158,32 @@ class MixerLyricsUiAcceptanceTest {
             val progress=root.findViewById<View>(R.id.widget_progress)
             assertEquals(View.GONE,back.visibility)
             assertEquals(View.GONE,next.visibility)
-            assertEquals(View.GONE,progress.visibility)
+            assertEquals(View.VISIBLE,progress.visibility)
+            assertTrue(progress.hasOnClickListeners())
+            assertEquals("Открыть точную перемотку песни",progress.contentDescription.toString())
             assertEquals(View.VISIBLE,output.visibility)
             assertEquals("🎧 —%",output.text.toString())
             val ids=listOf(R.id.widget_seek_0,R.id.widget_seek_1,R.id.widget_seek_2,R.id.widget_seek_3,R.id.widget_seek_4)
             for((i,id) in ids.withIndex()){
                 val target=root.findViewById<View>(id)
-                assertEquals(View.VISIBLE,target.visibility)
+                assertEquals(View.GONE,target.visibility)
                 assertEquals("Перейти к "+listOf(0,25,50,75,95)[i]+"% трека",target.contentDescription.toString())
                 assertTrue(target.hasOnClickListeners())
             }
             assertEquals("Аудиовыход и заряд",output.contentDescription.toString())
             assertEquals("QA Artist · Nightcore + Bass",root.findViewById<TextView>(R.id.widget_artist).text.toString())
+        }
+        main{
+            val holder=android.widget.FrameLayout(c)
+            val root=PulseWidget.testComponentView(c).apply(c,holder)
+            assertEquals(View.GONE,root.findViewById<View>(R.id.widget_quarter).visibility)
+            assertEquals(View.VISIBLE,root.findViewById<View>(R.id.widget_battery_parts).visibility)
+            for((id,value) in listOf(R.id.widget_battery_left to "91%",R.id.widget_battery_right to "82%",R.id.widget_battery_case to "43%")){
+                val item=root.findViewById<TextView>(id)
+                assertEquals(value,item.text.toString())
+                assertNotNull(item.compoundDrawablesRelative[0])
+                assertTrue(item.hasOnClickListeners())
+            }
         }
         assertEquals("—%",HeadphoneBattery.percentLabel())
         for(percent in 0..100){
@@ -184,6 +198,35 @@ class MixerLyricsUiAcceptanceTest {
         assertNull(HeadphoneBattery.percent(byteArrayOf(-1)))
         assertNull(HeadphoneBattery.percent(byteArrayOf()))
         assertNull(HeadphoneBattery.percent(byteArrayOf(50,60)))
+    }
+    @Test fun widgetSeekPanelKeepsPlaybackAndEffects(){
+        fixture{p->
+            val old=Presets.active
+            try{
+                main{
+                    val a=activity()?:error("Missing activity")
+                    val id=p.currentMediaItem!!.mediaId
+                    p.play()
+                    a.javaClass.getDeclaredMethod("showWidgetSeek",String::class.java).apply{isAccessible=true}.invoke(a,id)
+                }
+                val deadline=SystemClock.elapsedRealtime()+8000
+                var slider:android.view.accessibility.AccessibilityNodeInfo?=null
+                while(SystemClock.elapsedRealtime()<deadline){
+                    slider=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Точная перемотка песни")?.firstOrNull{node->node.isVisibleToUser&&node.className?.toString()=="android.widget.SeekBar"}
+                    if(slider!=null)break
+                    SystemClock.sleep(100)
+                }
+                assertNotNull("Real seek slider visible in widget panel",slider)
+                val args=android.os.Bundle().apply{putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,500f)}
+                assertTrue(slider!!.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,args))
+                await("Seek should move the active track to the middle"){p.currentPosition in 14000L..22000L&&p.playWhenReady}
+                clickSheetText("Nightcore")
+                await("Effect applied while playback remains active"){p.playWhenReady&&kotlin.math.abs(p.playbackParameters.speed-1.35f)<.01f}
+                capture("widget-exact-seek-panel")
+                shell("input keyevent 4")
+                await("Dismissal should not pause playback"){p.playWhenReady}
+            }finally{main{p.pause();Presets.active=old;p.playbackParameters=androidx.media3.common.PlaybackParameters(old.speed,old.pitch)}}
+        }
     }
     @Test fun onlinePortalAndAudioOutputEntryPoints(){
         fixture{

@@ -19,16 +19,18 @@ import java.util.UUID
 internal object HeadphoneBattery {
     private val service=UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
     private val level=UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
+    private val presentation=UUID.fromString("00002904-0000-1000-8000-00805f9b34fb")
     private val main=Handler(Looper.getMainLooper())
     private var connection:BluetoothGatt?=null
     private var timeout:Runnable?=null
     private var expiry:Runnable?=null
     private var generation=0L
-    private data class Reading(val name:String,val percent:Int,val expires:Long)
+    private data class Reading(val name:String,val parts:BatteryComponents.Reading,val expires:Long)
     private var reading:Reading?=null
     fun percent(value:ByteArray):Int?=value.singleOrNull()?.let{it.toInt() and 255}?.takeIf{it in 0..100}
-    fun label():String=reading?.takeIf{SystemClock.elapsedRealtime()<it.expires}?.let{it.name+" · "+it.percent+"% (замер)"}?:""
-    fun percentLabel():String=reading?.takeIf{SystemClock.elapsedRealtime()<it.expires}?.let{it.percent.toString()+"%"}?:"—%"
+    fun components():BatteryComponents.Reading=reading?.takeIf{SystemClock.elapsedRealtime()<it.expires}?.parts?:BatteryComponents.Reading()
+    fun label():String=reading?.takeIf{SystemClock.elapsedRealtime()<it.expires}?.let{it.name+" · "+it.parts.compact()+" (замер)"}?:""
+    fun percentLabel():String=components().compact()
     fun permitted(context:Context)=Build.VERSION.SDK_INT<31||context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED
     fun devices(context:Context):List<BluetoothDevice>{
         if(!permitted(context))return emptyList()
@@ -57,42 +59,80 @@ internal object HeadphoneBattery {
         expiry?.let{main.removeCallbacks(it)};expiry=null;reading=null;PulseWidget.refresh(app)
         val token=generation
         val name=name(device)
-        fun finish(result:Int?){
+        fun finish(result:BatteryComponents.Reading?){
             if(token!=generation)return
             cancelRead()
-            if(result!=null){
+            if(result!=null&&result.known()){
                 reading=Reading(name,result,SystemClock.elapsedRealtime()+120000L)
                 val expire=Runnable{reading=null;expiry=null;PulseWidget.refresh(app)}
                 expiry=expire;main.postDelayed(expire,120000)
             }
             PulseWidget.refresh(app)
-            done(if(result!=null)"$name · $result%" else "Наушники не предоставили заряд через стандартный BLE-сервис")
+            done(if(result!=null&&result.known())"$name · "+result.compact() else "Наушники не предоставили заряд через стандартный BLE-сервис")
         }
         fun active(g:BluetoothGatt,action:()->Unit){main.post{if(token==generation&&connection===g)runCatching{action()}.onFailure{finish(null)}}}
+        val pending=java.util.ArrayDeque<BluetoothGattCharacteristic>()
+        val samples=ArrayList<BatteryComponents.Sample>()
+        var current:BluetoothGattCharacteristic?=null
+        var description:Int?=null
+        var awaitingDescriptor=false
+        fun next(g:BluetoothGatt){
+            current=pending.pollFirst();description=null;awaitingDescriptor=false
+            val c=current
+            if(c==null){finish(BatteryComponents.combine(samples));return}
+            val descriptor=c.getDescriptor(presentation)
+            if(descriptor!=null){
+                awaitingDescriptor=true
+                if(g.readDescriptor(descriptor))return
+                awaitingDescriptor=false
+            }
+            if(!g.readCharacteristic(c)){samples.add(BatteryComponents.Sample(description,null));next(g)}
+        }
+        fun descriptorRead(g:BluetoothGatt,d:BluetoothGattDescriptor,value:ByteArray,status:Int)=active(g){
+            val c=current
+            if(c==null||!awaitingDescriptor||d.uuid!=presentation||d.characteristic!==c)return@active
+            awaitingDescriptor=false
+            description=if(status==BluetoothGatt.GATT_SUCCESS)BatteryComponents.description(value)else null
+            if(!g.readCharacteristic(c)){samples.add(BatteryComponents.Sample(description,null));next(g)}
+        }
+        fun characteristicRead(g:BluetoothGatt,c:BluetoothGattCharacteristic,value:ByteArray,status:Int)=active(g){
+            if(current!==c||awaitingDescriptor)return@active
+            samples.add(BatteryComponents.Sample(description,if(status==BluetoothGatt.GATT_SUCCESS)percent(value)else null))
+            next(g)
+        }
         val callback=object:BluetoothGattCallback(){
             override fun onConnectionStateChange(gatt:BluetoothGatt,status:Int,newState:Int)=active(gatt){
                 if(status!=BluetoothGatt.GATT_SUCCESS||newState==BluetoothProfile.STATE_DISCONNECTED)finish(null)
                 else if(newState==BluetoothProfile.STATE_CONNECTED&&!gatt.discoverServices())finish(null)
             }
             override fun onServicesDiscovered(gatt:BluetoothGatt,status:Int)=active(gatt){
-                val c=if(status==BluetoothGatt.GATT_SUCCESS)gatt.getService(service)?.getCharacteristic(level)else null
-                if(c==null||c.properties and BluetoothGattCharacteristic.PROPERTY_READ==0||!gatt.readCharacteristic(c))finish(null)
+                if(status!=BluetoothGatt.GATT_SUCCESS){finish(null);return@active}
+                val chars=gatt.services.filter{it.uuid==service}.mapNotNull{it.getCharacteristic(level)}
+                    .filter{it.properties and BluetoothGattCharacteristic.PROPERTY_READ!=0}
+                if(chars.isEmpty()||chars.size>8){finish(null);return@active}
+                pending.addAll(chars);next(gatt)
+            }
+            override fun onDescriptorRead(gatt:BluetoothGatt,descriptor:BluetoothGattDescriptor,status:Int,value:ByteArray){
+                descriptorRead(gatt,descriptor,value.copyOf(),status)
+            }
+            @Suppress("DEPRECATION")
+            override fun onDescriptorRead(gatt:BluetoothGatt,descriptor:BluetoothGattDescriptor,status:Int){
+                if(Build.VERSION.SDK_INT>=33)return
+                descriptorRead(gatt,descriptor,descriptor.value?.copyOf()?:byteArrayOf(),status)
             }
             override fun onCharacteristicRead(gatt:BluetoothGatt,characteristic:BluetoothGattCharacteristic,value:ByteArray,status:Int){
-                val result=if(status==BluetoothGatt.GATT_SUCCESS&&characteristic.uuid==level)percent(value)else null
-                active(gatt){finish(result)}
+                characteristicRead(gatt,characteristic,value.copyOf(),status)
             }
             @Suppress("DEPRECATION")
             override fun onCharacteristicRead(gatt:BluetoothGatt,characteristic:BluetoothGattCharacteristic,status:Int){
                 if(Build.VERSION.SDK_INT>=33)return
-                val result=if(status==BluetoothGatt.GATT_SUCCESS&&characteristic.uuid==level)percent(characteristic.value?:byteArrayOf())else null
-                active(gatt){finish(result)}
+                characteristicRead(gatt,characteristic,characteristic.value?.copyOf()?:byteArrayOf(),status)
             }
         }
         try{
             connection=device.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE)
             if(connection==null){finish(null);return}
-            val task=Runnable{finish(null)};timeout=task;main.postDelayed(task,10000)
+            val task=Runnable{finish(null)};timeout=task;main.postDelayed(task,18000)
         }catch(e:Exception){finish(null)}
     }
 }
