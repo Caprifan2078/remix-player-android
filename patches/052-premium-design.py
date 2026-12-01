@@ -60,6 +60,10 @@ for file in (res/'layout').glob('*pulse_widget*.xml'):
     single=find(layout,'widget_quarter');setv(single,drawableStart='@drawable/widget_battery_single',drawablePadding='3dp',text='—%',layout_width='60dp',layout_height='28dp')
     # The progress bar is neutral; palette accent is used in selected chips and text.
     setv(find(layout,'widget_progress'),progressTint='#FFF5F2FF',progressBackgroundTint='#55FFFFFF')
+    # The larger layout keeps explicit ten-second controls alongside its timeline.
+    for n,label,description in (('widget_back10','−10','Назад на 10 секунд'),('widget_forward10','+10','Вперёд на 10 секунд')):
+        setv(find(layout,n),text=label,contentDescription=description,layout_width='40dp',layout_height='28dp',textSize='11sp')
+
     for name in ('widget_battery_left','widget_battery_right','widget_battery_case'):
         setv(find(layout,name),textSize='11sp')
     ET.indent(layout,space='  ');tree.write(file,encoding='utf-8',xml_declaration=True)
@@ -139,6 +143,9 @@ edit(p,'visible(R.id.widget_artist,expanded&&!largeText)','visible(R.id.widget_a
 edit(p,'visible(R.id.widget_effects,expanded&&s.ready);visible(R.id.widget_studio,studio&&s.ready);visible(R.id.widget_detail,expanded)','visible(R.id.widget_effects,rows.effects&&s.ready);visible(R.id.widget_studio,rows.studio&&s.ready);visible(R.id.widget_detail,expanded&&(rows.seek||rows.battery))')
 edit(p,'visible(R.id.widget_progress,expanded&&s.ready&&s.seekable);visible(R.id.widget_quarter,expanded&&!s.parts.split)','visible(R.id.widget_progress,rows.seek&&s.ready&&s.seekable);visible(R.id.widget_quarter,rows.battery&&!s.parts.split)')
 edit(p,'v.setTextViewText(R.id.widget_quarter,"🎧 "+BatteryComponents.format(s.parts.single))','v.setTextViewText(R.id.widget_quarter,BatteryComponents.format(s.parts.single))')
+# Hidden by patch 050; these actions already have track-bound pending intents.
+edit(p,'visible(R.id.widget_back10,false);visible(R.id.widget_forward10,false)','visible(R.id.widget_back10,studio&&rows.seek&&s.ready&&s.seekable);visible(R.id.widget_forward10,studio&&rows.seek&&s.ready&&s.seekable)')
+edit(p,'            v.setTextColor(R.id.widget_quarter,accentColor)','            v.setTextColor(R.id.widget_quarter,accentColor)\n            for(id in listOf(R.id.widget_back10,R.id.widget_forward10)){v.setTextColor(id,textColor);v.setInt(id,"setBackgroundResource",chips[config.palette])}')
 edit(p,'visible(R.id.widget_battery_parts,expanded&&s.parts.split)','visible(R.id.widget_battery_parts,rows.battery&&s.parts.split)')
 edit(p,'v.setTextViewText(id,BatteryComponents.format(percent))','v.setTextViewText(id,BatteryComponents.format(percent));v.setTextColor(id,accentColor)')
 edit(p,'if(selected)R.drawable.pulse_widget_chip_active else R.drawable.pulse_widget_chip','if(selected)active[config.palette] else chips[config.palette]')
