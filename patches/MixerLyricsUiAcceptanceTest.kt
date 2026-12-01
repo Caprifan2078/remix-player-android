@@ -59,7 +59,7 @@ class MixerLyricsUiAcceptanceTest {
         await("Missing enabled UI button: "+text){button(text)!=null};main{assertTrue(button(text)!!.performClick())}
     }
     private fun capture(name:String){inst.waitForIdleSync();SystemClock.sleep(450);val bitmap=inst.uiAutomation.takeScreenshot()?:error("Screenshot unavailable");try{File(c.filesDir,"qa-"+name+".png").outputStream().use{assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it))}}finally{bitmap.recycle()}}
-    private fun fixture(twoTracks:Boolean=false,plainLyrics:Boolean=false,extraSongs:Int=0,block:(MediaController)->Unit){
+    private fun fixture(twoTracks:Boolean=false,plainLyrics:Boolean=false,extraSongs:Int=0,artistAliases:Boolean=false,block:(MediaController)->Unit){
         val uid=java.util.UUID.randomUUID().toString()
         val dir=File(File(c.filesDir,"stems").apply{mkdirs()},uid).apply{check(mkdirs())}
         val wav=File(File(c.filesDir,"mixes").apply{mkdirs()},"qa-ui-"+uid+".wav")
@@ -80,10 +80,16 @@ class MixerLyricsUiAcceptanceTest {
             repeat(4){i->File(dir,"$i.pcm").outputStream().buffered().use{w->repeat(30){w.write(data.array())}}}
             File(dir,"meta").writeText("$frames\n4\n")
             wav.outputStream().buffered().use{w->StemCore.header(w,frames);repeat(30){w.write(data.array())}}
-            val song=org.json.JSONObject().put("uri",uri.toString()).put("group",uri.toString()).put("title","QA UI synthetic").put("artist","QA")
+            val song=org.json.JSONObject().put("uri",uri.toString()).put("group",uri.toString()).put("title","QA UI synthetic").put("artist",if(artistAliases)"badCurt" else "QA")
                 .put("lyrics",if(plainLyrics)"Первое второе третье\nСледующая строка" else "[00:01.000]<00:01.000>Первое <00:02.000>второе <00:03.000>третье\n[00:08.000]Следующая строка")
             val arr=org.json.JSONArray(old?:"[]").put(song)
-            if(twoTracks){wav.copyTo(second);arr.put(org.json.JSONObject().put("uri",secondUri.toString()).put("group",secondUri.toString()).put("title","QA second song").put("artist","QA"))}
+            if(twoTracks){wav.copyTo(second);arr.put(org.json.JSONObject().put("uri",secondUri.toString()).put("group",secondUri.toString()).put("title","QA second song").put("artist",if(artistAliases)"Bad Curt" else "QA"))}
+            if(artistAliases){
+                for((i,artist) in listOf("Bad Curt","Бэд Кёрт","Queen","Queens").withIndex()){
+                    val id="content://app.remix.player.files/qa-artist-"+uid+"-"+i
+                    arr.put(org.json.JSONObject().put("uri",id).put("group",id).put("title","QA Alias "+i).put("artist",artist))
+                }
+            }
             repeat(extraSongs){i->val id="content://app.remix.player.files/qa-list-"+uid+"-"+i;arr.put(org.json.JSONObject().put("uri",id).put("group",id).put("title",String.format(java.util.Locale.ROOT,"QA Continuous %03d",i)).put("artist","QA"))}
             check(lib.edit().putString("tracks",arr.toString()).commit())
             check(cache.edit().putString(uri.toString(),uid).commit())
@@ -159,6 +165,73 @@ class MixerLyricsUiAcceptanceTest {
             clickSheetText("Последние добавленные")
             await("Newest-added sort should place the last imported row first"){list()?.firstVisiblePosition==0&&texts().any{it.isShown&&it.text.toString()=="QA Continuous 299"}}
             capture("library-continuous-sort")
+        }
+    }
+    @Test fun automaticArtistPlaylistAndActiveRowFollowActualPlayer(){
+        fixture(twoTracks=true,artistAliases=true){p->
+            click("Музыка")
+            fun list()=activity()?.window?.decorView?.let{views(it).filterIsInstance<android.widget.ListView>().firstOrNull{v->v.isShown&&v.contentDescription=="Список песен"}}
+            fun activeTitle():String?{
+                val l=list()?:return null
+                for(i in 0 until l.childCount){
+                    val row=l.getChildAt(i)
+                    if(row.isActivated)return views(row).filterIsInstance<TextView>().firstOrNull{it.text.toString().startsWith("QA ")}?.text?.toString()
+                }
+                return null
+            }
+            click("Плейлисты")
+            clickSheetText("По исполнителям")
+            clickSheetText("Bad Curt · 4")
+            await("Artist aliases should share one actual playlist"){list()?.adapter?.count==4}
+            await("Current track is not marked in artist playlist"){activeTitle()=="QA UI synthetic"}
+            capture("artist-playlist-active")
+            main{p.seekTo(1,0)}
+            await("Active row did not follow track change"){activeTitle()=="QA second song"}
+            main{
+                val l=list()!!
+                assertFalse(l.isFastScrollEnabled)
+                val active=(0 until l.childCount).map{l.getChildAt(it)}.first{it.isActivated}
+                val action=views(active).first{it.contentDescription=="Действия с песней"}
+                val rect=android.graphics.Rect()
+                assertTrue(action.getGlobalVisibleRect(rect))
+                assertTrue("Song menu must have a usable touch target",rect.width()>=((48*c.resources.displayMetrics.density).toInt()-1))
+            }
+            lateinit var rect:android.graphics.Rect
+            main{
+                val l=list()!!
+                val active=(0 until l.childCount).map{l.getChildAt(it)}.first{it.isActivated}
+                rect=android.graphics.Rect()
+                views(active).first{it.contentDescription=="Действия с песней"}.getGlobalVisibleRect(rect)
+            }
+            shell("input tap "+rect.centerX()+" "+rect.centerY())
+            val end=SystemClock.elapsedRealtime()+5000
+            var opened=false
+            while(SystemClock.elapsedRealtime()<end&&!opened){
+                val window=inst.uiAutomation.rootInActiveWindow
+                opened=window?.findAccessibilityNodeInfosByText("QA second song")?.any{it.text?.toString()=="QA second song"&&it.isVisibleToUser}==true &&
+                    window.findAccessibilityNodeInfosByText("Действия с песней").none{it.isVisibleToUser}
+                if(!opened)SystemClock.sleep(100)
+            }
+            assertTrue("Actual tap on trailing menu did not open the song dialog",opened)
+            capture("artist-playlist-song-menu")
+            shell("input keyevent 4")
+            main{val input=views(activity()!!.window.decorView).filterIsInstance<android.widget.EditText>().first{it.isShown&&it.contentDescription=="Поиск по песне, исполнителю, альбому или ремиксу"};input.setText("badcurt")}
+            await("Alias search lost tracks inside automatic playlist"){list()?.adapter?.count==4}
+        }
+    }
+    @Test fun everyPresetHasAUsefulDescription(){
+        fixture{
+            main{
+                val a=activity()?:error("Missing activity")
+                val method=a.javaClass.getDeclaredMethod("presetDescription",Preset::class.java).apply{isAccessible=true}
+                val all=Presets.all.map{p->p to (method.invoke(a,p) as String)}
+                assertEquals(50,all.size)
+                assertTrue(all.all{it.second.isNotBlank()})
+                assertTrue(all.first{it.first.name=="Nightcore"}.second.contains("выше тон"))
+                assertTrue(all.first{it.first.name=="Deep Bass"}.second.contains("бас"))
+                assertTrue(all.first{it.first.name=="Slowed + Reverb"}.second.contains("реверберация"))
+                assertTrue(all.first{it.first.name=="Оригинал"}.second.contains("Исходный звук"))
+            }
         }
     }
     @Test fun onlineRecognitionExtractsBoundedMonoClipAndParsesResult(){
