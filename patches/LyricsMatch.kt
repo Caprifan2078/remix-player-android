@@ -56,7 +56,12 @@ internal object LyricsMatch {
         if(k.isBlank()||k in setOf("unknown","unknownartist","неизвестныйисполнитель","неизвестно","безисполнителя"))return ""
         if(k in setOf("badcurt","бэдкёрт","бэдкерт","бадкурт","бедкерт","бадкерт"))return "badcurt"
         if(k in setOf("tatu","тату"))return "tatu"
-        return searchKey(s).replace(" ","")
+        // The deliberately lossy local-search fold is not an identity key.
+        val transliterated=roman(s).replace(" ","")
+        return when(transliterated){
+            "viktortsoi","viktortsoy","viktortzoy"->"viktortsoy"
+            else->transliterated
+        }
     }
     fun artistPlaylistLabels(names:List<String>):Map<String,String>{
         return names.filter{artistPlaylistKey(it).isNotBlank()}.groupBy(::artistPlaylistKey).mapValues{(_,aliases)->

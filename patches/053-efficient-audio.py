@@ -178,16 +178,20 @@ edit(p,'    fun tick(requested:Long,eligible:Boolean,smart:Boolean=false):Boolea
         }''')
 # If the incoming decoder is audibly behind the preview, avoid mixing two copies
 # of the same intro at different positions.
+edit(p,'val g=OverlapCore.gains(now-blendSince,120);p.volume=g.outgoing;main.volume=g.incoming','val g=OverlapCore.gains(now-blendSince,80);p.volume=g.outgoing;main.volume=g.incoming')
 edit(p,'if(now-blendSince>=120){abort(false);return false}','if(now-blendSince>=80){abort(false);return false}')
 # Auto-request Nearby Devices once when Bluetooth is available, not for speaker-only users.
 p=src/'MainActivity.kt'
 edit(p,'    private var pendingAudioOutput=false',r'''    private var batteryAsked=false
     private var nextBatteryCheck=0L
+    private var nextBatteryRead=0L
     private fun maybeReadActiveBattery(force:Boolean=false):Boolean{
         if(isDestroyed||!uiStarted)return false
         val now=android.os.SystemClock.elapsedRealtime()
         if(!force&&now<nextBatteryCheck)return false
         nextBatteryCheck=now+5000
+        val changed=HeadphoneBattery.refreshRoute(this)
+        if(changed){nextBatteryRead=0L;refreshOutputChips()}
         if(!HeadphoneBattery.hasBluetoothOutput(this))return false
         if(!HeadphoneBattery.permitted(this)){
             if(!batteryAsked&&Build.VERSION.SDK_INT>=31){
@@ -195,8 +199,9 @@ edit(p,'    private var pendingAudioOutput=false',r'''    private var batteryAsk
             }
             return false
         }
+        if(!force&&now<nextBatteryRead)return false
         val device=HeadphoneBattery.activeDevice(this)?:return false
-        nextBatteryCheck=now+120000
+        nextBatteryRead=now+120000
         HeadphoneBattery.read(this,device){if(!isDestroyed)refreshOutputChips()}
         return true
     }
@@ -234,3 +239,8 @@ edit(p,'.setAudioProcessors(arrayOf(RemixProcessor())).build()',r'''.setAudioPro
                 .setAudioTrackBufferSizeProvider(androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
                     .setMinPcmBufferDurationUs(120_000).setMaxPcmBufferDurationUs(240_000).build()).build()''')
 print("PASS: artist playlists, real preset descriptions, bounded PCM output buffering")
+
+# QA97: category identity survives a preferred display spelling changing on import.
+p=src/'MainActivity.kt'
+edit(p,'(category==null||categoryValue(it)==category)','(category==null||if(categoryMode==3)LyricsMatch.artistPlaylistKey(categoryValue(it))==LyricsMatch.artistPlaylistKey(category.orEmpty()) else categoryValue(it)==category)')
+print("PASS: stable selected artist identity, strict artist keys and output-route battery invalidation")
