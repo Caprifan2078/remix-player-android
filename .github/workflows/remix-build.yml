@@ -92,6 +92,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
           test -f "source/$PROJECT/app/build.gradle.kts"
@@ -276,6 +277,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
@@ -360,6 +362,12 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/LyricRequestPlan.kt patches/LyricRequestPlanTest.kt -include-runtime -d "$tmp/lyric-network.jar"
           java -jar "$tmp/lyric-network.jar"
+      - name: Transparent PCM and EQ peak margin regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/AudioPassPolicy.kt patches/AudioPassPolicyTest.kt -include-runtime -d "$tmp/audio-pass.jar"
+          java -jar "$tmp/audio-pass.jar"
       - name: Widget appearance and contrast regression
         run: |
           tmp=$(mktemp -d)
@@ -489,6 +497,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -573,6 +582,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -664,6 +674,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
