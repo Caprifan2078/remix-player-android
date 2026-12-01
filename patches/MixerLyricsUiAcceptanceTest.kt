@@ -401,6 +401,15 @@ class MixerLyricsUiAcceptanceTest {
                     }
                     assertEquals(androidx.media3.session.SessionResult.RESULT_SUCCESS,result!!.get(5,TimeUnit.SECONDS).resultCode)
                 }
+                main{
+                    val labels=SystemMediaControls.buttons(1f,"Оригинал").map{it.displayName.toString()}
+                    assertTrue(labels[0].contains("1× → 1.25×"))
+                    assertTrue(labels[1].contains("Оригинал → Sped Up"))
+                    val after=SystemMediaControls.buttons(1.25f,"Sped Up")
+                    assertTrue(after[0].displayName.toString().contains("1.25× → 1.5×"))
+                    assertTrue(after[1].displayName.toString().contains("Sped Up → Nightcore"))
+                    assertNotEquals(SystemMediaControls.buttons(1f,"Оригинал")[0].iconResId,after[0].iconResId)
+                }
                 send(SystemMediaControls.SPEED)
                 await("System speed did not reach playback engine"){p.playbackParameters.speed==1.25f}
                 main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
