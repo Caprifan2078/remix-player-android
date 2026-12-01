@@ -63,6 +63,29 @@ for file in (res/'layout').glob('*pulse_widget*.xml'):
     for name in ('widget_battery_left','widget_battery_right','widget_battery_case'):
         setv(find(layout,name),textSize='11sp')
     ET.indent(layout,space='  ');tree.write(file,encoding='utf-8',xml_declaration=True)
+# Distinct geometries with the same complete ID contract and transport actions.
+for variant in ('cover','battery','effects'):
+    tree=ET.parse(res/'layout'/'pulse_widget_expanded.xml');layout=tree.getroot()
+    header=layout[0];right=next(x for x in header if x.tag=='LinearLayout')
+    if variant=='cover':
+        setv(header,layout_height='88dp')
+        setv(right,layout_height='88dp')
+        setv(find(layout,'widget_art'),layout_width='80dp',layout_height='80dp')
+        setv(right[0],layout_height='40dp')
+        setv(right[1],layout_height='48dp')
+        for child in right[1]:setv(child,layout_height='48dp')
+    elif variant=='battery':
+        parts=find(layout,'widget_battery_parts')
+        setv(parts,layout_height='42dp')
+        for item in parts:
+            item.attrib.pop(key('drawableStart'),None)
+            name=item.get(key('id')).split('_')[-1]
+            setv(item,layout_height='42dp',drawableTop='@drawable/widget_battery_'+name,drawablePadding='0dp',textSize='13sp',gravity='center')
+    elif variant=='effects':
+        effects=find(layout,'widget_effects')
+        setv(effects,layout_height='42dp')
+        for child in effects:setv(child,layout_height='42dp',textSize='11sp')
+    ET.indent(layout,space='  ');tree.write(res/'layout'/('pulse_widget_'+variant+'.xml'),encoding='utf-8',xml_declaration=True)
 # Configuration Activity follows Android's per-widget protocol, defaults are optional
 # on Android 12+; existing Android 8-11 hosts can configure on placement.
 manifest=root/'app/src/main/AndroidManifest.xml'
@@ -102,6 +125,13 @@ segment=segment.replace(anchor,'build(context,s,selected,width>=180,config)')
 p.write_text(s[:start]+segment+s[end:])
 edit(p,'private fun build(context:Context,s:State,size:WidgetPolicy.Size,compactTransport:Boolean=true):RemoteViews{','private fun build(context:Context,s:State,size:WidgetPolicy.Size,compactTransport:Boolean=true,config:WidgetAppearance.Config=WidgetAppearance.Config()):RemoteViews{')
 edit(p,'            val studio=size==WidgetPolicy.Size.STUDIO','            val studio=size==WidgetPolicy.Size.STUDIO\n            val rows=WidgetAppearance.rows(config,expanded,studio)\n            val colors=WidgetAppearance.palettes[config.palette]\n            val accentColor=android.graphics.Color.parseColor(colors.accent)\n            val textColor=android.graphics.Color.parseColor(colors.text)\n            val mutedColor=android.graphics.Color.parseColor(colors.muted)\n            val baseColor=android.graphics.Color.parseColor(colors.base)\n            val backgrounds=intArrayOf(R.drawable.widget_theme_0,R.drawable.widget_theme_1,R.drawable.widget_theme_2,R.drawable.widget_theme_3,R.drawable.widget_theme_4,R.drawable.widget_theme_5)\n            val chips=intArrayOf(R.drawable.widget_chip_0,R.drawable.widget_chip_1,R.drawable.widget_chip_2,R.drawable.widget_chip_3,R.drawable.widget_chip_4,R.drawable.widget_chip_5)\n            val active=intArrayOf(R.drawable.widget_active_0,R.drawable.widget_active_1,R.drawable.widget_active_2,R.drawable.widget_active_3,R.drawable.widget_active_4,R.drawable.widget_active_5)')
+edit(p,'val v=RemoteViews(context.packageName,if(expanded)R.layout.pulse_widget_expanded else R.layout.pulse_widget)',r'''val layout=if(!expanded)R.layout.pulse_widget else when(config.format){
+                WidgetAppearance.Format.COVER->R.layout.pulse_widget_cover
+                WidgetAppearance.Format.BATTERY->R.layout.pulse_widget_battery
+                WidgetAppearance.Format.EFFECTS->R.layout.pulse_widget_effects
+                else->R.layout.pulse_widget_expanded
+            }
+            val v=RemoteViews(context.packageName,layout)''')
 edit(p,'            val flags=PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT','            v.setInt(R.id.widget_root,"setBackgroundResource",backgrounds[config.palette])\n            v.setTextColor(R.id.widget_title,textColor);v.setTextColor(R.id.widget_artist,mutedColor)\n            v.setInt(R.id.widget_play,"setBackgroundResource",chips[config.palette])\n            v.setTextColor(R.id.widget_quarter,accentColor)\n            val flags=PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT')
 edit(p,'if(s.playing)android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play','if(s.playing)R.drawable.remix_pause else R.drawable.remix_play')
 edit(p,'visible(R.id.widget_art,expanded)','visible(R.id.widget_art,rows.art)')
@@ -132,6 +162,13 @@ edit(p,'    private fun audioOutputSheet(){',r'''    private fun widgetStyles(){
     }
     private fun audioOutputSheet(){''')
 edit(p,'panel.addView(btn("Настройки и память"){closeDrawer();screen="Настройки";render()}.apply{decorateNav(this,R.drawable.remix_settings)})','panel.addView(btn("Настройки и память"){closeDrawer();screen="Настройки";render()}.apply{decorateNav(this,R.drawable.remix_settings)})\n        panel.addView(btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_versions)})')
+# Replace the last emoji headphone chip in the application header.
+edit(p,'val text=if(parts.split)parts.compact() else "🎧 "+parts.compact()','val text=parts.compact()')
+edit(p,'private fun audioOutputChip():Button=btn(HeadphoneBattery.components().let{if(it.split)it.compact()else "🎧 "+it.compact()}){audioOutputSheet()}.apply{','private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact()){audioOutputSheet()}.apply{')
+edit(p,'width=dp(if(parts.split)144 else 72)','width=dp(if(parts.split)144 else 76)')
+edit(p,'layoutParams=LinearLayout.LayoutParams(dp(if(HeadphoneBattery.components().split)144 else 72),dp(48));setPadding(0,0,0,0);setSingleLine();textSize=12f','''layoutParams=LinearLayout.LayoutParams(dp(if(HeadphoneBattery.components().split)144 else 76),dp(48));setPadding(dp(6),0,dp(6),0);setSingleLine();textSize=11f
+        val glyph=getDrawable(R.drawable.widget_battery_single)?.mutate()?.apply{setTint(accent);setBounds(0,0,dp(18),dp(18))}
+        setCompoundDrawables(glyph,null,null,null);compoundDrawablePadding=dp(3)''')
 # Restore consistent input styling lost when the library switched to ListView.
 edit(p,'        val searchRow=row()\n        val search=EditText(this).apply{hint="Поиск музыки";contentDescription="Поиск по песне, исполнителю, альбому или ремиксу";setSingleLine();setText(query)}','''        val searchRow=row().apply{background=rounded(surface,16);setPadding(dp(10),0,dp(4),0)}
         val search=EditText(this).apply{hint="Поиск музыки";contentDescription="Поиск по песне, исполнителю, альбому или ремиксу";setSingleLine();setText(query);textSize=15f;setTextColor(Color.WHITE);setHintTextColor(muted);background=null;minimumHeight=dp(48);val glyph=getDrawable(R.drawable.remix_search)?.mutate()?.apply{setTint(muted);setBounds(0,0,dp(20),dp(20))};setCompoundDrawables(glyph,null,null,null);compoundDrawablePadding=dp(8)}''')
