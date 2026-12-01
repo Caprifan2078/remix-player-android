@@ -162,7 +162,8 @@ class MixerLyricsUiAcceptanceTest {
             assertTrue(progress.hasOnClickListeners())
             assertEquals("Открыть точную перемотку песни",progress.contentDescription.toString())
             assertEquals(View.VISIBLE,output.visibility)
-            assertEquals("🎧 —%",output.text.toString())
+            assertEquals("—%",output.text.toString())
+            assertNotNull(output.compoundDrawablesRelative[0])
             val ids=listOf(R.id.widget_seek_0,R.id.widget_seek_1,R.id.widget_seek_2,R.id.widget_seek_3,R.id.widget_seek_4)
             for((i,id) in ids.withIndex()){
                 val target=root.findViewById<View>(id)

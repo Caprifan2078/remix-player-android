@@ -1,0 +1,30 @@
+package app.remix.player
+fun main(){
+    val p=WidgetAppearance
+    check(p.parse(-1,"bad",true,true)==WidgetAppearance.Config())
+    check(p.parse(999,null,true,true)==WidgetAppearance.Config())
+    check(p.palettes.size==6&&p.palettes.map{it.name}.distinct().size==6)
+    fun luminance(hex:String):Double{
+        val n=hex.removePrefix("#").toInt(16)
+        fun linear(v:Int):Double {val s=v/255.0;return if(s<=.04045)s/12.92 else Math.pow((s+.055)/1.055,2.4)}
+        return .2126*linear(n shr 16 and 255)+.7152*linear(n shr 8 and 255)+.0722*linear(n and 255)
+    }
+    fun contrast(a:String,b:String):Double{val x=luminance(a);val y=luminance(b);return (maxOf(x,y)+.05)/(minOf(x,y)+.05)}
+    for(c in p.palettes){
+        check(contrast(c.text,c.base)>=4.5&&contrast(c.text,c.edge)>=4.5)
+        check(contrast(c.muted,c.base)>=4.5&&contrast(c.muted,c.edge)>=4.5)
+        check(contrast(c.accent,c.edge)>=4.5)
+    }
+    for(f in WidgetAppearance.Format.values())for(art in listOf(true,false))for(bat in listOf(true,false)){
+        val cfg=WidgetAppearance.Config(0,f,art,bat)
+        val small=p.rows(cfg,false,false)
+        check(!small.art&&!small.seek&&!small.effects&&!small.battery&&!small.studio)
+        val full=p.rows(cfg,true,true)
+        check(art||!full.art);check(bat||!full.battery)
+        check(!p.rows(cfg,true,false).studio)
+    }
+    check(p.rows(WidgetAppearance.Config(format=WidgetAppearance.Format.MINIMAL),true,true).let{!it.seek&&!it.battery&&!it.effects})
+    check(p.rows(WidgetAppearance.Config(format=WidgetAppearance.Format.EFFECTS),true,true).effects)
+    check(p.rows(WidgetAppearance.Config(format=WidgetAppearance.Format.BATTERY),true,true).let{it.battery&&!it.effects})
+    println("PASS: six contrast-checked palettes, seven adaptive formats, invalid prefs and visibility rules")
+}
