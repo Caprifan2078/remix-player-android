@@ -35,7 +35,7 @@ class WidgetStyleActivity:Activity(){
     private fun shape(color:Int,r:Int=16,stroke:Int?=null)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat();if(stroke!=null)setStroke(dp(1),stroke)}
     private fun text(s:String,size:Float,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(0xfff7f3ff.toInt());if(bold)setTypeface(null,Typeface.BOLD)}
     private fun button(s:String,onClick:()->Unit)=Button(this).apply{
-        text=s;isAllCaps=false;minHeight=dp(48);minimumHeight=dp(48);setTextColor(0xfff7f3ff.toInt());background=shape(0xff292434.toInt(),14);setOnClickListener{onClick()}
+        text=s;setAllCaps(false);minHeight=dp(48);minimumHeight=dp(48);setTextColor(0xfff7f3ff.toInt());background=shape(0xff292434.toInt(),14);setOnClickListener{onClick()}
     }
     private fun owns(id:Int):Boolean{
         val provider=AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?:return false
