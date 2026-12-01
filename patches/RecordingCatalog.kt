@@ -11,8 +11,11 @@ internal object RecordingCatalog {
     data class Song(val id:String,val title:String,val artist:String,val ms:Long)
     private val idPattern=Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private val special=Regex("""[+\-!(){}\[\]^"~*?:\\/|&]""")
-    fun query(term:String):String=term.trim().take(200).split(Regex("\\s+")).filter{it.isNotBlank()}
-        .joinToString(" "){word->special.replace(word){m->"\\"+m.value}}
+    fun query(term:String):String=term.trim().take(200).split(Regex("\\s+")).filter{it.isNotBlank()&&it.any{ch->ch.isLetterOrDigit()}}.take(16)
+        .joinToString(" AND "){word->
+            val escaped=special.replace(word){m->"\\"+m.value}
+            "(recording:\"$escaped\" OR artist:\"$escaped\")"
+        }
     fun parse(raw:String):List<Song>{
         require(raw.length<=1_048_576)
         val entries=JSONObject(raw).optJSONArray("recordings")?:return emptyList()
