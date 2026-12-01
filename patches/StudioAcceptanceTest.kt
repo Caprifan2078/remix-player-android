@@ -48,6 +48,38 @@ class StudioAcceptanceTest {
         assertNull(LyricsMatch.confirmedRatio(120,10000))
         assertNull(LyricsMatch.choose(LyricsMatch.Query("Песня","Автор"),100,listOf(LyricsMatch.Candidate("Песня","Автор",120,true))))
     }
+    @Test fun directEffectExportsAreExactAndPreservePreviousFiles(){
+        val dir=folder()
+        try{
+            val input=File(dir,"source.pcm")
+            raw(input,88200)
+            val bytes=input.readBytes()
+            val out=File(dir,"direct.wav")
+            EffectRender.render(input,out,Presets.all.first())
+            assertEquals(44L+input.length(),out.length())
+            assertArrayEquals(bytes,out.readBytes().copyOfRange(44,out.length().toInt()))
+            val before=hash(out)
+            val bass=Presets.all.first{it.name=="Bass Boost"}
+            assertTrue(AudioPassPolicy.directOffline(bass.speed,bass.pitch))
+            val failed=runCatching{EffectRender.render(input,out,bass){n->if(n>=1)throw java.io.IOException("QA simulated cancellation")}}
+            assertTrue(failed.isFailure)
+            assertEquals("Existing destination lost on interrupted export",before,hash(out))
+            assertTrue(dir.listFiles()!!.none{it.name.endsWith(".part")||it.name.startsWith("pitch-")||it.name.startsWith("stretch-")})
+            EffectRender.render(input,out,bass)
+            assertEquals(44L+input.length(),out.length())
+            assertNotEquals(before,hash(out))
+            assertArrayEquals(bytes,input.readBytes())
+            val eq=GraphicEq(44100,2,List(10){12f})
+            val frame=FloatArray(2)
+            repeat(44100){i->
+                frame[0]=(.99*sin(2*Math.PI*750*i/44100)).toFloat()
+                frame[1]=frame[0]*.37f
+                eq.frame(frame)
+                assertTrue(frame.all{it.isFinite()&&kotlin.math.abs(it)<=AudioPassPolicy.EQ_CEILING+1e-6f})
+                assertTrue(kotlin.math.abs(frame[1]-frame[0]*.37f)<2e-6f)
+            }
+        }finally{dir.deleteRecursively()}
+    }
     @Test fun widgetPalettesFormatsAndPrefsAreIndependent(){
         val inst=InstrumentationRegistry.getInstrumentation()
         val ids=listOf(-1001,-1002)
