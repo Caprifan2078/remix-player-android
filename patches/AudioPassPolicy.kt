@@ -9,6 +9,16 @@ internal object AudioPassPolicy {
 
     fun directOffline(speed:Float,pitch:Float):Boolean=speed==1f&&pitch==1f
 
+    /** Short sample-rate-aware transition, no allocation or trigonometry per sample. */
+    fun fadeFrames(rate:Int):Int=(rate.coerceIn(8000,384000)/100).coerceAtLeast(1)
+    fun fadeWeight(remaining:Int,total:Int):Float=
+        if(total<=0)1f else 1f-remaining.coerceIn(0,total).toFloat()/total
+    fun blend(old:Float,next:Float,weight:Float):Float {
+        val x=if(old.isFinite())old else 0f
+        val y=if(next.isFinite())next else 0f
+        return x+(y-x)*weight.coerceIn(0f,1f)
+    }
+
     /** PCM boundary: silence invalid DSP output instead of throwing on NaN. */
     fun pcm16(sample:Float):Short {
         if(!sample.isFinite())return 0
