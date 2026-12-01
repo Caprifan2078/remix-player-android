@@ -14,6 +14,7 @@ fun main(){
         check(contrast(c.text,c.base)>=4.5&&contrast(c.text,c.edge)>=4.5)
         check(contrast(c.muted,c.base)>=4.5&&contrast(c.muted,c.edge)>=4.5)
         check(contrast(c.accent,c.edge)>=4.5)
+        check(contrast(c.base,c.accent)>=4.5) // selected chip foreground
     }
     for(f in WidgetAppearance.Format.values())for(art in listOf(true,false))for(bat in listOf(true,false)){
         val cfg=WidgetAppearance.Config(0,f,art,bat)
@@ -22,6 +23,11 @@ fun main(){
         val full=p.rows(cfg,true,true)
         check(art||!full.art);check(bat||!full.battery)
         check(!p.rows(cfg,true,false).studio)
+        check(!p.rows(cfg,false,true).studio)
+        for(expanded in listOf(false,true))for(studio in listOf(false,true)){
+            val rows=p.rows(cfg,expanded,studio)
+            if(!expanded)check(!rows.art&&!rows.artist&&!rows.seek&&!rows.effects&&!rows.battery&&!rows.studio)
+        }
     }
     check(p.rows(WidgetAppearance.Config(format=WidgetAppearance.Format.MINIMAL),true,true).let{!it.seek&&!it.battery&&!it.effects})
     check(p.rows(WidgetAppearance.Config(format=WidgetAppearance.Format.EFFECTS),true,true).effects)
