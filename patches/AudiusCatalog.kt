@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 /** Read-only public Audius catalog. No account, access-gate bypass, or user audio upload. */
 internal object AudiusCatalog {
-    data class Song(val id:String,val title:String,val artist:String,val genre:String,val seconds:Long,val downloadable:Boolean,val streamable:Boolean)
+    data class Song(val id:String,val title:String,val artist:String,val genre:String,val seconds:Long,val downloadable:Boolean,val streamable:Boolean,val date:String="",val permalink:String="")
     private val idPattern=Regex("[A-Za-z0-9]{1,64}")
     private fun publicGate(o:JSONObject,k:String):Boolean{
         if(!o.has(k)||o.isNull(k))return true
@@ -26,7 +26,7 @@ internal object AudiusCatalog {
             val stream=o.optBoolean("is_streamable",false)&&publicGate(o,"stream_conditions")&&
                 (access==null||!access.has("stream")||access.optBoolean("stream",false))
             Song(id,title,o.optJSONObject("user")?.optString("name")?.take(200).orEmpty(),o.optString("genre").take(80),
-                o.optLong("duration",0).coerceIn(0,86400),download,stream)
+                o.optLong("duration",0).coerceIn(0,86400),download,stream,o.optString("release_date").take(10),o.optString("permalink").take(500))
         }.distinctBy{it.id}
     }
     private fun get(path:String):List<Song>{
@@ -49,8 +49,10 @@ internal object AudiusCatalog {
         require(query.isNotBlank()&&query.length<=200)
         return get("tracks/search?query="+URLEncoder.encode(query.trim(),"UTF-8")+"&limit=30")
     }
-    fun trending()=get("tracks/trending?limit=30")
-    fun latest()=get("tracks/latest?limit=30")
+    fun trending()=get("tracks/trending?limit=50")
+    fun latest()=get("tracks/latest?limit=50")
+    fun underground()=get("tracks/trending/underground?limit=50")
+    fun pageUrl(song:Song):String?=song.permalink.takeIf{it.matches(Regex("/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))}?.let{"https://audius.co"+it}
     fun downloadUrl(song:Song):String{
         require(song.downloadable&&idPattern.matches(song.id)){"Автор не разрешил скачивание"}
         return "https://api.audius.co/v1/tracks/"+song.id+"/download"
