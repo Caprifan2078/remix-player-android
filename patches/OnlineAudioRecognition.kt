@@ -35,12 +35,19 @@ internal object OnlineAudioRecognition {
     }
     fun wav(pcm:ByteArray,rate:Int):ByteArray{
         require(rate in 8000..192000&&pcm.size in 2..rate*CLIP_SECONDS*2&&pcm.size%2==0)
-        return ByteBuffer.allocate(44+pcm.size).order(ByteOrder.LITTLE_ENDIAN).apply{
-            put("RIFF".toByteArray(Charsets.US_ASCII));putInt(36+pcm.size)
+        val output=ByteArray(44+pcm.size)
+        pcm.copyInto(output,44)
+        writeHeader(output,pcm.size,rate)
+        return output
+    }
+    private fun writeHeader(output:ByteArray,size:Int,rate:Int){
+        require(size>=2&&size%2==0&&size<=output.size-44)
+        ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN).apply{
+            put("RIFF".toByteArray(Charsets.US_ASCII));putInt(36+size)
             put("WAVEfmt ".toByteArray(Charsets.US_ASCII));putInt(16);putShort(1);putShort(1)
             putInt(rate);putInt(rate*2);putShort(2);putShort(16)
-            put("data".toByteArray(Charsets.US_ASCII));putInt(pcm.size);put(pcm)
-        }.array()
+            put("data".toByteArray(Charsets.US_ASCII));putInt(size)
+        }
     }
     private fun checkRunning(){if(Thread.currentThread().isInterrupted)throw InterruptedException("Распознавание отменено")}
     /** Decode only the selected ten-second window, without disturbing the playback session. */
@@ -58,14 +65,16 @@ internal object OnlineAudioRecognition {
             val startUs=(positionMs*1000L).let{if(duration>0)it.coerceAtMost((duration-CLIP_SECONDS*1_000_000L).coerceAtLeast(0))else it}
             extractor.selectTrack(index)
             if(startUs>0)extractor.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            val pcm=ByteArrayOutputStream(128*1024)
+            var pcm=ByteArray(0)
+            var written=0
             var rate=0;var channels=0;var encoding=AudioFormat.ENCODING_PCM_16BIT
             fun setFormat(f:MediaFormat){
                 val newRate=f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 val newChannels=f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 val newEncoding=if(f.containsKey(MediaFormat.KEY_PCM_ENCODING))f.getInteger(MediaFormat.KEY_PCM_ENCODING)else AudioFormat.ENCODING_PCM_16BIT
                 if(newRate !in 8000..192000||newChannels !in 1..8||newEncoding!=AudioFormat.ENCODING_PCM_16BIT)throw IOException("Неподдерживаемый PCM формат")
-                if(pcm.size()>0&&(newRate!=rate||newChannels!=channels||newEncoding!=encoding))throw IOException("Аудиоформат изменился")
+                if(written>0&&(newRate!=rate||newChannels!=channels||newEncoding!=encoding))throw IOException("Аудиоформат изменился")
+                if(pcm.size!=44+newRate*CLIP_SECONDS*2)pcm=ByteArray(44+newRate*CLIP_SECONDS*2)
                 rate=newRate;channels=newChannels;encoding=newEncoding
             }
             fun consume(buffer:ByteBuffer,offset:Int,size:Int,pts:Long){
@@ -78,11 +87,11 @@ internal object OnlineAudioRecognition {
                 b.position(offset+skip*channels*2)
                 for(i in skip until frames){
                     if(i%4096==0)checkRunning()
-                    if(pcm.size()>=rate*CLIP_SECONDS*2)break
+                    if(written>=rate*CLIP_SECONDS*2)break
                     var sum=0
                     repeat(channels){sum+=b.short.toInt()}
                     val value=sum/channels
-                    pcm.write(value and 255);pcm.write((value shr 8) and 255)
+                    pcm[44+written++]=value.toByte();pcm[44+written++]=(value shr 8).toByte()
                 }
             }
             val end=android.os.SystemClock.elapsedRealtime()+25_000L
@@ -90,7 +99,7 @@ internal object OnlineAudioRecognition {
             if(mime=="audio/raw"){
                 setFormat(inputFormat)
                 val buffer=ByteBuffer.allocate(256*1024)
-                while(pcm.size()<rate*CLIP_SECONDS*2){
+                while(written<rate*CLIP_SECONDS*2){
                     checkBudget();buffer.clear()
                     val time=extractor.sampleTime
                     if(time<0||time>=startUs+(CLIP_SECONDS+1)*1_000_000L)break
@@ -105,7 +114,7 @@ internal object OnlineAudioRecognition {
                 d.configure(inputFormat,null,null,0);d.start()
                 var inputEnded=false;var outputEnded=false
                 val info=MediaCodec.BufferInfo()
-                while(!outputEnded&&(rate==0||pcm.size()<rate*CLIP_SECONDS*2)){
+                while(!outputEnded&&(rate==0||written<rate*CLIP_SECONDS*2)){
                     checkBudget()
                     if(!inputEnded){
                         val i=d.dequeueInputBuffer(10_000)
@@ -128,8 +137,9 @@ internal object OnlineAudioRecognition {
                     }
                 }
             }
-            if(rate<=0||pcm.size()<rate*2)throw IOException("Слишком короткий аудиофрагмент")
-            return wav(pcm.toByteArray(),rate)
+            if(rate<=0||written<rate*2)throw IOException("Слишком короткий аудиофрагмент")
+            writeHeader(pcm,written,rate)
+            return if(pcm.size==44+written)pcm else pcm.copyOf(44+written)
         }finally{
             codec?.let{runCatching{it.stop()};runCatching{it.release()}}
             extractor.release()
