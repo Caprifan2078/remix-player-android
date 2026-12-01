@@ -27,6 +27,14 @@ edit(p,'    private fun audioOutputSheet(){',r'''    private fun showWidgetSeek(
         controls.addView(play,weight())
         controls.addView(btn("Следующая"){if(p.hasNextMediaItem()){p.seekToNextMediaItem();dialog.dismiss()}},weight())
         panel.addView(controls)
+        val skip=row()
+        for((caption,command) in listOf("−10 сек" to "back10","+10 сек" to "forward10")){
+            skip.addView(btn(caption){
+                if(WidgetPolicy.allowed(expected,p.currentMediaItem?.mediaId,MixerSession.active))
+                    TransportPolicy.target(command,p.currentPosition,p.duration,p.isCurrentMediaItemSeekable)?.let{p.seekTo(it)}
+            },weight())
+        }
+        panel.addView(skip)
         val effect=label("Эффект: "+Presets.active.name,13,accent);panel.addView(effect)
         val choices=row()
         for((caption,name) in listOf("Slowed" to "Slowed + Reverb","Original" to "Оригинал","Sped Up" to "Sped Up + Bass","Nightcore" to "Nightcore + Bass")){
@@ -37,6 +45,14 @@ edit(p,'    private fun audioOutputSheet(){',r'''    private fun showWidgetSeek(
             }.apply{textSize=11f;setPadding(0,0,0,0)},weight())
         }
         panel.addView(choices)
+        val extra=row()
+        for(name in listOf("Dreamwave","Dark Bass","Club Mix")){
+            extra.addView(btn(name){
+                if(WidgetPolicy.allowed(expected,p.currentMediaItem?.mediaId,MixerSession.active))
+                    Presets.all.firstOrNull{it.name==name}?.let{applyPreset(it);effect.text="Эффект: "+it.name}
+            }.apply{textSize=11f;setPadding(0,0,0,0)},weight())
+        }
+        panel.addView(extra)
         panel.addView(btn("Закрыть"){dialog.dismiss()})
         var dragging=false
         fun valid()=WidgetPolicy.allowed(expected,p.currentMediaItem?.mediaId,MixerSession.active)&&p.isCurrentMediaItemSeekable&&p.duration>0
@@ -62,7 +78,7 @@ edit(p,'    private fun audioOutputSheet(){',r'''    private fun showWidgetSeek(
                 }
                 play.text=if(p.playWhenReady)"Пауза" else "Играть"
                 effect.text="Эффект: "+Presets.active.name
-                handler.postDelayed(this,250)
+                handler.postDelayed(this,if(dragging||p.isPlaying)250L else 1000L)
             }
         }
         dialog.setOnDismissListener{handler.removeCallbacks(tick)}
