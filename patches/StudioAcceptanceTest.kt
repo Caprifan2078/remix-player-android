@@ -48,6 +48,43 @@ class StudioAcceptanceTest {
         assertNull(LyricsMatch.confirmedRatio(120,10000))
         assertNull(LyricsMatch.choose(LyricsMatch.Query("Песня","Автор"),100,listOf(LyricsMatch.Candidate("Песня","Автор",120,true))))
     }
+    @Test fun widgetPalettesFormatsAndPrefsAreIndependent(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ids=listOf(-1001,-1002)
+        val a=WidgetAppearance.Config(2,WidgetAppearance.Format.COVER,false,true)
+        val b=WidgetAppearance.Config(4,WidgetAppearance.Format.BATTERY,true,false)
+        try{
+            assertTrue(WidgetAppearanceStore.write(c,ids[0],a))
+            assertTrue(WidgetAppearanceStore.write(c,ids[1],b))
+            assertEquals(a,WidgetAppearanceStore.read(c,ids[0]))
+            assertEquals(b,WidgetAppearanceStore.read(c,ids[1]))
+            inst.runOnMainSync{
+                for((width,height) in listOf(180 to 64,230 to 160,280 to 208)){
+                    for(palette in WidgetAppearance.palettes.indices)for(format in WidgetAppearance.Format.values()){
+                        val config=WidgetAppearance.Config(palette,format)
+                        val view=PulseWidget.testAppearance(c,width,height,config).apply(c,android.widget.FrameLayout(c))
+                        val density=c.resources.displayMetrics.density
+                        view.measure(android.view.View.MeasureSpec.makeMeasureSpec((width*density).toInt(),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec((height*density).toInt(),android.view.View.MeasureSpec.EXACTLY))
+                        view.layout(0,0,view.measuredWidth,view.measuredHeight)
+                        val title=view.findViewById<android.widget.TextView>(R.id.widget_title)
+                        assertTrue("Palette $palette format $format",title.width>0&&title.height>0)
+                        assertEquals(android.graphics.Color.parseColor(WidgetAppearance.palettes[palette].text),title.currentTextColor)
+                        val rows=WidgetAppearance.rows(config,width>=230&&height>=160,width>=280&&height>=208)
+                        for((id,visible) in listOf(R.id.widget_art to rows.art,R.id.widget_progress to rows.seek,R.id.widget_effects to rows.effects,R.id.widget_battery_parts to rows.battery,R.id.widget_studio to rows.studio)){
+                            val item=view.findViewById<android.view.View>(id)
+                            assertEquals("Palette $palette format $format id $id",if(visible)android.view.View.VISIBLE else android.view.View.GONE,item.visibility)
+                            if(visible){
+                                val rect=android.graphics.Rect(0,0,item.width,item.height)
+                                (view as android.view.ViewGroup).offsetDescendantRectToMyCoords(item,rect)
+                                assertTrue("Visible widget row is clipped: $format $width x $height",item.width>0&&item.height>0&&android.graphics.Rect(0,0,view.width,view.height).contains(rect))
+                            }
+                        }
+                    }
+                }
+            }
+        }finally{ids.forEach{WidgetAppearanceStore.remove(c,it)}}
+        assertEquals(WidgetAppearance.Config(),WidgetAppearanceStore.read(c,ids[0]))
+    }
     @Test fun expandedWidgetLargeFontPreservesAccessibleMetadata(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{
