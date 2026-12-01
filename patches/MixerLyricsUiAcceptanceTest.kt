@@ -557,6 +557,20 @@ class MixerLyricsUiAcceptanceTest {
             }
             assertTrue("Full effect catalog not visible",catalog)
             capture("effects-catalog")
+            val input=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Поиск ремикса")?.firstOrNull{it.isEditable}
+                ?:error("Effect search field unavailable")
+            val args=android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"dreamwave")}
+            assertTrue(input.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,args))
+            val searchUntil=SystemClock.elapsedRealtime()+5000
+            var filtered=false
+            while(SystemClock.elapsedRealtime()<searchUntil&&!filtered){
+                val root=inst.uiAutomation.rootInActiveWindow
+                filtered=root?.findAccessibilityNodeInfosByText("Dreamwave")?.any{it.isVisibleToUser&&it.isClickable}==true &&
+                    root.findAccessibilityNodeInfosByText("Результатов: 1").any{it.isVisibleToUser}
+                if(!filtered)SystemClock.sleep(100)
+            }
+            assertTrue("Remix catalog search did not filter to one result",filtered)
+            capture("effects-search")
             shell("input keyevent 4")
             await("Effect catalog navigated away from playback"){control("Текст песни")!=null&&control("Очередь")!=null}
             main{assertTrue(control("Текст песни")!!.performClick())}

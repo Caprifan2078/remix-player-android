@@ -100,6 +100,34 @@ section('    private fun sheet(title:String,','    private fun toast(s:String)',
             }
         }
         scroll.isFillViewport=false;scroll.isVerticalScrollBarEnabled=actions.size>6
+        if(title=="Все эффекты"){
+            val filter=EditText(this).apply{
+                hint="Поиск ремикса";contentDescription="Поиск ремикса"
+                setSingleLine(true);setTextColor(Color.WHITE);setHintTextColor(muted)
+                background=rounded(bg,12);setPadding(dp(12),0,dp(12),0);minimumHeight=dp(48)
+                inputType=android.text.InputType.TYPE_CLASS_TEXT
+            }
+            val count=label("Результатов: "+actions.size,12,muted)
+            panel.isFocusableInTouchMode=true;panel.requestFocus()
+            panel.addView(filter,LinearLayout.LayoutParams(-1,dp(48)))
+            panel.addView(count)
+            filter.addTextChangedListener(object:android.text.TextWatcher{
+                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,countChars:Int){
+                    val query=s?.toString()?.trim().orEmpty().lowercase(java.util.Locale.ROOT)
+                    var n=0
+                    for(i in actions.indices){
+                        val match=actions[i].first.lowercase(java.util.Locale.ROOT).contains(query)
+                        items.getChildAt(i).visibility=if(match)View.VISIBLE else View.GONE
+                        if(match)n++
+                    }
+                    count.text=if(n==0)"Ничего не найдено" else "Результатов: "+n
+                    scroll.scrollTo(0,0)
+                }
+                override fun afterTextChanged(s:android.text.Editable?){}
+            })
+            dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         scroll.addView(items);panel.addView(scroll,LinearLayout.LayoutParams(-1,-2))
         dialog.setContentView(panel);dialog.setCanceledOnTouchOutside(true)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
