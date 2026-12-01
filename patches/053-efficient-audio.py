@@ -13,6 +13,32 @@ p=src/'PlaybackService.kt'
 edit(p,'val needsDsp=p.bass!=0f||p.room!=0f||p.pan!=0f||p.drive!=0f||p.muffled!=0f','val needsDsp=AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled)')
 # Quantize safely after active processing, keeping the transparent path byte-identical.
 edit(p,'out.putShort((b[c]*32768).roundToInt().coerceIn(-32768,32767).toShort())','out.putShort(AudioPassPolicy.pcm16(b[c]))')
+# Crossfade old and new effect output on the audio thread, including wet-to-dry.
+edit(p,'    private var lastPreset:Preset?=null',r'''    private var lastPreset:Preset?=null
+    private var fadingDsp:Dsp?=null
+    private var fadingPreset:Preset?=null
+    private var fadeRemaining=0
+    private var fadeTotal=0
+    private var fadeFrame=FloatArray(0)''')
+edit(p,'dsp=null;lastPreset=null;eqLevels=null;eq=null','dsp=null;lastPreset=null;eqLevels=null;eq=null;fadingDsp=null;fadingPreset=null;fadeRemaining=0;fadeTotal=AudioPassPolicy.fadeFrames(inputAudioFormat.sampleRate);fadeFrame=FloatArray(a.size)')
+edit(p,'if(lastPreset!==p){lastPreset=p;dsp=if(needsDsp&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}',r'''if(lastPreset!=p){
+            val before=lastPreset
+            if(before!=null&&a.isNotEmpty()&&(dsp!=null||needsDsp)){
+                fadingDsp=dsp;fadingPreset=before;fadeRemaining=fadeTotal
+            }else{fadingDsp=null;fadingPreset=null;fadeRemaining=0}
+            lastPreset=p;dsp=if(needsDsp&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null
+        }''')
+edit(p,'(!needsDsp&&frameEq==null)','(!needsDsp&&frameEq==null&&fadeRemaining==0)')
+edit(p,'if(d!=null)d.frame(a,b,p)else a.copyInto(b); frameEq?.frame(b);',r'''if(d!=null)d.frame(a,b,p)else a.copyInto(b);
+                if(fadeRemaining>0){
+                    val old=fadingDsp;val previous=fadingPreset
+                    if(old!=null&&previous!=null)old.frame(a,fadeFrame,previous)else a.copyInto(fadeFrame)
+                    val w=AudioPassPolicy.fadeWeight(fadeRemaining,fadeTotal)
+                    for(c in b.indices)b[c]=AudioPassPolicy.blend(fadeFrame[c],b[c],w)
+                    fadeRemaining--
+                    if(fadeRemaining==0){fadingDsp=null;fadingPreset=null}
+                }
+                frameEq?.frame(b);''')
 p=src/'PlayerExtras.kt'
 edit(p,'val target=if(peak>1f)1f/peak else 1f','val target=if(filters.isEmpty())1f else AudioPassPolicy.eqPeakGain(peak)')
 p=src/'EffectRender.kt'
