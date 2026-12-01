@@ -103,7 +103,7 @@ for name in ('pulse_widget_info.xml','pulse_widget_speed_info.xml','pulse_widget
     tree.write(file,encoding='utf-8',xml_declaration=True)
 p=src/'PulseWidget.kt'
 edit(p,'override fun onDeleted(context:Context,appWidgetIds:IntArray){super.onDeleted(context,appWidgetIds);requestCover(context)}','override fun onDeleted(context:Context,appWidgetIds:IntArray){super.onDeleted(context,appWidgetIds);appWidgetIds.forEach{WidgetAppearanceStore.remove(context,it)};requestCover(context)}')
-edit(p,'        fun refresh(context:Context)=publish(context)','''        fun refresh(context:Context)=publish(context)
+edit(p,'        fun refresh(context:Context){SystemMediaControls.refreshAttached();publish(context)}','''        fun refresh(context:Context){SystemMediaControls.refreshAttached();publish(context)}
         fun refreshAppearance(context:Context,id:Int){
             val manager=AppWidgetManager.getInstance(context)
             if(id in widgetIds(context,manager)){render(context,manager,id);requestCover(context)}
@@ -185,3 +185,81 @@ edit(p,'val tile=label("♫",22,accent,true).apply{gravity=Gravity.CENTER;backgr
             }''')
 edit(p,'val field=EditText(this).apply{hint="Песня, артист, версия или год";contentDescription="Поиск музыки онлайн";setSingleLine();setText(onlineQuery);filters=arrayOf(android.text.InputFilter.LengthFilter(200))}','''val field=EditText(this).apply{hint="Песня, артист, версия или год";contentDescription="Поиск музыки онлайн";setSingleLine();setText(onlineQuery);filters=arrayOf(android.text.InputFilter.LengthFilter(200));textSize=15f;setTextColor(Color.WHITE);setHintTextColor(muted);minimumHeight=dp(48);setPadding(dp(10),0,dp(8),0);background=rounded(surface,16)}''')
 print("PASS: cohesive vector family, six widget palettes, seven adaptive formats, independent preferences and native configuration")
+
+# QA83: use available widget height rather than centering a small fixed stack.
+# RemoteViews supports tap regions, not a native draggable SeekBar.
+for file in (res/'layout').glob('*pulse_widget*.xml'):
+    tree=ET.parse(file);layout=tree.getroot()
+    header=layout[0]
+    detail=find(layout,'widget_detail')
+    parts=find(layout,'widget_battery_parts')
+    output=find(layout,'widget_quarter')
+    progress=find(layout,'widget_progress')
+    # The single battery and split battery presentations share one row.
+    detail.remove(output)
+    idx=list(layout).index(parts)
+    layout.remove(parts)
+    outrow=ET.Element('FrameLayout')
+    setv(outrow,id='@+id/widget_output_row',layout_width='match_parent',layout_height='24dp',visibility='gone')
+    setv(output,layout_width='match_parent',layout_height='match_parent',layout_marginEnd='0dp',background='@android:color/transparent',gravity='center',drawablePadding='4dp')
+    setv(parts,layout_width='match_parent',layout_height='match_parent')
+    outrow.append(output);outrow.append(parts);layout.insert(idx,outrow)
+    # A continuous progress indicator with eleven track-bound tap zones and a separate exact-seek button.
+    pos=list(detail).index(progress)
+    detail.remove(progress)
+    stack=ET.Element('FrameLayout')
+    setv(stack,id='@+id/widget_seek_track',layout_width='0dp',layout_weight='1',layout_height='28dp',visibility='gone')
+    setv(progress,layout_width='match_parent',layout_height='match_parent',layout_weight='0',progressDrawable='@drawable/widget_seek_progress',minHeight='8dp',maxHeight='8dp')
+    stack.append(progress)
+    targets=ET.SubElement(stack,'LinearLayout')
+    setv(targets,id='@+id/widget_seek_targets',layout_width='match_parent',layout_height='match_parent',orientation='horizontal')
+    for i in range(11):
+        cell=ET.SubElement(targets,'TextView')
+        setv(cell,id='@+id/widget_tap_'+str(i),layout_width='0dp',layout_weight='1',layout_height='match_parent',gravity='center',text='',contentDescription='Перейти к '+str(i*10)+'% трека',background='@android:color/transparent')
+    detail.insert(pos,stack)
+    exact=ET.SubElement(detail,'TextView')
+    setv(exact,id='@+id/widget_seek_exact',layout_width='44dp',layout_height='28dp',gravity='center',text='Точно',textSize='10sp',textColor='#FFFFFFFF',contentDescription='Открыть ползунок точной перемотки',visibility='gone',background='@drawable/widget_chip_0')
+    # Expanded widget header stretches, so larger launcher slots no longer contain blank bands.
+    if header.get(key('layout_height'))!='48dp':
+        setv(layout,gravity='top',paddingTop='4dp',paddingBottom='4dp')
+        setv(header,layout_height='0dp',layout_weight='1',gravity='center_vertical')
+        right=next(x for x in header if x.tag=='LinearLayout')
+        setv(right,layout_height='match_parent',gravity='center_vertical')
+        setv(right[0],layout_height='0dp',layout_weight='1',gravity='center_vertical')
+        setv(right[1],layout_height='40dp')
+        for child in right[1]:setv(child,layout_height='40dp',padding='8dp')
+        setv(find(layout,'widget_art'),layout_width='60dp',layout_height='60dp')
+        setv(find(layout,'widget_title'),textSize='14sp',maxLines='1')
+        setv(find(layout,'widget_artist'),textSize='11sp')
+    for n,label,desc in [('widget_speed80','Slow+Rev','Slowed + Reverb'),('widget_speed100','Original','Оригинал'),('widget_speed125','Fast+Bass','Sped Up + Bass'),('widget_speed150','Night+Bass','Nightcore + Bass')]:
+        setv(find(layout,n),text=label,contentDescription=desc,textSize='10sp')
+    ET.indent(layout,space='  ');tree.write(file,encoding='utf-8',xml_declaration=True)
+(draw/'widget_seek_progress.xml').write_text(f'''<layer-list xmlns:android="{A}">
+ <item android:id="@android:id/background" android:height="4dp" android:gravity="center_vertical"><shape><solid android:color="#55FFFFFF"/><corners android:radius="2dp"/></shape></item>
+ <item android:id="@android:id/progress"><scale android:scaleWidth="100%" android:scaleGravity="left|center_vertical"><layer-list>
+  <item android:height="4dp" android:gravity="center_vertical"><shape><solid android:color="#FFD0BDFF"/><corners android:radius="2dp"/></shape></item>
+  <item android:width="8dp" android:height="8dp" android:gravity="right|center_vertical"><shape android:shape="oval"><solid android:color="#FFD0BDFF"/></shape></item>
+ </layer-list></scale></item>
+</layer-list>''')
+p=src/'PulseWidget.kt'
+edit(p,'            val detail=listOf(s.artist,s.preset.takeUnless{it=="Оригинал"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")',r'''            val meta=LyricsMatch.query(s.title,s.artist)
+            val detail=listOf(meta.artist,s.preset).filter{it.isNotBlank()}.joinToString(" · ")''')
+edit(p,'v.setTextViewText(R.id.widget_title,s.title);v.setTextViewText(R.id.widget_artist,detail)','v.setTextViewText(R.id.widget_title,meta.title.ifBlank{s.title});v.setTextViewText(R.id.widget_artist,detail)')
+edit(p,'visible(R.id.widget_detail,expanded&&(rows.seek||rows.battery))','visible(R.id.widget_detail,rows.seek&&s.ready&&s.seekable)')
+edit(p,'            v.setContentDescription(R.id.widget_progress,"Открыть точную перемотку песни")',r'''            val canSeek=rows.seek&&s.ready&&s.seekable
+            visible(R.id.widget_seek_track,canSeek)
+            visible(R.id.widget_seek_exact,canSeek)
+            visible(R.id.widget_output_row,rows.battery)
+            v.setTextColor(R.id.widget_seek_exact,textColor)
+            v.setInt(R.id.widget_seek_exact,"setBackgroundResource",chips[config.palette])
+            v.setOnClickPendingIntent(R.id.widget_seek_exact,open("seek"))
+            val tapIds=intArrayOf(R.id.widget_tap_0,R.id.widget_tap_1,R.id.widget_tap_2,R.id.widget_tap_3,R.id.widget_tap_4,R.id.widget_tap_5,R.id.widget_tap_6,R.id.widget_tap_7,R.id.widget_tap_8,R.id.widget_tap_9,R.id.widget_tap_10)
+            for((i,id) in tapIds.withIndex()){
+                v.setContentDescription(id,"Перейти к "+(i*10)+"% трека")
+                v.setOnClickPendingIntent(id,command("seek"+(i*10)))
+            }
+            v.setContentDescription(R.id.widget_progress,"Открыть точную перемотку песни")''')
+# The buttons describe the exact preset, not a misleading shortened name.
+edit(p,'val selected=WidgetPolicy.effects[action]==s.preset','''val selected=WidgetPolicy.effects[action]==s.preset
+                v.setContentDescription(id,(if(selected)"Активно: " else "Включить: ")+(WidgetPolicy.effects[action]?:"Оригинал"))''')
+print("PASS: adaptive expanded widget, explicit effect labels and direct ten-percent seek regions")

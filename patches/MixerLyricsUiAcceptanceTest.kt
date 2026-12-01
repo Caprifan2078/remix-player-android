@@ -165,6 +165,16 @@ class MixerLyricsUiAcceptanceTest {
             assertEquals(View.VISIBLE,progress.visibility)
             assertTrue(progress.hasOnClickListeners())
             assertEquals("Открыть точную перемотку песни",progress.contentDescription.toString())
+            val exact=root.findViewById<View>(R.id.widget_seek_exact)
+            assertEquals(View.VISIBLE,exact.visibility)
+            assertTrue(exact.hasOnClickListeners())
+            val taps=intArrayOf(R.id.widget_tap_0,R.id.widget_tap_1,R.id.widget_tap_2,R.id.widget_tap_3,R.id.widget_tap_4,R.id.widget_tap_5,R.id.widget_tap_6,R.id.widget_tap_7,R.id.widget_tap_8,R.id.widget_tap_9,R.id.widget_tap_10)
+            for((i,id) in taps.withIndex()){
+                val tap=root.findViewById<View>(id)
+                assertEquals(View.VISIBLE,tap.visibility)
+                assertTrue(tap.hasOnClickListeners())
+                assertEquals("Перейти к "+(i*10)+"% трека",tap.contentDescription.toString())
+            }
             assertEquals(View.VISIBLE,output.visibility)
             assertEquals("—%",output.text.toString())
             assertNotNull(output.compoundDrawablesRelative[0])

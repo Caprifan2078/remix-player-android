@@ -182,8 +182,9 @@ for provider,layout_name,w,h,visible_rows in [
 p=src/'PulseWidget.kt'
 replace(p,'val seekable:Boolean=false)','val seekable:Boolean=false,val progress:Int=0)')
 replace(p,'p.isCurrentMediaItemSeekable&&p.duration>0)','p.isCurrentMediaItemSeekable&&p.duration>0,if(p.duration>0)(1000.0*p.currentPosition/p.duration).toInt().coerceIn(0,1000) else 0)')
-replace(p,'fun refresh(context:Context)=publish(context)',r'''fun refresh(context:Context)=publish(context)
+replace(p,'fun refresh(context:Context)=publish(context)',r'''fun refresh(context:Context){SystemMediaControls.refreshAttached();publish(context)}
         fun progressCheckpoint(context:Context){
+            SystemMediaControls.refreshAttached()
             val m=AppWidgetManager.getInstance(context)
             if(m.getAppWidgetIds(ComponentName(context,PulseWidget::class.java)).isNotEmpty()||
                 m.getAppWidgetIds(ComponentName(context,PulseSpeedWidget::class.java)).isNotEmpty())publish(context)
