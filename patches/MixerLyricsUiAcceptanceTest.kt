@@ -200,22 +200,32 @@ class MixerLyricsUiAcceptanceTest {
         assertNull(HeadphoneBattery.percent(byteArrayOf(50,60)))
     }
     @Test fun widgetSeekPanelKeepsPlaybackAndEffects(){
-        fixture{
-            main{
-                val a=activity()?:error("Missing activity")
-                val id=it.currentMediaItem!!.mediaId
-                it.play()
-                a.javaClass.getDeclaredMethod("showWidgetSeek",String::class.java).apply{isAccessible=true}.invoke(a,id)
-            }
-            await("Real seek slider visible in widget panel"){
-                inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Точная перемотка песни")?.any{node->node.isVisibleToUser}==true
-            }
-            clickSheetText("Nightcore")
-            await("Effect applied while playback remains active"){it.playWhenReady&&kotlin.math.abs(it.playbackParameters.speed-1.35f)<.01f}
-            capture("widget-exact-seek-panel")
-            shell("input keyevent 4")
-            await("Dismissal should not pause playback"){it.playWhenReady}
-            main{it.pause()}
+        fixture{p->
+            val old=Presets.active
+            try{
+                main{
+                    val a=activity()?:error("Missing activity")
+                    val id=p.currentMediaItem!!.mediaId
+                    p.play()
+                    a.javaClass.getDeclaredMethod("showWidgetSeek",String::class.java).apply{isAccessible=true}.invoke(a,id)
+                }
+                val deadline=SystemClock.elapsedRealtime()+8000
+                var slider:android.view.accessibility.AccessibilityNodeInfo?=null
+                while(SystemClock.elapsedRealtime()<deadline){
+                    slider=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Точная перемотка песни")?.firstOrNull{node->node.isVisibleToUser&&node.className?.toString()=="android.widget.SeekBar"}
+                    if(slider!=null)break
+                    SystemClock.sleep(100)
+                }
+                assertNotNull("Real seek slider visible in widget panel",slider)
+                val args=android.os.Bundle().apply{putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,500f)}
+                assertTrue(slider!!.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,args))
+                await("Seek should move the active track to the middle"){p.currentPosition in 14000L..22000L&&p.playWhenReady}
+                clickSheetText("Nightcore")
+                await("Effect applied while playback remains active"){p.playWhenReady&&kotlin.math.abs(p.playbackParameters.speed-1.35f)<.01f}
+                capture("widget-exact-seek-panel")
+                shell("input keyevent 4")
+                await("Dismissal should not pause playback"){p.playWhenReady}
+            }finally{main{p.pause();Presets.active=old;p.playbackParameters=androidx.media3.common.PlaybackParameters(old.speed,old.pitch)}}
         }
     }
     @Test fun onlinePortalAndAudioOutputEntryPoints(){
