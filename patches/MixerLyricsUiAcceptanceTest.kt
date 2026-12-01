@@ -103,10 +103,15 @@ class MixerLyricsUiAcceptanceTest {
             // while ActivityServiceConnectionsHolder still owns a connection.
             var destroyed=false
             try{
+                val closing=mutableSetOf<MainActivity>()
                 main{MixerSession.stop(c);controller?.let{it.pause();it.clearMediaItems()}
-                    launched?.finish()
+                    launched?.let{closing.add(it)}
+                    for(stage in listOf(Stage.CREATED,Stage.STARTED,Stage.RESUMED,Stage.PAUSED,Stage.STOPPED)){
+                        closing.addAll(ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(stage).filterIsInstance<MainActivity>())
+                    }
+                    closing.filterNot{it.isDestroyed}.forEach{it.finish()}
                 }
-                await("Previous activity did not finish before controller teardown"){launched?.isDestroyed!=false}
+                await("Previous activity did not finish before controller teardown"){closing.all{it.isDestroyed}}
                 destroyed=true
             }finally{
                 main{future?.let{MediaController.releaseFuture(it)}}
@@ -124,13 +129,13 @@ class MixerLyricsUiAcceptanceTest {
         repeat(2){
             fixture{p->
                 await("Fixture media item unavailable after rebind"){p.mediaItemCount==1&&p.duration>0}
-                val old=activity()?:error("Activity missing")
-                main{old.recreate()}
+                lateinit var old:MainActivity
+                main{old=activity()?:error("Activity missing");old.recreate()}
                 await("Activity did not recreate with its controller"){old.isDestroyed&&activity()?.let{it!==old}==true&&button("▶ Слушать микс")!=null}
                 await("External controller lost playback queue during recreation"){p.mediaItemCount==1&&p.duration>0}
                 // Finish the recreated instance as well; fixture owns the initial one.
-                val fresh=activity()?:error("Recreated activity missing")
-                main{fresh.finish()}
+                lateinit var fresh:MainActivity
+                main{fresh=activity()?:error("Recreated activity missing");fresh.finish()}
                 await("Recreated activity did not finish"){fresh.isDestroyed}
             }
         }
