@@ -13,6 +13,12 @@ internal object LyricsMatch {
     fun query(title:String,artist:String):Query{
         var t=clean(title)
         var a=clean(artist).takeUnless{it.lowercase(Locale.ROOT) in setOf("неизвестный исполнитель","unknown artist","unknown","<unknown>","неизвестно")} .orEmpty()
+        // Track numbers separated from names are filename metadata, not song identity.
+        t=t.replace(Regex("^\\d{1,3}[ ._-]+(?=\\p{L})"),"").trim()
+        // The observed filename has a two-digit track index glued to t.A.T.u.
+        // Recognize this specific unambiguous artist alias, not arbitrary glued words.
+        val tatu=Regex("(?i)^(?:\\d{2})?(?:t\\.?a\\.?t\\.?u\\.?|тату)\\s+(.+)$").matchEntire(t)
+        if(a.isBlank()&&tatu!=null&&!t.contains(Regex("\\s+[-–—]\\s+"))){a="t.A.T.u.";t=tatu.groupValues[1]}
         val parts=t.split(Regex("\\s+[-–—]\\s+"),limit=2)
         if(parts.size==2&&parts.all{it.isNotBlank()}){
             if(a.isBlank()){a=parts[0];t=parts[1]}
@@ -42,6 +48,27 @@ internal object LyricsMatch {
         val words=s.trim().split(Regex("\\s+"));val changed=words.map(::flip)
         return (listOf(changed.joinToString(" "))+words.indices.take(8).map{i->words.mapIndexed{j,w->if(i==j)changed[j]else w}.joinToString(" ")}).filter{it!=s}.distinct()
     }
+    /** Artist playlist identity is intentionally separate from lyrics recording identity.
+     * Merge full-name casing, punctuation, spacing and transliteration. Never merge
+     * unrelated artists merely because a substring matches. */
+    fun artistPlaylistKey(s:String):String{
+        val k=key(s).replace(" ","")
+        if(k.isBlank()||k in setOf("unknown","unknownartist","неизвестныйисполнитель","неизвестно","безисполнителя"))return ""
+        if(k in setOf("badcurt","бэдкёрт","бэдкерт","бадкурт","бедкерт","бадкерт"))return "badcurt"
+        if(k in setOf("tatu","тату"))return "tatu"
+        return searchKey(s).replace(" ","")
+    }
+    fun artistPlaylistLabels(names:List<String>):Map<String,String>{
+        return names.filter{artistPlaylistKey(it).isNotBlank()}.groupBy(::artistPlaylistKey).mapValues{(_,aliases)->
+            // Prefer a spelling already present in the library; use stable tie breakers.
+            aliases.groupingBy{it.trim()}.eachCount().entries.sortedWith(
+                compareByDescending<Map.Entry<String,Int>>{it.value}
+                    .thenByDescending{it.key.contains(' ')}
+                    .thenByDescending{it.key.firstOrNull()?.isUpperCase()==true}
+                    .thenBy{it.key.lowercase(Locale.ROOT)}.thenBy{it.key}
+            ).first().key
+        }
+    }
     private fun artistKey(s:String):String{
         val k=key(s)
         return if(k.replace(" ","") in setOf("tatu","тату"))"tatu" else k
@@ -68,6 +95,15 @@ internal object LyricsMatch {
     }
     /** Manual discovery may correct a keyboard layout, but never changes the
      * strict recording identity used by automatic timed-lyrics attachment. */
+    /** Broaden discovery only, retaining the exact recording identity for auto-attachment.
+     * Language/covers/uploader tags must not silently become the original song. */
+    fun discoveryQuery(q:Query):Query{
+        val language=Regex("(?i)\\s*[【\\[(]\\s*(?:rus|ru|russian|рус|русский|eng|en|english|cover|кавер)\\s*[】\\])]\\s*$")
+        val uploader=Regex("^\\s*[【\\[][^】\\]]{1,32}[】\\]]\\s*")
+        val title=q.title.replace(language,"").trim().ifBlank{q.title}
+        val artist=q.artist.replace(uploader,"").trim()
+        return Query(title,artist)
+    }
     fun discoveryPaths(q:Query,manual:Boolean=false):List<String>{
         val original=originalQuery(q)
         val variants=(listOf(q,original)+variants(q)+variants(original))
@@ -75,10 +111,11 @@ internal object LyricsMatch {
         fun enc(s:String)=java.net.URLEncoder.encode(s.take(200),"UTF-8")
         fun structured(v:Query)="search?track_name="+enc(v.title)+(if(v.artist.isBlank())"" else "&artist_name="+enc(v.artist))
         fun generic(v:Query)="search?q="+enc(listOf(v.artist,v.title).filter{it.isNotBlank()}.joinToString(" "))
-        val primary=listOf(structured(q),structured(original),generic(q),generic(original)).distinct()
+        val relaxed=discoveryQuery(original)
+        val primary=listOf(structured(q),structured(original),structured(relaxed),generic(q),generic(relaxed),generic(original)).distinct()
         val alternate=variants.map(::structured).filter{it !in primary}
-        val titleOnly=if(original.artist.isNotBlank())listOf(structured(original.copy(artist="")))else emptyList()
-        if(!manual)return (primary+titleOnly+alternate).distinct().take(6)
+        val titleOnly=if(original.artist.isNotBlank())listOf(structured(relaxed.copy(artist="")))else emptyList()
+        if(!manual)return (primary.take(4)+titleOnly+primary.drop(4)+alternate).distinct().take(6)
         val corrected=layoutVariants(original.title).firstOrNull{key(it)!=key(original.title)}
         val correctedArtist=layoutVariants(original.artist).firstOrNull{key(it)!=key(original.artist)}
         val layout=if(corrected.isNullOrBlank())emptyList() else {
@@ -87,7 +124,7 @@ internal object LyricsMatch {
             listOf(structured(sameArtist),generic(both))
         }
         // Keep at least one transliteration/artist-alias fallback when available.
-        return (primary+layout+titleOnly+alternate).distinct().take(6)
+        return (primary.take(4)+titleOnly+layout+primary.drop(4)+alternate).distinct().take(6)
     }
     /** Ratio is proposed only after a human identifies the same full song. */
     fun confirmedRatio(originalSeconds:Long,versionMs:Long):Double?{

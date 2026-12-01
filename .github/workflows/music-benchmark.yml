@@ -1,0 +1,42 @@
+name: QA87 real music recognition
+on:
+  pull_request:
+    paths:
+      - 'neural-lab/music_benchmark.py'
+      - '.github/workflows/music-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  music:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [small-q5_1, medium-q5_0, large-v3-turbo-q5_0]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install CPU prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg cmake
+          python3 neural-lab/music_benchmark.py --self-test
+      - name: Build existing upstream engine
+        run: |
+          git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp.git "$RUNNER_TEMP/whisper"
+          git -C "$RUNNER_TEMP/whisper" rev-parse HEAD
+          cmake -S "$RUNNER_TEMP/whisper" -B "$RUNNER_TEMP/whisper-build" -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DGGML_NATIVE=OFF
+          cmake --build "$RUNNER_TEMP/whisper-build" --target whisper-cli --parallel 2
+      - name: Compare real musical clips
+        env:
+          MODEL: ${{ matrix.model }}
+        run: python3 neural-lab/music_benchmark.py --model "$MODEL" --cli "$RUNNER_TEMP/whisper-build/bin/whisper-cli" --output "music-results/$MODEL.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: music-benchmark-${{ matrix.model }}
+          path: music-results/
+          if-no-files-found: warn

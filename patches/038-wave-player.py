@@ -8,6 +8,7 @@ def replace(old,new):
     assert s.count(old)==1,(old[:150],s.count(old))
     s=s.replace(old,new)
 replace('    private fun nowPlaying(){',r'''    private val waveCache=android.util.LruCache<String,FloatArray>(16)
+    private val waveDecodeGate=WaveDecodeGate()
     private val waveIo=java.util.concurrent.ThreadPoolExecutor(0,1,15L,java.util.concurrent.TimeUnit.SECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(1),java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
     private var waveJob:java.util.concurrent.Future<*>?=null
     private var waveKey:String?=null
@@ -53,11 +54,18 @@ replace('    private fun nowPlaying(){',r'''    private val waveCache=android.ut
         updateQuickEffects()
         if(!::seek.isInitialized)return
         val t=if(uiStarted&&screen=="Плеер"&&!MixerSession.active&&!stemBusy)current()else null
-        if(t==null){if(waveKey!=null)cancelWave();return}
-        if(waveKey==t.uri)return
-        cancelWave();waveKey=t.uri
+        if(t==null){waveDecodeGate.reset();if(waveKey!=null)cancelWave();return}
+        val p=controller?:return
+        if(waveKey==t.uri){
+            if(waveJob!=null&&p.playbackState==Player.STATE_BUFFERING){cancelWave();waveDecodeGate.reset()}
+            return
+        }
+        if(waveKey!=null)cancelWave()
         val bar=seek as WaveSeekBar
-        waveCache.get(t.uri)?.let{bar.setWaveform(it);return}
+        waveCache.get(t.uri)?.let{waveKey=t.uri;bar.setWaveform(it);return}
+        val ready=p.currentMediaItem?.mediaId==t.uri&&p.playbackState==Player.STATE_READY
+        if(!waveDecodeGate.allow(t.uri,ready,p.playWhenReady,p.isPlaying,android.os.SystemClock.elapsedRealtime()))return
+        cancelWave();waveKey=t.uri
         val generation=waveEpoch;val uri=t.uri;val app=applicationContext
         waveJob=waveIo.submit{
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)

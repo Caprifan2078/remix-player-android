@@ -106,3 +106,131 @@ edit(p,'        }finally{p.reset();Presets.active=previous;EqualizerSettings.set
             assertTrue(block(64).withIndex().all{(i,v)->v.toInt()==if(i%2==0)10000 else -4000})
         }finally{p.reset();Presets.active=previous;EqualizerSettings.set(eq)}''')
 print("PASS: transparent PCM, short effect crossfade, atomic exports and active EQ headroom")
+
+# QA88: local content playback has a smaller initial start threshold; retain
+# Media3's existing min/max and after-rebuffer thresholds for stability.
+p=src/'PlaybackService.kt'
+edit(p,'val player=ExoPlayer.Builder(this,renderers).build()',r'''val loadControl=androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                500,androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).build()
+        val player=ExoPlayer.Builder(this,renderers).setLoadControl(loadControl).build()''')
+print("PASS: local playback initial buffer target 500ms; unchanged rebuffer target")
+
+# QA90: Android 10 ActiveServices races Activity-owned service disconnection
+# with a fresh binding. Own the Media3 binding in the application context;
+# the Activity still releases its own future at destruction.
+p=src/'MainActivity.kt'
+edit(p,'future=MediaController.Builder(this,SessionToken','future=MediaController.Builder(applicationContext,SessionToken')
+print("PASS: application-context MediaController binding, existing explicit release retained")
+
+# QA92: physical-device screenshot regressions. Reserve the right edge for row actions,
+# refresh the active track in-place, and give the current row a consistent vector glyph.
+p=src/'MainActivity.kt'
+edit(p,'        refreshOutputChips()','        refreshOutputChips()\n        libraryPlaybackRefresh?.invoke()')
+draw=root/'app/src/main/res/drawable'
+(draw/'remix_playing.xml').write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:pathData="M3,9h3v10H3z M9,4h3v15H9z M15,7h3v12h-3z M21,11h2v8h-2z"/></vector>')
+# Keep the normal Android permission prompt user-initiated at the first audio-output tap.
+# Previously the permission was hidden behind a second action in the sheet.
+edit(p,'private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact()){audioOutputSheet()}.apply{','private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact()){if(!HeadphoneBattery.permitted(this)&&Build.VERSION.SDK_INT>=31&&HeadphoneBattery.hasBluetoothOutput(this)){batteryAsked=true;batteryPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT)} else audioOutputSheet()}.apply{')
+# Avoid an empty result dead end: offer the existing real recognition and web search directly.
+edit(p,'"Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},','"Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},\n                "Определить песню по звуку (AudD)" to {identifyOnline()},\n                "Поиск текста в интернете" to {val q=LyricsMatch.discoveryQuery(LyricsMatch.query(title,artist));webSongSearch(q.title,q.artist,true)},')
+print("PASS: active song marker, nonoverlapping list controls, filename discovery and immediate Bluetooth permission entry")
+
+# QA93: never restart a preview's already audible intro on a failed handoff.
+p=src/'LiveOverlap.kt'
+edit(p,'    private val listener=object:Player.Listener {',r'''    private val heardIntro=HeardIntro()
+    private var pendingIntro:Pair<String,Long>?=null
+    private fun clearIntro(){heardIntro.clear();pendingIntro=null}
+    private fun applyIntro(target:Long){
+        if(target<=main.currentPosition||main.currentMediaItemIndex<0)return
+        val duration=main.duration
+        val position=if(duration>0L)OverlapCore.handoffPosition(target,duration)else target
+        if(position<=main.currentPosition)return
+        internalSeek=true
+        try{main.seekTo(main.currentMediaItemIndex,position)}finally{internalSeek=false}
+    }
+    private val listener=object:Player.Listener {''')
+edit(p,'            if(preview!=null)abort(true)\n        }',r'''            if(reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION){
+                val oldId=oldPosition.mediaItem?.mediaId.orEmpty()
+                val newId=newPosition.mediaItem?.mediaId.orEmpty()
+                val heard=heardIntro.take(oldId,newId,newPosition.positionMs)
+                if(heard!=null){main.volume=0f;pendingIntro=newId to heard;return}
+            }
+            clearIntro()
+            if(preview!=null)abort(true)
+        }''')
+edit(p,'override fun onTimelineChanged(timeline:androidx.media3.common.Timeline,reason:Int){if(preview!=null&&!queueMatches())abort(true)}','override fun onTimelineChanged(timeline:androidx.media3.common.Timeline,reason:Int){if(!queueMatches()){clearIntro();if(preview!=null)abort(true)}}')
+edit(p,'    fun close(){main.removeListener(listener);abort(false)}','    fun close(){main.removeListener(listener);clearIntro();abort(false)}')
+edit(p,'if(reject&&preview!=null)rejectedId=fromId;preview?.release();',r'''if(reject&&preview!=null)rejectedId=fromId;
+        if(preview!=null&&queueMatches()&&main.currentMediaItemIndex==to){
+            heardIntro.take(fromId,toId,main.currentPosition)?.let{applyIntro(it)}
+        }
+        preview?.release();''')
+edit(p,'    fun tick(requested:Long,eligible:Boolean,smart:Boolean=false):Boolean {',r'''    fun tick(requested:Long,eligible:Boolean,smart:Boolean=false):Boolean {
+        // The last measured position (not planned overlap duration) survives a
+        // decoder failure until the exact natural transition. User seeks clear it.
+        preview?.let{heardIntro.note(fromId,toId,it.currentPosition,it.volume,started&&it.isPlaying)}
+        pendingIntro?.let{(id,target)->
+            pendingIntro=null
+            if(main.currentMediaItem?.mediaId==id){applyIntro(target);main.volume=1f;return false}
+            main.volume=1f
+        }''')
+# If the incoming decoder is audibly behind the preview, avoid mixing two copies
+# of the same intro at different positions.
+edit(p,'if(now-blendSince>=120){abort(false);return false}','if(now-blendSince>=80){abort(false);return false}')
+# Auto-request Nearby Devices once when Bluetooth is available, not for speaker-only users.
+p=src/'MainActivity.kt'
+edit(p,'    private var pendingAudioOutput=false',r'''    private var batteryAsked=false
+    private var nextBatteryCheck=0L
+    private fun maybeReadActiveBattery(force:Boolean=false):Boolean{
+        if(isDestroyed||!uiStarted)return false
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(!force&&now<nextBatteryCheck)return false
+        nextBatteryCheck=now+5000
+        if(!HeadphoneBattery.hasBluetoothOutput(this))return false
+        if(!HeadphoneBattery.permitted(this)){
+            if(!batteryAsked&&Build.VERSION.SDK_INT>=31){
+                batteryAsked=true;batteryPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+            }
+            return false
+        }
+        val device=HeadphoneBattery.activeDevice(this)?:return false
+        nextBatteryCheck=now+120000
+        HeadphoneBattery.read(this,device){if(!isDestroyed)refreshOutputChips()}
+        return true
+    }
+    private var pendingAudioOutput=false''')
+edit(p,'if(granted&&!isDestroyed)chooseHeadphoneForBattery()else toast("Без разрешения нельзя прочитать заряд")','if(granted&&!isDestroyed){if(!maybeReadActiveBattery(true))chooseHeadphoneForBattery()}else toast("Без разрешения нельзя прочитать заряд")')
+edit(p,'        libraryPlaybackRefresh?.invoke()','        libraryPlaybackRefresh?.invoke()\n        maybeReadActiveBattery()')
+# A manual check of a uniquely matched connected device needs no redundant picker.
+edit(p,'        val devices=HeadphoneBattery.devices(this)','        if(maybeReadActiveBattery(true)){toast("Проверяем заряд подключённых наушников…");return}\n        val devices=HeadphoneBattery.devices(this)')
+print("PASS: track-bound audible intro floor, foreground Bluetooth grant and automatic connected-device charge")
+
+# QA95: dynamic artist playlists and short descriptions derived from real DSP parameters.
+p=src/'MainActivity.kt'
+edit(p,'3->t.artist;else->""','3->artistPlaylistLabel(t);else->""')
+edit(p,'listOf(it.title,it.artist,it.album,it.folder)}.also{searchIndex=it}','''LyricsMatch.query(it.title,it.artist).let{q->listOf(it.title,it.artist,it.album,it.folder,q.title,q.artist,LyricsMatch.artistPlaylistKey(q.artist),artistPlaylistLabel(it))}}.also{searchIndex=it}''')
+edit(p,'    private fun quickPresetSheet(){',r'''    private fun presetDescription(p:Preset):String{
+        val parts=mutableListOf<String>()
+        fun percent(v:Float)=kotlin.math.round(v*100).toInt()
+        if(p.speed>1.005f)parts.add("Быстрее на "+percent(p.speed-1)+"%")
+        if(p.speed<.995f)parts.add("Медленнее на "+percent(1-p.speed)+"%")
+        if(p.pitch>1.005f)parts.add("выше тон")
+        if(p.pitch<.995f)parts.add("ниже тон")
+        if(p.bass>0f)parts.add(if(p.bass>=.8f)"глубокий бас" else "усиленный бас")
+        if(p.room>0f)parts.add(if(p.room>=.65f)"длинное эхо" else "реверберация")
+        if(p.pan>0f)parts.add("движение звука в стерео")
+        if(p.drive>0f)parts.add(if(p.drive>=.5f)"сильное искажение" else "мягкая сатурация")
+        if(p.muffled>0f)parts.add(if(p.muffled>=.7f)"приглушённые частоты" else "мягкие высокие частоты")
+        return parts.joinToString(" · ").ifBlank{"Исходный звук без дополнительных эффектов"}
+    }
+    private fun quickPresetSheet(){''')
+# The old effect could remain in AudioTrack after DSP config had already changed.
+# Reduce PCM output buffer bounds without changing compressed input buffering or
+# seeking/restarting playback. The platform minimum remains respected by Media3.
+p=src/'PlaybackService.kt'
+edit(p,'.setAudioProcessors(arrayOf(RemixProcessor())).build()',r'''.setAudioProcessors(arrayOf(RemixProcessor()))
+                .setAudioTrackBufferSizeProvider(androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
+                    .setMinPcmBufferDurationUs(120_000).setMaxPcmBufferDurationUs(240_000).build()).build()''')
+print("PASS: artist playlists, real preset descriptions, bounded PCM output buffering")

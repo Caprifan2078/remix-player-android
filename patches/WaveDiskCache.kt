@@ -36,7 +36,8 @@ internal object WaveDiskCache {
         runCatching{
             val tmp=File.createTempFile("wave-",".tmp",dir)
             try{DataOutputStream(BufferedOutputStream(tmp.outputStream())).use{out->out.writeInt(VERSION);value.forEach{out.writeFloat(it)}};if(!Thread.currentThread().isInterrupted)tmp.renameTo(file)}finally{tmp.delete()}
-            dir.listFiles()?.filter{it.isFile&&it.name.length==64}?.sortedByDescending{it.lastModified()}?.drop(128)?.forEach{it.delete()}
+            val entries=dir.listFiles()?.filter{it.isFile&&it.name.length==64}.orEmpty()
+            if(entries.size>1024)entries.sortedByDescending{it.lastModified()}.drop(1024).forEach{it.delete()}
         }
         return value
     }

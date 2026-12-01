@@ -18,16 +18,16 @@ internal object WaveReader {
             var channels=format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);var encoding=AudioFormat.ENCODING_PCM_16BIT
             var bins=WaveBins(duration,rate);var gotPcm=false
             val decoder=MediaCodec.createDecoderByType(mime);codec=decoder;decoder.configure(format,null,null,0);decoder.start()
-            val info=MediaCodec.BufferInfo();var inputDone=false;var outputDone=false;var idle=0
+            val info=MediaCodec.BufferInfo();var inputDone=false;var outputDone=false;var lastProgress=SystemClock.elapsedRealtime()
             val deadline=SystemClock.elapsedRealtime()+25000;var lastPreview=0L
-            while(!outputDone&&idle<150&&SystemClock.elapsedRealtime()<deadline&&!Thread.currentThread().isInterrupted){
+            while(!outputDone&&SystemClock.elapsedRealtime()-lastProgress<1500L&&SystemClock.elapsedRealtime()<deadline&&!Thread.currentThread().isInterrupted){
                 var progressed=false
-                if(!inputDone){val i=decoder.dequeueInputBuffer(5000);if(i>=0){
+                if(!inputDone){val i=decoder.dequeueInputBuffer(0);if(i>=0){
                     val b=decoder.getInputBuffer(i)?:return null;b.clear();val n=extractor.readSampleData(b,0)
                     if(n<0){decoder.queueInputBuffer(i,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);inputDone=true}
                     else{decoder.queueInputBuffer(i,0,n,extractor.sampleTime,0);extractor.advance()};progressed=true
                 }}
-                when(val i=decoder.dequeueOutputBuffer(info,5000)){
+                when(val i=decoder.dequeueOutputBuffer(info,if(progressed)0L else 5000L)){
                     MediaCodec.INFO_OUTPUT_FORMAT_CHANGED->{
                         val f=decoder.outputFormat;val next=f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                         if(next !in 8000..384000||gotPcm&&next!=rate)return null
@@ -50,7 +50,7 @@ internal object WaveReader {
                         progressed=true
                     }
                 }
-                idle=if(progressed)0 else idle+1
+                if(progressed)lastProgress=SystemClock.elapsedRealtime()
             }
             if(!gotPcm||Thread.currentThread().isInterrupted)return null
             val complete=if(outputDone)bins.finish()else null

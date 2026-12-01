@@ -73,6 +73,7 @@ class MixerLyricsUiAcceptanceTest {
         val lyricsUi=c.getSharedPreferences("lyrics_ui",0);val follow=lyricsUi.contains("follow");val oldFollow=lyricsUi.getBoolean("follow",true)
         var future:com.google.common.util.concurrent.ListenableFuture<MediaController>?=null
         var controller:MediaController?=null
+        var launched:MainActivity?=null
         try {
             val data=java.nio.ByteBuffer.allocate(44100*4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             repeat(44100){i->val v=(sin(2*Math.PI*i*220/44100)*900).toInt().toShort();data.putShort(v);data.putShort(v)}
@@ -88,23 +89,55 @@ class MixerLyricsUiAcceptanceTest {
             check(cache.edit().putString(uri.toString(),uid).commit())
             check(mixer.edit().putBoolean("asked_notifications",true).commit())
             check(lyricsUi.edit().putBoolean("follow",true).commit())
-            main{future=MediaController.Builder(c,SessionToken(c,ComponentName(c,PlaybackService::class.java))).buildAsync()}
+            main{future=MediaController.Builder(c.applicationContext,SessionToken(c.applicationContext,ComponentName(c,PlaybackService::class.java))).buildAsync()}
             val p=future!!.get(15,TimeUnit.SECONDS);controller=p
             val item=MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build()).build()
             main{MixerSession.stop(c);p.pause();p.setMediaItems(if(twoTracks)listOf(item,item.buildUpon().setMediaId(secondUri.toString()).setUri(secondUri).setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(secondUri).build()).build())else listOf(item));p.prepare()}
             await("Fixture queue not loaded"){p.currentMediaItem?.mediaId==uri.toString()&&p.duration in 29900L..30100L}
-            inst.startActivitySync(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("open_mixer",true))
+            launched=inst.startActivitySync(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("open_mixer",true)) as MainActivity
             await("Mixer screen not ready"){button("▶ Слушать микс")!=null}
             block(p)
         } finally {
-            main{MixerSession.stop(c);controller?.let{it.pause();it.clearMediaItems()};future?.let{MediaController.releaseFuture(it)}
-                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().forEach{it.finish()}
+            // Keep the external controller bound until the Activity releases its
+            // own future. Android 10 otherwise can tear down the old ServiceRecord
+            // while ActivityServiceConnectionsHolder still owns a connection.
+            var destroyed=false
+            try{
+                val closing=mutableSetOf<MainActivity>()
+                main{MixerSession.stop(c);controller?.let{it.pause();it.clearMediaItems()}
+                    launched?.let{closing.add(it)}
+                    for(stage in listOf(Stage.CREATED,Stage.STARTED,Stage.RESUMED,Stage.PAUSED,Stage.STOPPED)){
+                        closing.addAll(ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(stage).filterIsInstance<MainActivity>())
+                    }
+                    closing.filterNot{it.isDestroyed}.forEach{it.finish()}
+                }
+                await("Previous activity did not finish before controller teardown"){closing.all{it.isDestroyed}}
+                destroyed=true
+            }finally{
+                main{future?.let{MediaController.releaseFuture(it)}}
+                inst.waitForIdleSync()
             }
             lib.edit().apply{if(old==null)remove("tracks")else putString("tracks",old)}.commit()
             cache.edit().remove(uri.toString()).commit()
             mixer.edit().apply{if(asked)putBoolean("asked_notifications",oldAsked)else remove("asked_notifications")}.commit()
             lyricsUi.edit().apply{if(follow)putBoolean("follow",oldFollow)else remove("follow")}.commit()
             wav.delete();second.delete();dir.deleteRecursively()
+            assertTrue("Activity lifecycle teardown did not complete",destroyed)
+        }
+    }
+    @Test fun repeatedActivityAndServiceLifecyclePreservesQueue(){
+        repeat(2){
+            fixture{p->
+                await("Fixture media item unavailable after rebind"){p.mediaItemCount==1&&p.duration>0}
+                lateinit var old:MainActivity
+                main{old=activity()?:error("Activity missing");old.recreate()}
+                await("Activity did not recreate with its controller"){old.isDestroyed&&activity()?.let{it!==old}==true&&button("▶ Слушать микс")!=null}
+                await("External controller lost playback queue during recreation"){p.mediaItemCount==1&&p.duration>0}
+                // Finish the recreated instance as well; fixture owns the initial one.
+                lateinit var fresh:MainActivity
+                main{fresh=activity()?:error("Recreated activity missing");fresh.finish()}
+                await("Recreated activity did not finish"){fresh.isDestroyed}
+            }
         }
     }
     @Test fun continuousLibraryContainsAll300Songs(){
@@ -115,6 +148,8 @@ class MixerLyricsUiAcceptanceTest {
             main{
                 val l=list()!!
                 assertTrue("List should recycle rows instead of constructing 300 views",l.childCount<60)
+                assertFalse("Fast scroll thumb intercepts trailing song menu",l.isFastScrollEnabled)
+                assertFalse(l.isVerticalScrollBarEnabled)
                 assertFalse(texts().any{it.text.toString().contains("Перейти на страницу")})
                 l.setSelection(l.adapter.count-1)
             }
@@ -315,9 +350,15 @@ class MixerLyricsUiAcceptanceTest {
                 field("onlineRows",listOf(AudiusCatalog.Song("QA123","QA independent track","QA","Test",120,true,true,"2026")))
                 a.javaClass.getDeclaredMethod("renderOnlineResults").apply{isAccessible=true}.invoke(a)
             }
-            await("Default online screen prioritizes usable audio"){
+            await("Default online screen keeps recording metadata visible"){
                 val labels=texts().map{it.text.toString()}
-                "QA independent track" in labels&&"Paparazzi (demo)" !in labels&&"Послушать" in labels&&"Скачать" in labels
+                "QA independent track" in labels&&"Paparazzi (demo)" in labels&&"Послушать" in labels&&"Скачать" in labels
+            }
+            capture("online-all-first")
+            click("Только доступное аудио")
+            await("Playable-only filter excludes metadata without an audio source"){
+                val labels=texts().map{it.text.toString()}
+                "QA independent track" in labels&&"Paparazzi (demo)" !in labels
             }
             capture("online-playable-first")
             click("Показать сведения обо всех версиях")

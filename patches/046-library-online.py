@@ -24,11 +24,12 @@ section('    private fun library(){','    /** Snapshot the visible filtered list
     private var libraryPosition=0
     private var libraryOffset=0
     private var libraryKey=""
+    private var libraryPlaybackRefresh:(()->Unit)?=null
     private fun restoreLibraryPane(){
         val pane=libraryPane?:return
         libraryList?.let{list->libraryPosition=list.firstVisiblePosition;libraryOffset=list.getChildAt(0)?.top?:0}
         (pane.parent as? ViewGroup)?.removeView(pane)
-        libraryPane=null;libraryList=null
+        libraryPane=null;libraryList=null;libraryPlaybackRefresh=null
         mainScroll.visibility=View.VISIBLE
     }
     private fun librarySortNames()=listOf(if(selectedPlaylist==null)"Сначала добавленные" else "Порядок плейлиста","Название: А–Я / A–Z","Исполнитель: А–Я / A–Z","Последние добавленные","Название: Я–А / Z–A")
@@ -66,25 +67,37 @@ section('    private fun library(){','    /** Snapshot the visible filtered list
             contentDescription="Список песен"
             divider=null;dividerHeight=dp(6)
             isVerticalScrollBarEnabled=true
-            isFastScrollEnabled=true
+            isFastScrollEnabled=false
+            isVerticalScrollBarEnabled=false
             isFastScrollAlwaysVisible=false
             cacheColorHint=Color.TRANSPARENT
             setItemsCanFocus(true)
-            setPadding(0,0,dp(8),dp(6));clipToPadding=false
+            setPadding(0,0,0,dp(6));clipToPadding=false
         }
         pane.addView(list,LinearLayout.LayoutParams(-1,0,1f));libraryList=list
         list.emptyView=empty
-        data class Row(val root:LinearLayout,val title:TextView,val artist:TextView,val match:TextView,val names:LinearLayout,val favorite:android.widget.ImageButton,val more:android.widget.ImageButton)
+        data class Row(val root:LinearLayout,val title:TextView,val artist:TextView,val match:TextView,val names:LinearLayout,val favorite:android.widget.ImageButton,val more:android.widget.ImageButton,val indicator:ImageView)
         var songs=listOf<Track>();var matches=emptyMap<String,LibrarySearch.Match<Track>>()
         lateinit var fill:()->Unit
+        fun playbackRow(h:Row,t:Track){
+            val active=current()?.let{it.uri==t.uri||it.group==t.uri}==true
+            h.root.background=rounded(if(active)0xff302842.toInt() else Color.TRANSPARENT,12)
+            h.title.setTextColor(if(active)accent else Color.WHITE)
+            h.indicator.setImageResource(if(active&&controller?.isPlaying==true)R.drawable.remix_playing else R.drawable.remix_music)
+            h.indicator.setColorFilter(if(active)accent else muted)
+            h.indicator.contentDescription=if(active)if(controller?.isPlaying==true)"Сейчас играет" else "Текущая песня" else null
+            h.root.isActivated=active
+        }
         val adapter=object:android.widget.BaseAdapter(){
             override fun getCount()=songs.size
             override fun getItem(position:Int)=songs[position]
             override fun getItemId(position:Int)=position.toLong()
             override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
                 val h=convertView?.tag as? Row?:run{
-                    val r=row();r.background=rounded(surface,14)
-                    val names=column();val title=label("",16,Color.WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
+                    val r=row();r.background=rounded(Color.TRANSPARENT,12);r.gravity=Gravity.CENTER_VERTICAL;r.minimumHeight=dp(64);r.setPadding(dp(6),dp(4),dp(2),dp(4))
+                    val indicator=ImageView(this@MainActivity).apply{scaleType=ImageView.ScaleType.CENTER_INSIDE;setPadding(dp(7),dp(7),dp(7),dp(7));layoutParams=LinearLayout.LayoutParams(dp(36),dp(40))}
+                    r.addView(indicator)
+                    val names=column();val title=label("",14,Color.WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
                     val artist=label("",12,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
                     val match=label("",12,accent).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
                     names.addView(title);names.addView(artist);names.addView(match);r.addView(names,weight())
@@ -95,13 +108,16 @@ section('    private fun library(){','    /** Snapshot the visible filtered list
                     }
                     val favorite=action("Избранное");val more=action("Действия с песней")
                     more.setImageResource(R.drawable.remix_more);r.addView(favorite);r.addView(more)
-                    Row(r,title,artist,match,names,favorite,more).also{r.tag=it}
+                    Row(r,title,artist,match,names,favorite,more,indicator).also{r.tag=it}
                 }
                 val t=getItem(position)
                 val found=matches[t.uri]?.takeIf{!it.originalMatches}?.versions.orEmpty()
-                h.title.text=t.title
+                val display=LyricsMatch.query(t.title,t.artist)
+                h.title.text=display.title.ifBlank{t.title}
                 val versions=libraryIndex.versions(t.uri).size
-                h.artist.text=if(versions>1)t.artist+" · "+versions+" версии" else t.artist
+                val artist=display.artist.ifBlank{"Исполнитель неизвестен"}
+                h.artist.text=if(versions>1)artist+" · "+versions+" версии" else artist
+                playbackRow(h,t)
                 h.match.visibility=if(found.isEmpty())View.GONE else View.VISIBLE
                 h.match.text=if(found.isEmpty())"" else "Совпадения: "+found.take(3).joinToString(" · "){it.title}+(if(found.size>3)" · +"+(found.size-3) else "")
                 val playTrack={
@@ -112,7 +128,7 @@ section('    private fun library(){','    /** Snapshot the visible filtered list
                     }
                     Unit
                 }
-                h.root.setOnClickListener{playTrack()};h.names.setOnClickListener{playTrack()}
+                h.root.setOnClickListener{playTrack()};h.names.setOnClickListener{playTrack()};h.indicator.setOnClickListener{playTrack()}
                 h.favorite.setImageResource(if(t.favorite)R.drawable.remix_heart_on else R.drawable.remix_heart)
                 h.favorite.contentDescription=if(t.favorite)"Убрать из избранного" else "В избранное"
                 h.favorite.setOnClickListener{libraryIndex.get(t.uri)?.let{live->live.favorite=!live.favorite;save();fill()}}
@@ -121,6 +137,18 @@ section('    private fun library(){','    /** Snapshot the visible filtered list
             }
         }
         list.adapter=adapter
+        var lastPlayback:Pair<String?,Boolean>?=null
+        libraryPlaybackRefresh={
+            val state=current()?.uri to (controller?.isPlaying==true)
+            if(lastPlayback!=state){
+                lastPlayback=state
+                for(i in 0 until list.childCount){
+                    val h=list.getChildAt(i)?.tag as? Row?:continue
+                    val t=songs.getOrNull(list.firstVisiblePosition+i)?:continue
+                    playbackRow(h,t)
+                }
+            }
+        }
         fill={
             val key=listOf(query,onlyFavorites.toString(),selectedPlaylist.orEmpty(),categoryMode.toString(),category.orEmpty(),sortMode.toString()).joinToString("\u0000")
             val same=key==libraryKey

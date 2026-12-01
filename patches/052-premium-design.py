@@ -48,8 +48,12 @@ vector('widget_battery_case','M4,8 Q4,4 8,4 H16 Q20,4 20,8 V17 Q20,21 16,21 H8 Q
 vector('widget_battery_single',icons['audio_output'][0],size=19,color='#FFF4F0FF',stroke=1.5)
 palettes=[('171421','282036','D0BDFF'),('101115','22242A','F1F1F3'),('0C1C29','17344A','87D8FF'),('0F201C','1B382F','A1EAC7'),('241A12','3B2A1D','FFD29A'),('251620','3C2331','FFB9D2')]
 for i,(base,edge,accent) in enumerate(palettes):
-    (draw/f'widget_theme_{i}.xml').write_text(f'<shape xmlns:android="{A}" android:shape="rectangle"><gradient android:angle="270" android:startColor="#FF{edge}" android:endColor="#FF{base}"/><corners android:radius="22dp"/><stroke android:width="1dp" android:color="#44{accent}"/></shape>')
+    (draw/f'widget_theme_{i}.xml').write_text(f'<shape xmlns:android="{A}" android:shape="rectangle"><solid android:color="#FF{base}"/><corners android:radius="22dp"/></shape>')
     (draw/f'widget_chip_{i}.xml').write_text(f'<shape xmlns:android="{A}" android:shape="rectangle"><solid android:color="#FF{edge}"/><corners android:radius="12dp"/></shape>')
+    # Solid, round play control with a palette-appropriate dark transport glyph.
+    (draw/f'widget_play_bg_{i}.xml').write_text(f'<shape xmlns:android="{A}" android:shape="rectangle"><solid android:color="#FF{accent}"/><corners android:radius="24dp"/></shape>')
+    vector('widget_play_'+str(i),icons['play'][0],True,color='#FF'+base)
+    vector('widget_pause_'+str(i),icons['pause'][0],True,color='#FF'+base)
     (draw/f'widget_active_{i}.xml').write_text(f'<shape xmlns:android="{A}" android:shape="rectangle"><solid android:color="#FF{accent}"/><corners android:radius="12dp"/></shape>')
 # Use the same premium vector transport icons in all existing home-widget layouts.
 for file in (res/'layout').glob('*pulse_widget*.xml'):
@@ -57,6 +61,8 @@ for file in (res/'layout').glob('*pulse_widget*.xml'):
     setv(layout,id='@+id/widget_root',background='@drawable/widget_theme_0')
     for n,icon in [('widget_prev','previous'),('widget_play','play'),('widget_next','next')]:
         setv(find(layout,n),src='@drawable/remix_'+icon)
+    setv(find(layout,'widget_title'),fontFamily='sans-serif-medium',includeFontPadding='false')
+    setv(find(layout,'widget_artist'),fontFamily='sans-serif',includeFontPadding='false')
     single=find(layout,'widget_quarter');setv(single,drawableStart='@drawable/widget_battery_single',drawablePadding='3dp',text='—%',layout_width='60dp',layout_height='28dp')
     # The progress bar is neutral; palette accent is used in selected chips and text.
     setv(find(layout,'widget_progress'),progressTint='#FFF5F2FF',progressBackgroundTint='#55FFFFFF')
@@ -136,8 +142,8 @@ edit(p,'val v=RemoteViews(context.packageName,if(expanded)R.layout.pulse_widget_
                 else->R.layout.pulse_widget_expanded
             }
             val v=RemoteViews(context.packageName,layout)''')
-edit(p,'            val flags=PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT','            v.setInt(R.id.widget_root,"setBackgroundResource",backgrounds[config.palette])\n            v.setTextColor(R.id.widget_title,textColor);v.setTextColor(R.id.widget_artist,mutedColor)\n            v.setInt(R.id.widget_play,"setBackgroundResource",chips[config.palette])\n            v.setTextColor(R.id.widget_quarter,accentColor)\n            if(android.os.Build.VERSION.SDK_INT>=31){v.setColorStateList(R.id.widget_progress,\"setProgressTintList\",android.content.res.ColorStateList.valueOf(accentColor))}\n            val flags=PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT')
-edit(p,'if(s.playing)android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play','if(s.playing)R.drawable.remix_pause else R.drawable.remix_play')
+edit(p,'            val flags=PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT','            v.setInt(R.id.widget_root,"setBackgroundResource",backgrounds[config.palette])\n            v.setTextColor(R.id.widget_title,textColor);v.setTextColor(R.id.widget_artist,mutedColor)\n            v.setInt(R.id.widget_play,"setBackgroundResource",intArrayOf(R.drawable.widget_play_bg_0,R.drawable.widget_play_bg_1,R.drawable.widget_play_bg_2,R.drawable.widget_play_bg_3,R.drawable.widget_play_bg_4,R.drawable.widget_play_bg_5)[config.palette])\n            v.setTextColor(R.id.widget_quarter,accentColor)\n            if(android.os.Build.VERSION.SDK_INT>=31){v.setColorStateList(R.id.widget_progress,\"setProgressTintList\",android.content.res.ColorStateList.valueOf(accentColor))}\n            val flags=PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT')
+edit(p,'if(s.playing)android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play','if(s.playing)intArrayOf(R.drawable.widget_pause_0,R.drawable.widget_pause_1,R.drawable.widget_pause_2,R.drawable.widget_pause_3,R.drawable.widget_pause_4,R.drawable.widget_pause_5)[config.palette] else intArrayOf(R.drawable.widget_play_0,R.drawable.widget_play_1,R.drawable.widget_play_2,R.drawable.widget_play_3,R.drawable.widget_play_4,R.drawable.widget_play_5)[config.palette]')
 edit(p,'visible(R.id.widget_art,expanded)','visible(R.id.widget_art,rows.art)')
 edit(p,'visible(R.id.widget_artist,expanded&&!largeText)','visible(R.id.widget_artist,rows.artist&&!largeText)')
 edit(p,'visible(R.id.widget_effects,expanded&&s.ready);visible(R.id.widget_studio,studio&&s.ready);visible(R.id.widget_detail,expanded)','visible(R.id.widget_effects,rows.effects&&s.ready);visible(R.id.widget_studio,rows.studio&&s.ready);visible(R.id.widget_detail,expanded&&(rows.seek||rows.battery))')
