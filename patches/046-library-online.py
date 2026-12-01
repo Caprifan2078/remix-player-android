@@ -44,6 +44,7 @@ section('    private fun library(){','    /** Snapshot the visible filtered list
         mainScroll.visibility=View.GONE
         root.addView(pane,slot,LinearLayout.LayoutParams(-1,0,1f))
         libraryPane=pane
+        pane.addView(label("Моя музыка",20,Color.WHITE,true))
         val searchRow=row()
         val search=EditText(this).apply{hint="Поиск музыки";contentDescription="Поиск по песне, исполнителю, альбому или ремиксу";setSingleLine();setText(query)}
         searchRow.addView(search,weight());searchRow.addView(iconButton(R.drawable.remix_filter,"Фильтры и инструменты"){libraryMenu()});pane.addView(searchRow)
