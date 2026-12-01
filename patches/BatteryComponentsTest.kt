@@ -1,0 +1,21 @@
+package app.remix.player
+fun main(){
+    val b=BatteryComponents
+    fun s(id:Int?,p:Int?)=BatteryComponents.Sample(id,p)
+    val d=byteArrayOf(4,0,0xad.toByte(),0x27,1,0x0d,1)
+    check(b.description(d)==b.LEFT)
+    check(b.description(d.copyOf(6))==null)
+    check(b.description(d.copyOf().apply{this[4]=2})==null)
+    val full=b.combine(listOf(s(b.RIGHT,82),s(b.MAIN,43),s(b.LEFT,91)))
+    check(full.split&&full.left==91&&full.right==82&&full.case==43&&full.single==null)
+    check(full.compact()=="Л 91% · П 82% · К 43%")
+    check(b.combine(listOf(s(b.MAIN,70))).single==70)
+    check(b.combine(listOf(s(null,50))).single==50)
+    check(b.combine(listOf(s(null,40),s(null,50))).known()==false)
+    check(b.combine(listOf(s(b.LEFT,50),s(b.MAIN,70))).case==null)
+    check(b.combine(listOf(s(b.LEFT,70),s(b.LEFT,80),s(b.RIGHT,90))).left==null)
+    check(b.combine(listOf(s(b.LEFT,101),s(b.RIGHT,0))).right==0)
+    check(b.combine(emptyList()).compact()=="—%")
+    repeat(1000){n->check(b.combine(listOf(s(b.LEFT,91),s(b.MAIN,43),s(b.RIGHT,82)).shuffled(kotlin.random.Random(n)))==full)}
+    println("PASS: named battery components, missing/duplicate values, single battery and 1000 reordered readings")
+}

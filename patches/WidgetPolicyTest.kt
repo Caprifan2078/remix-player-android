@@ -7,7 +7,7 @@ fun main(){
     check(WidgetPolicy.size(280,207)==WidgetPolicy.Size.MIX)
     check(WidgetPolicy.size(500,64)==WidgetPolicy.Size.COMPACT)
     check(WidgetPolicy.selection("fast","Оригинал")=="Sped Up + Bass")
-    check(WidgetPolicy.selection("fast","Sped Up + Bass")=="Оригинал")
+    check(WidgetPolicy.selection("fast","Sped Up + Bass")=="Sped Up + Bass")
     check(WidgetPolicy.selection("reset","Nightcore")=="Оригинал")
     check(WidgetPolicy.selection("unknown","Оригинал")==null)
     val random=kotlin.random.Random(42)

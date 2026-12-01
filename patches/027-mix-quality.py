@@ -11,14 +11,14 @@ new='''        if(!radio){
                 val scores=Array(n){DoubleArray(n)}
                 for(i in 0 until n)for(j in i+1 until n){val d=distance(result[i],result[j]);scores[i][j]=d;scores[j][i]=d}
                 val order=IntArray(n){it}
-                repeat(8){
+                for(pass in 0 until 8){
                     var best=1e-9;var left=-1;var right=-1
                     for(i in 1 until n-1)for(j in i+1 until n){
                         val a=order[i-1];val b=order[i];val c=order[j]
                         val gain=scores[a][b]-scores[a][c]+if(j+1<n){val d=order[j+1];scores[c][d]-scores[b][d]}else 0.0
                         if(gain>best){best=gain;left=i;right=j}
                     }
-                    if(left<0)return@repeat
+                    if(left<0)break
                     while(left<right){val t=order[left];order[left]=order[right];order[right]=t;left++;right--}
                 }
                 val optimized=order.map{result[it]};result.clear();result.addAll(optimized)

@@ -6,7 +6,7 @@ manifest=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot(); a='{http:/
 checks={
 'Android: 48dp default button target': 'minHeight=dp(48);minimumHeight=dp(48);setPadding' in m,
 'Android: four transport accessibility names': all(s in m for s in ['Случайный порядок воспроизведения','Предыдущая композиция','Следующая композиция','Режим повтора']),
-'Android: playback row target 48dp': 'now.minimumHeight=dp(48)' in m,
+'Android: playback metadata target 48dp': all(x in m for x in ['miniInfo.minimumHeight=dp(48)','miniInfo.setOnClickListener','miniInfo.contentDescription="Открыть экран воспроизведения"']),
 'Android: explicit icon': app.get(a+'icon')=='@drawable/ic_remix' and (root/'app/src/main/res/drawable/ic_remix.xml').is_file(),
 'MASVS: cleartext disabled':app.get(a+'usesCleartextTraffic')=='false',
 'MASVS: cloud backup disabled':app.get(a+'allowBackup')=='false',

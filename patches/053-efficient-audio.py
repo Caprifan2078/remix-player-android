@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Avoid redundant PCM processing, preserve outputs on failures, reserve active EQ peak margin."""
+from pathlib import Path
+import sys,shutil
+root=Path(sys.argv[1]);src=root/'app/src/main/java/app/remix/player'
+def edit(path,a,b):
+    s=path.read_text();assert s.count(a)==1,(path.name,a[:120],s.count(a));path.write_text(s.replace(a,b))
+shutil.copyfile(Path(__file__).parent/'AudioPassPolicy.kt',src/'AudioPassPolicy.kt')
+edit(root/'tests/run-core.sh','AudioCore,Tempo,','AudioCore,AudioPassPolicy,Tempo,')
+p=src/'PlaybackService.kt'
+# Only the PCM effect chain is bypassed. Media3 speed/pitch and its other processors still run.
+# Patch 034 already introduced the DSP bypass. Reuse its exact post-patch state.
+edit(p,'val needsDsp=p.bass!=0f||p.room!=0f||p.pan!=0f||p.drive!=0f||p.muffled!=0f','val needsDsp=AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled)')
+# Quantize safely after active processing, keeping the transparent path byte-identical.
+edit(p,'out.putShort((b[c]*32768).roundToInt().coerceIn(-32768,32767).toShort())','out.putShort(AudioPassPolicy.pcm16(b[c]))')
+# Crossfade old and new effect output on the audio thread, including wet-to-dry.
+edit(p,'    private var lastPreset:Preset?=null',r'''    private var lastPreset:Preset?=null
+    private var fadingDsp:Dsp?=null
+    private var fadingPreset:Preset?=null
+    private var fadeRemaining=0
+    private var fadeTotal=0
+    private var fadeFrame=FloatArray(0)''')
+edit(p,'dsp=null;lastPreset=null;eqLevels=null;eq=null','dsp=null;lastPreset=null;eqLevels=null;eq=null;fadingDsp=null;fadingPreset=null;fadeRemaining=0;fadeTotal=AudioPassPolicy.fadeFrames(inputAudioFormat.sampleRate);fadeFrame=FloatArray(a.size)')
+edit(p,'if(lastPreset!==p){lastPreset=p;dsp=if(needsDsp&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}',r'''if(lastPreset!=p){
+            val before=lastPreset
+            if(before!=null&&a.isNotEmpty()&&(dsp!=null||needsDsp)){
+                fadingDsp=dsp;fadingPreset=before;fadeRemaining=fadeTotal
+            }else{fadingDsp=null;fadingPreset=null;fadeRemaining=0}
+            lastPreset=p;dsp=if(needsDsp&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null
+        }''')
+edit(p,'(!needsDsp&&frameEq==null)','(!needsDsp&&frameEq==null&&fadeRemaining==0)')
+edit(p,'if(d!=null)d.frame(a,b,p)else a.copyInto(b); frameEq?.frame(b);',r'''if(d!=null)d.frame(a,b,p)else a.copyInto(b);
+                if(fadeRemaining>0){
+                    val old=fadingDsp;val previous=fadingPreset
+                    if(old!=null&&previous!=null)old.frame(a,fadeFrame,previous)else a.copyInto(fadeFrame)
+                    val w=AudioPassPolicy.fadeWeight(fadeRemaining,fadeTotal)
+                    for(c in b.indices)b[c]=AudioPassPolicy.blend(fadeFrame[c],b[c],w)
+                    fadeRemaining--
+                    if(fadeRemaining==0){fadingDsp=null;fadingPreset=null}
+                }
+                frameEq?.frame(b);''')
+p=src/'PlayerExtras.kt'
+edit(p,'val target=if(peak>1f)1f/peak else 1f','val target=if(filters.isEmpty())1f else AudioPassPolicy.eqPeakGain(peak)')
+p=src/'EffectRender.kt'
+edit(p,'    fun render(raw:File,output:File,preset:Preset,progress:(Int)->Unit={}) {\n        require(raw.canonicalFile!=output.canonicalFile&&raw.length()>0&&raw.length()%4==0L)',r'''    fun render(raw:File,output:File,preset:Preset,progress:(Int)->Unit={}) {
+        require(raw.canonicalFile!=output.canonicalFile&&raw.length()>0&&raw.length()%4==0L)
+        // The existing destination remains intact on cancellation or render failure.
+        SafeTransitionOutput.write(output){temp->
+            renderTo(raw,temp,preset){n->if(n<100)progress(n)}
+            check(!Thread.currentThread().isInterrupted){"Отменено"}
+            check(temp.length()==outputBytes(raw.length()/4,preset)){"Неверная длина экспорта"}
+            temp.length()
+        }
+        progress(100)
+    }
+    private fun renderTo(raw:File,output:File,preset:Preset,progress:(Int)->Unit) {''')
+edit(p,'        val frames=raw.length()/4;val pitched=(frames/pitch).roundToLong().coerceAtLeast(1)',r'''        val frames=raw.length()/4
+        if(AudioPassPolicy.directOffline(preset.speed,preset.pitch)){
+            require(output.absoluteFile.parentFile!!.usableSpace>raw.length()+44+32L*1024*1024){"Недостаточно места"}
+            val active=AudioPassPolicy.needsEffects(preset.bass,preset.room,preset.pan,preset.drive,preset.muffled)
+            raw.inputStream().buffered(65536).use{input->output.outputStream().buffered(65536).use{out->
+                StemCore.header(out,frames)
+                if(!active){
+                    // Exact signed PCM bytes, no quantization or identity resampling.
+                    PcmBlockCopy.copy(input,out,frames,0){n->notify((n*100/frames).toInt())}
+                }else{
+                    val dsp=Dsp(44100,2);val frame=FloatArray(2);val result=FloatArray(2)
+                    for(i in 0 until frames){
+                        if(i%8192L==0L){check(!Thread.currentThread().isInterrupted);notify((i*100/frames).toInt())}
+                        for(c in 0..1)frame[c]=StemCore.readShort(input)/32768f
+                        dsp.frame(frame,result,preset)
+                        for(x in result)StemCore.writeShort(out,AudioPassPolicy.pcm16(x))
+                    }
+                }
+            }}
+            notify(100);return
+        }
+        val pitched=(frames/pitch).roundToLong().coerceAtLeast(1)''')
+# Existing audio processor test now asserts unchanged PCM for EVERY preset
+# without spectral/spatial effects, including pitch/speed-only.
+p=root/'app/src/androidTest/java/app/remix/player/PlaybackInstrumentedTest.kt'
+edit(p,'if(preset.bass==0f&&preset.room==0f&&preset.pan==0f&&preset.drive==0f&&preset.muffled==0f)assertArrayEquals("Unprocessed PCM changed",original,bytes)','if(!AudioPassPolicy.needsEffects(preset.bass,preset.room,preset.pan,preset.drive,preset.muffled))assertArrayEquals("Transparent PCM path changed: "+preset.name,original,bytes)')
+# Exercise actual processor state across buffers, not only the mathematical ramp.
+edit(p,'        }finally{p.reset();Presets.active=previous;EqualizerSettings.set(eq)}',r'''            Presets.active=Presets.all.first()
+            p.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(44100,2,androidx.media3.common.C.ENCODING_PCM_16BIT))
+            p.flush()
+            fun block(frames:Int):ShortArray{
+                val buffer=java.nio.ByteBuffer.allocateDirect(frames*4).order(java.nio.ByteOrder.nativeOrder())
+                repeat(frames){buffer.putShort(10000.toShort());buffer.putShort((-4000).toShort())}
+                buffer.flip();p.queueInput(buffer)
+                val result=p.getOutput().order(java.nio.ByteOrder.nativeOrder())
+                assertEquals(frames*4,result.remaining())
+                return ShortArray(frames*2){result.short}
+            }
+            assertEquals(10000,block(64)[0].toInt())
+            Presets.active=Preset("QA fade",bass=.9f)
+            val entering=block(128)
+            assertEquals("Transition should start at dry signal",10000,entering[0].toInt())
+            assertEquals(-4000,entering[1].toInt())
+            val wet=block(512)
+            assertTrue("Bass DSP must actually change the signal",wet[wet.size-2].toInt()!=10000)
+            Presets.active=Presets.all.first()
+            val leaving=block(512)
+            assertEquals("Transition returns to exact dry PCM",10000,leaving[leaving.size-2].toInt())
+            assertEquals(-4000,leaving.last().toInt())
+            assertTrue(block(64).withIndex().all{(i,v)->v.toInt()==if(i%2==0)10000 else -4000})
+        }finally{p.reset();Presets.active=previous;EqualizerSettings.set(eq)}''')
+print("PASS: transparent PCM, short effect crossfade, atomic exports and active EQ headroom")

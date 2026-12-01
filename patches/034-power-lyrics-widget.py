@@ -16,11 +16,17 @@ p=src/'AudioCore.kt'
 replace(p,'Preset("Fast Stereo Orbit",1.2f,1.05f,pan=.95f,room=.15f))','''Preset("Fast Stereo Orbit",1.2f,1.05f,pan=.95f,room=.15f),
         Preset("Sped Up + Bass",1.25f,1f,bass=.40f),
         Preset("Nightcore + Bass",1.35f,1.35f,bass=.25f),
-        Preset("Slowed + Bass",.80f,.80f,bass=.50f))''')
+        Preset("Slowed + Bass",.80f,.80f,bass=.50f),
+        Preset("Dreamwave",.92f,1f,room=.28f,muffled=.08f),
+        Preset("Dark Bass",.90f,.85f,bass=.45f),
+        Preset("Club Mix",1.12f,1f,bass=.25f,drive=.12f),
+        Preset("Warm Analog",1f,1f,drive=.08f,muffled=.12f),
+        Preset("Deep Space Motion",.88f,.95f,room=.45f,pan=.25f),
+        Preset("Phonk Drive",1.08f,.95f,bass=.32f,drive=.20f))''')
 p=root/'tests/CoreTest.kt'
-replace(p,'check(Presets.all.size==41)','check(Presets.all.size==44)')
-replace(p,'check(Presets.all.map{it.name}.distinct().size==41)','check(Presets.all.map{it.name}.distinct().size==44)')
-replace(p,'41 presets','44 presets')
+replace(p,'check(Presets.all.size==41)','check(Presets.all.size==50)')
+replace(p,'check(Presets.all.map{it.name}.distinct().size==41)','check(Presets.all.map{it.name}.distinct().size==50)')
+replace(p,'41 presets','50 presets')
 p=src/'PlaybackService.kt'
 replace(p,'dsp=Dsp(inputAudioFormat.sampleRate,a.size);lastPreset=null','dsp=null;lastPreset=null')
 replace(p,'        if(lastPreset!==p){lastPreset=p;dsp=if(a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}','''        val needsDsp=p.bass!=0f||p.room!=0f||p.pan!=0f||p.drive!=0f||p.muffled!=0f
@@ -64,7 +70,7 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
     private fun autoLyricsEnabled()=getSharedPreferences("play_options",MODE_PRIVATE).getBoolean("auto_lyrics",false)
     private fun toggleAutoLyrics(){
         if(autoLyricsEnabled()){getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",false).apply();render();return}
-        android.app.AlertDialog.Builder(this).setTitle("Автопоиск текста").setMessage("При открытии текста пустой песни Pulse один раз запросит LRCLIB по названию, исполнителю и длительности. Аудио не отправляется. В фоне поиск и Whisper не запускаются.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",true).apply();autoLyricAttempted.clear();render()}.show()
+        android.app.AlertDialog.Builder(this).setTitle("Автопоиск текста").setMessage("При открытии пустого текста Remix Player один раз проверит каталог LRCLIB по названию, исполнителю и длительности. Точный текст будет сохранён, остальные совпадения будут предложены внутри плеера. Аудио не отправляется; в фоне поиск не запускается.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",true).apply();autoLyricAttempted.clear();render()}.show()
     }
     private fun maybeAutoLyrics(t:Track){
         if(!autoLyricsEnabled()||lyricsBusy||stemBusy||!uiStarted||rawLyrics(t).isNotBlank()||!autoLyricAttempted.add(t.uri))return
@@ -73,13 +79,21 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
         val seconds=if(MixerSession.active)MixerSession.request?.frames?.div(44100L) else controller?.duration?.takeIf{it>0}?.let{(it*(t.tempoRatio?:1.0)/1000).toLong()}
         val title=original.title;val artist=original.artist;val sourceId=original.uri;val targetId=t.uri;val ratio=t.tempoRatio
         lyricsBusy=true
-        io.execute{val result=runCatching{LyricsLookup.fetch(title,artist,seconds)}
+        io.execute{val result=runCatching{LyricsLookup.automatic(title,artist,seconds)}
             runOnUiThread{if(!isDestroyed){
-                lyricsBusy=false;val raw=result.getOrNull();val target=libraryIndex.get(targetId)
-                if(autoLyricsEnabled()&&raw!=null&&target!=null&&lyricRevision(target)==revision&&rawLyrics(target).isBlank()){
-                    target.lyrics=if(ratio!=null)TimeStretch.lyrics(raw,ratio)else raw
-                    val origin=libraryIndex.get(sourceId);if(origin!=null&&origin.uri!=target.uri&&origin.lyrics==sourceBefore&&origin.lyrics.isBlank())origin.lyrics=raw
-                    save()
+                lyricsBusy=false;val found=result.getOrNull();val target=libraryIndex.get(targetId)
+                if(autoLyricsEnabled()&&found!=null&&target!=null&&lyricSearchCurrent(target,revision)&&rawLyrics(target).isBlank()){
+                    val match=found.match
+                    val ms=lyricSearchTargetMs()
+                    val raw=match?.synced
+                    val advice=match?.let{LyricsMatch.timingAdvice(it.seconds,ms,raw!=null,ratio)}
+                    if(raw!=null&&advice!=null&&LyricsMatch.query(title,artist).artist.isNotBlank()&&(advice.kind==LyricsMatch.TimingKind.SAME_LENGTH||advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)){
+                        target.lyrics=if(advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)TimeStretch.lyrics(raw,advice.ratio!!)else raw
+                        val origin=libraryIndex.get(sourceId);if(origin!=null&&origin.uri!=target.uri&&origin.lyrics==sourceBefore&&origin.lyrics.isBlank())origin.lyrics=raw
+                        save()
+                    }else if(found.suggestions.isNotEmpty()){
+                        showLyricSearchResults(target,revision,title,artist,found.suggestions,found.incomplete)
+                    }
                 }
                 if(screen=="Текст")render()
             }}
@@ -87,4 +101,4 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
     }
     private fun editLyrics(t:Track){''')
 replace(p,'});val raw=rawLyrics(t);body.addView(btn("Редактировать текст / LRC"){editLyrics(t)});','''});maybeAutoLyrics(t);val raw=rawLyrics(t);body.addView(btn("Автопоиск текста: "+if(autoLyricsEnabled())"вкл." else "выкл."){toggleAutoLyrics()});body.addView(btn("Редактировать текст / LRC"){editLyrics(t)});if(raw.isNotBlank()&&!stemBusy)body.addView(btn("Сохранить MP3 с текстом…"){tagMp3(t,raw)});''')
-print('PASS: adaptive playback cadence, exact DSP bypass, three presets, opt-in lyrics lookup, MP3 tag copy and event-driven home widget')
+print('PASS: adaptive playback cadence, exact DSP bypass, nine additional presets, opt-in lyrics lookup, MP3 tag copy and event-driven home widget')

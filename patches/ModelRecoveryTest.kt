@@ -1,6 +1,43 @@
 package app.remix.player
 import java.net.URI
 fun main(){
+ val mibQa39=1024L*1024
+ check(WhisperModelSpec.recommendRussian(1024*mibQa39,false,8*1024*mibQa39,"tiny")==null)
+ check(WhisperModelSpec.recommendRussian(2*1024*mibQa39,false,8*1024*mibQa39,"tiny")?.id=="small")
+ check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,false,0,"base")==null)
+ check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,false,0,"small")?.id=="small")
+ check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,true,8*1024*mibQa39,null)==null)
+ check(!WhisperModelSpec.DecodeProfile(1,false).directPcm)
+ println("PASS: conservative Russian quality recommendation and diagnostic PCM default")
+ for(m in WhisperModelSpec.models){
+  check(m.fixedTemperature("ru",false)==(m.id=="base"))
+  check(!m.fixedTemperature("ru",true)&&!m.fixedTemperature("en",false)&&!m.fixedTemperature("auto",false))
+ }
+ val speech=floatArrayOf(0.2f,-0.2f,0.2f,-0.2f)
+ val original=speech.copyOf()
+ check(WhisperModelSpec.emphasizeSpeech(speech,false)===speech)
+ val shaped=WhisperModelSpec.emphasizeSpeech(speech,true)
+ check(shaped.size==speech.size&&speech.contentEquals(original)&&kotlin.math.abs(shaped[1])>kotlin.math.abs(speech[1]))
+ check(WhisperModelSpec.emphasizeSpeech(FloatArray(32){0.25f},true).all{it==0.25f})
+ check(WhisperModelSpec.emphasizeSpeech(floatArrayOf(-1f,1f,-1f),true).all{kotlin.math.abs(it)<=0.980001f})
+ check(runCatching{WhisperModelSpec.emphasizeSpeech(floatArrayOf(Float.NaN),true)}.isFailure)
+ Thread.currentThread().interrupt()
+ try{check(runCatching{WhisperModelSpec.emphasizeSpeech(speech,true)}.isFailure)}finally{Thread.interrupted()}
+ println("PASS: QA37 emphasis bounds, sample count, cancellation and language-specific Base policy")
+ var attempts=0;val waits=mutableListOf<Long>()
+ check(ModelDnsRetry.run({waits.add(it)}){if(++attempts<3)throw java.net.UnknownHostException("test");42}==42)
+ check(attempts==3&&waits==listOf(2000L,5000L))
+ attempts=0;waits.clear()
+ check(runCatching{ModelDnsRetry.run({waits.add(it)}){attempts++;throw java.net.UnknownHostException("test")}}.exceptionOrNull() is java.net.UnknownHostException)
+ check(attempts==3&&waits.size==2)
+ for(failure in listOf(IllegalArgumentException("checksum"),java.net.SocketTimeoutException("timeout"),javax.net.ssl.SSLException("tls"))){
+  attempts=0;waits.clear();check(runCatching{ModelDnsRetry.run({waits.add(it)}){attempts++;throw failure}}.exceptionOrNull()===failure);check(attempts==1&&waits.isEmpty())
+ }
+ attempts=0;Thread.currentThread().interrupt()
+ try{check(runCatching{ModelDnsRetry.run({error("no delay")}){attempts++}}.isFailure);check(attempts==0)}finally{Thread.interrupted()}
+ attempts=0
+ try{check(runCatching{ModelDnsRetry.run({throw InterruptedException()}){attempts++;throw java.net.UnknownHostException("test")}}.exceptionOrNull() is InterruptedException);check(attempts==1&&Thread.currentThread().isInterrupted)}finally{Thread.interrupted()}
+ println("PASS DNS retries, exhaustion, no retry on integrity/TLS/timeout, cancellation before/during backoff")
  val mb=1024L*1024
  val min=ModelMemoryBudget.MIN_FREE
  val cases=listOf(

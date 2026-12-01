@@ -1,0 +1,30 @@
+package app.remix.player
+fun main(){
+    val source="[ar:Artist]\n[offset:100]\n[00:02.00][00:05.00]<00:02.10>first <00:02.40>word\nuntimed\n[00:09]last\n"
+    val shifted=LyricSync.shift(source,250)!!
+    check(shifted=="[ar:Artist]\n[offset:100]\n[00:02.250][00:05.250]<00:02.350>first <00:02.650>word\nuntimed\n[00:09.250]last\n"){shifted}
+    check(LyricSync.shift("[00:00.100]<00:00.200>one",-300)=="[00:00.000]<00:00.000>one")
+    check(LyricSync.shift("plain",100)==null)
+    check(LyricSync.shift(source,120001)==null)
+    check(LyricSync.shift("[1440:00.000]end",1)==null)
+    val session=LyricSync.Session(listOf("Привет,  мир!","One two"),10000)
+    check(session.total==4&&session.nextWord=="Привет,"&&session.currentLine=="Привет,  мир!")
+    check(!session.mark(-1)&&!session.mark(10001)&&session.build()==null)
+    check(session.mark(100)&&!session.mark(100)&&!session.mark(99)&&session.mark(400))
+    check(session.undo()==400L&&session.nextWord=="мир!"&&session.mark(500))
+    check(session.mark(900)&&session.mark(1000)&&!session.mark(1200))
+    check(session.build()=="[00:00.100]<00:00.100>Привет,  <00:00.500>мир!\n[00:00.900]<00:00.900>One <00:01.000>two")
+    val ref="[ar:QA]\n[00:01.000]Hello, world!\n[00:04.000]Missing word\n[00:07.000]<00:07.100>Already <00:07.200>timed"
+    fun w(t:Long,s:String)=LyricSync.MeasuredWord(t,s)
+    val measured=listOf(w(1100,"hello"),w(1400,"WORLD"),w(4200,"missing"),w(7100,"already"),w(7200,"timed"))
+    val enriched=LyricSync.enrich(ref,measured)!!
+    check(enriched.lines==1&&enriched.words==2)
+    check(enriched.raw=="[ar:QA]\n[00:01.000]<00:01.100>Hello, <00:01.400>world!\n[00:04.000]Missing word\n[00:07.000]<00:07.100>Already <00:07.200>timed"){enriched}
+    check(LyricSync.enrich(ref,measured+listOf(w(1600,"hello"),w(1800,"world")))==null)
+    check(LyricSync.enrich("[offset:200]\n"+ref,measured)==null)
+    check(LyricSync.enrich("[00:01][00:04]Hello world",measured)==null)
+    check(LyricSync.enrich("[00:01]Hello world\n[00:02]next",listOf(w(1100,"hello"),w(2100,"world")))==null)
+    check(LyricSync.enrich("[00:01]Hello world",listOf(w(1100,"hello"),w(1100,"world")))==null)
+    repeat(1000){n->val s=LyricSync.Session(listOf("a b c"),10000);check(s.mark(n.toLong()));check(s.mark(n+1L));check(s.undo()==n+1L);check(s.mark(n+2L));check(s.mark(n+3L));check(s.build()!!.contains(LyricSync.stamp(n+3L)))}
+    println("PASS: timestamp shifts, 1000 manual edit sequences, exact unique measured-word alignment, reject ambiguity and preserve unmatched lines")
+}

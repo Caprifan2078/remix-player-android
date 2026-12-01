@@ -17,6 +17,131 @@ import kotlin.math.sin
 @RunWith(AndroidJUnit4::class)
 class StudioAcceptanceTest {
     private val c=InstrumentationRegistry.getInstrumentation().targetContext
+    @Test fun listeningHistoryPersistsMoreThanTwoThousandTracks(){
+        val c=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val name="qa-history-"+System.nanoTime()+".db"
+        val db=ListeningHistoryDb(c,name)
+        try{
+            db.importRows((0 until 3501).map{ListeningStats.Entry("track"+it,1000L,it.toLong())})
+            db.record("track0",5000,5000)
+            db.importRows(listOf(ListeningStats.Entry("track0",100,100)))
+            assertEquals(3501,db.read().size)
+            assertEquals(6000L,db.read().first{it.id=="track0"}.playedMs)
+            db.close()
+            ListeningHistoryDb(c,name).use{again->
+                assertEquals(3501,again.read().size)
+                assertEquals("track0",again.read().first().id)
+            }
+        }finally{db.close();c.deleteDatabase(name)}
+    }
+    @Test fun onlineCatalogPermissionAndRemixLyrics(){
+        val rows=AudiusCatalog.parse("""{"data":[{"id":"abc","title":"Free","is_downloadable":true,"is_streamable":true,"download_conditions":null},{"id":"def","title":"Gated","is_downloadable":true,"download_conditions":{"purchase":{}}},{"id":"xyz","title":"Denied","is_downloadable":false},{"id":"../bad","title":"Invalid","is_downloadable":true},{"id":"ghi","title":"Access denied","is_downloadable":true,"access":{"download":false}}]}""")
+        assertEquals(4,rows.size)
+        assertEquals(listOf("abc"),rows.filter{it.downloadable}.map{it.id})
+        assertTrue(AudiusCatalog.downloadUrl(rows.first()).endsWith("/abc/download"))
+        assertTrue(runCatching{AudiusCatalog.downloadUrl(rows[1])}.isFailure)
+        for(title in listOf("Песня (Sped Up)","Песня · Nightcore","Песня - Slowed + Reverb","Песня (Remix)")){
+            assertEquals("Песня",LyricsMatch.originalQuery(LyricsMatch.Query(title,"Автор")).title)
+        }
+        assertEquals("The Remix of Love",LyricsMatch.originalQuery(LyricsMatch.Query("The Remix of Love","Author")).title)
+        assertEquals(1.2,LyricsMatch.confirmedRatio(120,100000)!!,0.0001)
+        assertNull(LyricsMatch.confirmedRatio(120,10000))
+        assertNull(LyricsMatch.choose(LyricsMatch.Query("Песня","Автор"),100,listOf(LyricsMatch.Candidate("Песня","Автор",120,true))))
+    }
+    @Test fun directEffectExportsAreExactAndPreservePreviousFiles(){
+        val dir=folder()
+        try{
+            val input=File(dir,"source.pcm")
+            raw(input,88200)
+            val bytes=input.readBytes()
+            val out=File(dir,"direct.wav")
+            EffectRender.render(input,out,Presets.all.first())
+            assertEquals(44L+input.length(),out.length())
+            assertArrayEquals(bytes,out.readBytes().copyOfRange(44,out.length().toInt()))
+            val before=hash(out)
+            val bass=Presets.all.first{it.name=="Bass Boost"}
+            assertTrue(AudioPassPolicy.directOffline(bass.speed,bass.pitch))
+            val failed=runCatching{EffectRender.render(input,out,bass){n->if(n>=1)throw java.io.IOException("QA simulated cancellation")}}
+            assertTrue(failed.isFailure)
+            assertEquals("Existing destination lost on interrupted export",before,hash(out))
+            assertTrue(dir.listFiles()!!.none{it.name.endsWith(".part")||it.name.startsWith("pitch-")||it.name.startsWith("stretch-")})
+            EffectRender.render(input,out,bass)
+            assertEquals(44L+input.length(),out.length())
+            assertNotEquals(before,hash(out))
+            assertArrayEquals(bytes,input.readBytes())
+            val eq=GraphicEq(44100,2,List(10){12f})
+            val frame=FloatArray(2)
+            repeat(44100){i->
+                frame[0]=(.99*sin(2*Math.PI*750*i/44100)).toFloat()
+                frame[1]=frame[0]*.37f
+                eq.frame(frame)
+                assertTrue(frame.all{it.isFinite()&&kotlin.math.abs(it)<=AudioPassPolicy.EQ_CEILING+1e-6f})
+                assertTrue(kotlin.math.abs(frame[1]-frame[0]*.37f)<2e-6f)
+            }
+        }finally{dir.deleteRecursively()}
+    }
+    @Test fun widgetPalettesFormatsAndPrefsAreIndependent(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ids=listOf(-1001,-1002)
+        val a=WidgetAppearance.Config(2,WidgetAppearance.Format.COVER,false,true)
+        val b=WidgetAppearance.Config(4,WidgetAppearance.Format.BATTERY,true,false)
+        try{
+            assertTrue(WidgetAppearanceStore.write(c,ids[0],a))
+            assertTrue(WidgetAppearanceStore.write(c,ids[1],b))
+            assertEquals(a,WidgetAppearanceStore.read(c,ids[0]))
+            assertEquals(b,WidgetAppearanceStore.read(c,ids[1]))
+            inst.runOnMainSync{
+                for((width,height) in listOf(180 to 64,230 to 160,280 to 208)){
+                    for(palette in WidgetAppearance.palettes.indices)for(format in WidgetAppearance.Format.values()){
+                        val config=WidgetAppearance.Config(palette,format)
+                        val view=PulseWidget.testAppearance(c,width,height,config).apply(c,android.widget.FrameLayout(c))
+                        val density=c.resources.displayMetrics.density
+                        view.measure(android.view.View.MeasureSpec.makeMeasureSpec((width*density).toInt(),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec((height*density).toInt(),android.view.View.MeasureSpec.EXACTLY))
+                        view.layout(0,0,view.measuredWidth,view.measuredHeight)
+                        val title=view.findViewById<android.widget.TextView>(R.id.widget_title)
+                        assertTrue("Palette $palette format $format",title.width>0&&title.height>0)
+                        assertEquals(android.graphics.Color.parseColor(WidgetAppearance.palettes[palette].text),title.currentTextColor)
+                        val rows=WidgetAppearance.rows(config,width>=230&&height>=160,width>=280&&height>=208)
+                        for((id,visible) in listOf(R.id.widget_art to rows.art,R.id.widget_progress to rows.seek,R.id.widget_effects to rows.effects,R.id.widget_battery_parts to rows.battery,R.id.widget_studio to rows.studio)){
+                            val item=view.findViewById<android.view.View>(id)
+                            assertEquals("Palette $palette format $format id $id",if(visible)android.view.View.VISIBLE else android.view.View.GONE,item.visibility)
+                            if(visible){
+                                val rect=android.graphics.Rect(0,0,item.width,item.height)
+                                (view as android.view.ViewGroup).offsetDescendantRectToMyCoords(item,rect)
+                                assertTrue("Visible widget row is clipped: $format $width x $height",item.width>0&&item.height>0&&android.graphics.Rect(0,0,view.width,view.height).contains(rect))
+                            }
+                        }
+                    }
+                }
+            }
+        }finally{ids.forEach{WidgetAppearanceStore.remove(c,it)}}
+        assertEquals(WidgetAppearance.Config(),WidgetAppearanceStore.read(c,ids[0]))
+    }
+    @Test fun expandedWidgetLargeFontPreservesAccessibleMetadata(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            for(scale in listOf(1f,1.3f,1.5f,2f)){
+                val cfg=android.content.res.Configuration(c.resources.configuration).apply{fontScale=scale}
+                val context=c.createConfigurationContext(cfg)
+                for((width,height) in listOf(230 to 160,280 to 208)){
+                    val view=PulseWidget.testView(context,width,height).apply(context,android.widget.FrameLayout(context))
+                    val title=view.findViewById<android.widget.TextView>(R.id.widget_title)
+                    val artist=view.findViewById<android.widget.TextView>(R.id.widget_artist)
+                    assertEquals("QA Track",title.text.toString())
+                    assertEquals("QA Track · QA Artist · Nightcore + Bass",title.contentDescription.toString())
+                    assertEquals(if(scale>=1.3f)android.view.View.GONE else android.view.View.VISIBLE,artist.visibility)
+                    val density=context.resources.displayMetrics.density
+                    view.measure(android.view.View.MeasureSpec.makeMeasureSpec((width*density).toInt(),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec((height*density).toInt(),android.view.View.MeasureSpec.EXACTLY))
+                    view.layout(0,0,view.measuredWidth,view.measuredHeight)
+                    assertTrue("fontScale=$scale title empty",title.width>0&&title.height>0)
+                    val rect=android.graphics.Rect(0,0,title.width,title.height)
+                    (view as android.view.ViewGroup).offsetDescendantRectToMyCoords(title,rect)
+                    assertTrue("fontScale=$scale title outside root",android.graphics.Rect(0,0,view.width,view.height).contains(rect))
+                }
+            }
+        }
+    }
+
     private fun folder()=File(File(c.filesDir,"mixes").apply{mkdirs()},"qa-studio-"+java.util.UUID.randomUUID()).apply{check(mkdirs())}
     private fun raw(f:File,n:Int=44100,freq:Double=440.0){
         f.outputStream().buffered().use{w->repeat(n){i->val v=(sin(2*Math.PI*i*freq/44100)*4000).toInt().toShort();StemCore.writeShort(w,v);StemCore.writeShort(w,(-v).toShort())}}
@@ -57,7 +182,7 @@ class StudioAcceptanceTest {
             val input=File(dir,"input.pcm");raw(input,22050);val expected=hash(input)
             val inst=InstrumentationRegistry.getInstrumentation()
             inst.runOnMainSync{
-                for((width,height) in listOf(120 to 64,230 to 160,280 to 208)){
+                for((width,height) in listOf(120 to 64,180 to 64,230 to 160,280 to 208)){
                     val view=PulseWidget.testView(c,width,height).apply(c,android.widget.FrameLayout(c))
                     assertEquals("QA Track",view.findViewById<android.widget.TextView>(R.id.widget_title).text.toString())
                     assertEquals(if(width>=230&&height>=160)android.view.View.VISIBLE else android.view.View.GONE,view.findViewById<android.view.View>(R.id.widget_effects).visibility)
@@ -66,13 +191,34 @@ class StudioAcceptanceTest {
                     view.measure(android.view.View.MeasureSpec.makeMeasureSpec((width*density).toInt(),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec((height*density).toInt(),android.view.View.MeasureSpec.EXACTLY))
                     view.layout(0,0,view.measuredWidth,view.measuredHeight)
                     assertTrue(view.findViewById<android.view.View>(R.id.widget_play).width>0)
+                    // Check every visible control, including nested buttons, against root bounds.
+                    val controls=listOf(R.id.widget_battery_left,R.id.widget_battery_right,R.id.widget_battery_case,R.id.widget_seek_0,R.id.widget_seek_1,R.id.widget_seek_2,R.id.widget_seek_3,R.id.widget_seek_4,R.id.widget_progress,R.id.widget_art,R.id.widget_title,R.id.widget_artist,R.id.widget_prev,R.id.widget_play,R.id.widget_next,R.id.widget_back10,R.id.widget_quarter,R.id.widget_middle,R.id.widget_threequarters,R.id.widget_forward10,R.id.widget_speed80,R.id.widget_speed100,R.id.widget_speed125,R.id.widget_speed150,R.id.widget_fast,R.id.widget_night,R.id.widget_slow,R.id.widget_edit,R.id.widget_queue)
+                    val group=view as android.view.ViewGroup
+                    val rootBounds=android.graphics.Rect(0,0,view.width,view.height)
+                    val placed=mutableListOf<android.graphics.Rect>()
+                    for(id in controls){
+                        val child=view.findViewById<android.view.View>(id)
+                        var ancestor:android.view.View?=child;var visible=true
+                        while(ancestor!=null){if(ancestor.visibility!=android.view.View.VISIBLE){visible=false;break};if(ancestor===view)break;ancestor=ancestor.parent as? android.view.View}
+                        if(!visible)continue
+                        val bounds=android.graphics.Rect(0,0,child.width,child.height)
+                        group.offsetDescendantRectToMyCoords(child,bounds)
+                        val label=c.resources.getResourceEntryName(id)
+                        assertTrue("$width x $height: $label empty",!bounds.isEmpty)
+                        assertTrue("$width x $height: $label clipped: $bounds",rootBounds.contains(bounds))
+                        assertTrue("$width x $height: $label overlaps another control",placed.none{android.graphics.Rect.intersects(it,bounds)})
+                        placed.add(bounds)
+                    }
                     assertTrue(view.findViewById<android.view.View>(R.id.widget_art) is android.widget.ImageView)
                     assertEquals(if(width>=230&&height>=160)android.view.View.VISIBLE else android.view.View.GONE,view.findViewById<android.view.View>(R.id.widget_detail).visibility)
                     assertNotNull(view.findViewById<android.view.View>(R.id.widget_speed125));assertNotNull(view.findViewById<android.view.View>(R.id.widget_middle))
+                    assertEquals(android.view.View.GONE,view.findViewById<android.view.View>(R.id.widget_middle).visibility)
+                    assertTrue(view.findViewById<android.view.View>(R.id.widget_progress) is android.widget.ProgressBar)
                 }
             }
-            println("PASS Android: three actual RemoteViews layout inflations and size visibility")
-            assertEquals(44,Presets.all.size)
+            println("PASS Android: four actual RemoteViews layout inflations, visibility and non-overlapping control bounds")
+            assertEquals(50,Presets.all.size)
+            assertEquals(50,Presets.all.map{it.name}.distinct().size)
             for((i,preset) in Presets.all.withIndex()){
                 val out=File(dir,"effect.wav");val pcm=File(dir,"decoded.pcm")
                 EffectRender.render(input,out,preset)
@@ -84,7 +230,7 @@ class StudioAcceptanceTest {
             }
             assertEquals(expected,hash(input))
             assertTrue(dir.listFiles()!!.none{it.name.startsWith("pitch-")||it.name.startsWith("stretch-")})
-            println("PASS Android: 44 effect exports + independent MediaCodec WAV decode")
+            println("PASS Android: 50 effect exports + independent MediaCodec WAV decode")
         }finally{dir.deleteRecursively()}
     }
     @androidx.media3.common.util.UnstableApi

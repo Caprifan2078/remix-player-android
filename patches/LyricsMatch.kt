@@ -1,0 +1,164 @@
+package app.remix.player
+
+import java.util.Locale
+
+/** Normalize common filename artifacts without guessing that a remix is an original. */
+internal object LyricsMatch {
+    data class Query(val title:String,val artist:String)
+    private fun clean(s:String)=s.trim()
+        .replace(Regex("(?i)\\.(mp3|flac|wav|m4a|ogg|opus)$"),"")
+        .replace(Regex("(?i)[\\[(]?(?:www[._])?[a-z0-9_-]+\\.(?:com|ru|net|org)[\\])]?")," ")
+        .replace(Regex("(?i)[\\[(]?www_[a-z0-9_-]+_(?:ru|com|net)[\\])]?")," ")
+        .replace('_',' ').replace(Regex("\\s+")," ").trim(' ','-','_')
+    fun query(title:String,artist:String):Query{
+        var t=clean(title)
+        var a=clean(artist).takeUnless{it.lowercase(Locale.ROOT) in setOf("неизвестный исполнитель","unknown artist","unknown","<unknown>","неизвестно")} .orEmpty()
+        val parts=t.split(Regex("\\s+[-–—]\\s+"),limit=2)
+        if(parts.size==2&&parts.all{it.isNotBlank()}){
+            if(a.isBlank()){a=parts[0];t=parts[1]}
+            else if(key(a)==key(parts[0]))t=parts[1]
+        }
+        return Query(t,a)
+    }
+    fun key(s:String)=clean(s).lowercase(Locale.ROOT).replace('ё','е').replace(Regex("[^\\p{L}\\p{N}]+")," ").trim()
+    private val ru="абвгдежзийклмнопрстуфхцчшщъыьэюя"
+    private val latin=listOf("a","b","v","g","d","e","zh","z","i","y","k","l","m","n","o","p","r","s","t","u","f","kh","ts","ch","sh","shch","","y","","e","yu","ya")
+    private fun roman(s:String)=buildString{for(c in key(s)){val i=ru.indexOf(c);append(if(i<0)c.toString() else latin[i])}}
+    private fun cyrillic(s:String):String{
+        val text=key(s);if(text.any{it in ru})return text
+        val pairs=latin.zip(ru.toList()).filter{it.first.isNotEmpty()}.distinctBy{it.first}.sortedByDescending{it.first.length}
+        return buildString{var i=0;while(i<text.length){val pair=pairs.firstOrNull{text.startsWith(it.first,i)};if(pair==null){append(text[i]);i++}else{append(pair.second);i+=pair.first.length}}}
+    }
+    /** Loose key for discovery only, never sufficient to attach timed lyrics. */
+    fun searchKey(s:String)=roman(s).replace("shch","sch").replace("kh","h").replace("ia","ya").replace("iu","yu").replace("yo","e").replace("iy","i").replace("ii","i").replace("y","i")
+    fun layoutVariants(s:String):List<String>{
+        val en="`qwertyuiop[]asdfghjkl;'zxcvbnm,.";val cy="ёйцукенгшщзхъфывапролджэячсмитьбю"
+        fun flip(word:String):String{
+            val w=word.lowercase(Locale.ROOT);val letters=w.filter{it.isLetter()}
+            if(letters.length<2)return word
+            val from=when{letters.all{it in en}->en;letters.all{it in cy}->cy;else->return word};val to=if(from==en)cy else en
+            return w.map{c->val i=from.indexOf(c);if(i<0)c else to[i]}.joinToString("")
+        }
+        val words=s.trim().split(Regex("\\s+"));val changed=words.map(::flip)
+        return (listOf(changed.joinToString(" "))+words.indices.take(8).map{i->words.mapIndexed{j,w->if(i==j)changed[j]else w}.joinToString(" ")}).filter{it!=s}.distinct()
+    }
+    private fun artistKey(s:String):String{
+        val k=key(s)
+        return if(k.replace(" ","") in setOf("tatu","тату"))"tatu" else k
+    }
+    private fun cross(a:String,b:String)=a.isNotBlank()&&b.isNotBlank()&&((a.any{it in ru}&&b.none{it in ru})||(b.any{it in ru}&&a.none{it in ru}))&&roman(a)==roman(b)
+    fun variants(q:Query):List<Query>{
+        val alias=if(artistKey(q.artist)=="tatu")if(key(q.artist).any{it in ru})"t.A.T.u." else "Тату" else q.artist
+        fun other(s:String)=if(key(s).any{it in ru})roman(s) else cyrillic(s)
+        val alternate=Query(other(q.title),if(alias!=q.artist)alias else other(q.artist))
+        return listOf(q,Query(q.title,if(alias!=q.artist)alias else other(q.artist)),Query(alternate.title,q.artist),alternate).filter{it.title.isNotBlank()}.distinctBy{key(it.title) to key(it.artist)}.take(4)
+    }
+    // Discovery only: never automatically attach a timed original to an unknown edit.
+    private val versionTag=Regex("(?i)\\s*(?:[\\[(]\\s*(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?\\s*[\\])]|\\s+[·–—-]\\s+(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?|\\s+(?:sped[ -]?up|speed[ -]?up|slowed\\s*\\+\\s*reverb|nightcore))\\s*$")
+    // Only trailing, explicitly version-marked brackets are removed for discovery.
+    // Keep a named remix in the strict recording identity.
+    private val namedVersion=Regex("(?i)\\s*[\\[(][^\\[\\]()]{0,100}(?<![\\p{L}\\p{N}])(?:remix|mix|edit|bootleg|nightcore|slowed|sped[ -]?up|ремикс|микс)(?![\\p{L}\\p{N}])[^\\[\\]()]{0,100}[\\])]\\s*$")
+    fun originalQuery(q:Query):Query{
+        var title=q.title
+        repeat(3){
+            val next=title.replace(namedVersion,"").replace(versionTag,"").trim(' ','-','·')
+            if(next.isNotBlank())title=next
+        }
+        return Query(title,q.artist)
+    }
+    /** Manual discovery may correct a keyboard layout, but never changes the
+     * strict recording identity used by automatic timed-lyrics attachment. */
+    fun discoveryPaths(q:Query,manual:Boolean=false):List<String>{
+        val original=originalQuery(q)
+        val variants=(listOf(q,original)+variants(q)+variants(original))
+            .distinctBy{key(it.title) to key(it.artist)}
+        fun enc(s:String)=java.net.URLEncoder.encode(s.take(200),"UTF-8")
+        fun structured(v:Query)="search?track_name="+enc(v.title)+(if(v.artist.isBlank())"" else "&artist_name="+enc(v.artist))
+        fun generic(v:Query)="search?q="+enc(listOf(v.artist,v.title).filter{it.isNotBlank()}.joinToString(" "))
+        val primary=listOf(structured(q),structured(original),generic(q),generic(original)).distinct()
+        val alternate=variants.map(::structured).filter{it !in primary}
+        val titleOnly=if(original.artist.isNotBlank())listOf(structured(original.copy(artist="")))else emptyList()
+        if(!manual)return (primary+titleOnly+alternate).distinct().take(6)
+        val corrected=layoutVariants(original.title).firstOrNull{key(it)!=key(original.title)}
+        val correctedArtist=layoutVariants(original.artist).firstOrNull{key(it)!=key(original.artist)}
+        val layout=if(corrected.isNullOrBlank())emptyList() else {
+            val sameArtist=Query(corrected,original.artist)
+            val both=Query(corrected,correctedArtist?:original.artist)
+            listOf(structured(sameArtist),generic(both))
+        }
+        // Keep at least one transliteration/artist-alias fallback when available.
+        return (primary+layout+titleOnly+alternate).distinct().take(6)
+    }
+    /** Ratio is proposed only after a human identifies the same full song. */
+    fun confirmedRatio(originalSeconds:Long,versionMs:Long):Double?{
+        if(originalSeconds !in 5..86400||versionMs !in 5000..86400000)return null
+        return (originalSeconds*1000.0/versionMs).takeIf{it in .5..2.0}
+    }
+    data class Candidate(val title:String,val artist:String,val seconds:Long,val synced:Boolean)
+    enum class TimingKind { PLAIN, SAME_LENGTH, KNOWN_SPEED, POSSIBLE_SPEED, UNKNOWN }
+    data class TimingAdvice(val kind:TimingKind,val ratio:Double?=null)
+    /** Duration alone is only a suggestion; never proof that two recordings have the same structure. */
+    fun timingAdvice(seconds:Long,targetMs:Long,synced:Boolean,knownRatio:Double?):TimingAdvice{
+        if(!synced)return TimingAdvice(TimingKind.PLAIN)
+        val estimated=confirmedRatio(seconds,targetMs)?:return TimingAdvice(TimingKind.UNKNOWN)
+        val known=knownRatio?.takeIf{it.isFinite()&&it in .5..2.0&&kotlin.math.abs(targetMs*it-seconds*1000.0)<=3000.0}
+        if(known!=null&&kotlin.math.abs(known-1.0)>.005)return TimingAdvice(TimingKind.KNOWN_SPEED,known)
+        if(kotlin.math.abs(seconds*1000L-targetMs)<=1000L)return TimingAdvice(TimingKind.SAME_LENGTH,1.0)
+        return TimingAdvice(TimingKind.POSSIBLE_SPEED,estimated)
+    }
+    /** Manual result order: identity first, then usable timings and duration. No auto attachment. */
+    fun manualOrder(q:Query,targetMs:Long,knownRatio:Double?,rows:List<Candidate>):List<Int>{
+        val base=originalQuery(q)
+        val title=key(base.title);val artist=artistKey(base.artist)
+        fun identity(r:Candidate):Int{
+            val rt=key(originalQuery(Query(r.title,r.artist)).title);val ra=artistKey(r.artist)
+            val titleOk=title.isNotBlank()&&(title==rt||cross(title,rt))
+            val artistOk=artist.isNotBlank()&&(artist==ra||cross(artist,ra))
+            return (if(titleOk)4 else 0)+(if(artistOk)2 else if(artist.isBlank())1 else 0)
+        }
+        val expected=targetMs.toDouble()*(knownRatio?.takeIf{it.isFinite()&&it in .5..2.0}?:1.0)
+        fun durationError(r:Candidate)=if(r.seconds>0&&expected>0)kotlin.math.abs(r.seconds*1000.0-expected) else Double.POSITIVE_INFINITY
+        val explicitVersion=key(q.title)!=key(base.title)
+        fun exactVersion(r:Candidate):Boolean {
+            if(!explicitVersion||artist.isBlank()||!r.synced||expected<=0||durationError(r)>3000)return false
+            val rt=key(r.title);val ra=artistKey(r.artist)
+            return (rt==key(q.title)||cross(key(q.title),rt))&&(ra==artist||cross(artist,ra))
+        }
+        return rows.indices.sortedWith(compareByDescending<Int>{exactVersion(rows[it])}.thenByDescending{identity(rows[it])}
+            .thenBy{when(timingAdvice(rows[it].seconds,targetMs,rows[it].synced,knownRatio).kind){
+                TimingKind.SAME_LENGTH,TimingKind.KNOWN_SPEED->0
+                TimingKind.POSSIBLE_SPEED->1
+                TimingKind.UNKNOWN->2
+                TimingKind.PLAIN->3
+            }}.thenBy{durationError(rows[it])}.thenBy{it})
+    }
+    /** Manual discovery must not stop at an exact name with the wrong recording length. */
+    fun manualStop(q:Query,seconds:Long?,rows:List<Candidate>):Boolean{
+        if(seconds==null||seconds<=0||artistKey(q.artist).isBlank())return false
+        val index=choose(q,seconds,rows)?:return false
+        val r=rows[index]
+        return r.seconds>0&&kotlin.math.abs(r.seconds-seconds)<=1
+    }
+    /** Original words may be used for audio alignment, never as evidence of the same timeline.
+     * A single unambiguous recording identity is required; conflicting variants stay manual. */
+    fun originalTextCandidate(q:Query,rows:List<Candidate>):Int?{
+        val base=originalQuery(q);val title=key(base.title);val artist=artistKey(base.artist)
+        if(title.isBlank()||artist.isBlank())return null
+        return rows.indices.filter{i->val r=rows[i];key(r.title)==title&&artistKey(r.artist)==artist}.singleOrNull()
+    }
+    fun choose(q:Query,seconds:Long?,rows:List<Candidate>):Int?{
+        val title=key(q.title);val artist=artistKey(q.artist);val timed=seconds!=null&&seconds>0
+        if(title.isBlank())return null
+        val found=rows.indices.filter{i->
+            val r=rows[i];val rt=key(r.title);val ra=artistKey(r.artist)
+            val titleOk=rt==title||(timed&&artist.isNotBlank()&&cross(title,rt))
+            val artistOk=artist.isBlank()||artist==ra||(timed&&cross(artist,ra))
+            r.synced&&titleOk&&artistOk&&(!timed||kotlin.math.abs(r.seconds-seconds!!)<=3)
+        }
+        if(found.isEmpty())return null
+        if(artist.isBlank()&&(!timed||found.map{artistKey(rows[it].artist)}.distinct().size!=1))return null
+        if(!timed)return found.singleOrNull()
+        val ranked=found.sortedBy{kotlin.math.abs(rows[it].seconds-seconds!!)}
+        return if(ranked.size>1&&kotlin.math.abs(rows[ranked[0]].seconds-seconds!!)==kotlin.math.abs(rows[ranked[1]].seconds-seconds!!))null else ranked.first()
+    }
+}
