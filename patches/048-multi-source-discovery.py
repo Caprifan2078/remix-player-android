@@ -18,7 +18,12 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
     private var onlineBusy=false
     private var downloadableOnly=false
     private var onlineGeneration=0L
-    private var onlineExecutor:java.util.concurrent.ExecutorService?=null
+    private var onlineExecutor:java.util.concurrent.ThreadPoolExecutor?=null
+    private val onlineTasks=ArrayList<java.util.concurrent.Future<*>>()
+    private fun cancelOnlineTasks(){
+        onlineTasks.forEach{it.cancel(true)}
+        onlineTasks.clear();onlineExecutor?.purge()
+    }
     private var onlineResults:LinearLayout?=null
     private val onlineSources=linkedMapOf<String,String>()
     private fun onlineCountry()=getSharedPreferences("online_discovery",MODE_PRIVATE).getString("country","US")?.takeIf{it in StoreCatalog.countries}?:"US"
@@ -35,7 +40,7 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
     private fun onlineLookup(kind:String,term:String=""){
         if(stemBusy)return
         if(kind=="search"&&(term.isBlank()||term.length>200)){toast("Введите название или исполнителя");return}
-        onlineExecutor?.shutdownNow()
+        cancelOnlineTasks()
         val generation=++onlineGeneration
         onlineMode=kind;onlineSubmitted=term;onlineBusy=true
         onlineRows=emptyList();onlineRecordings=emptyList();onlineStore=emptyList();onlineSources.clear()
@@ -44,31 +49,29 @@ section('    private var onlineRows=listOf<AudiusCatalog.Song>()','    private f
         for(name in tasks)onlineSources[name]="Поиск…"
         var pending=tasks.size
         renderOnlineResults()
-        val pool=java.util.concurrent.Executors.newFixedThreadPool(tasks.size)
-        onlineExecutor=pool
+        val pool=onlineExecutor?:java.util.concurrent.ThreadPoolExecutor(3,3,15L,java.util.concurrent.TimeUnit.SECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(3)).apply{allowCoreThreadTimeOut(true);onlineExecutor=this}
         fun <T> submit(name:String,load:()->List<T>,apply:(List<T>)->Unit){
-            pool.execute{
+            onlineTasks.add(pool.submit{
                 val result=runCatching{load()}
                 runOnUiThread{
                     if(!isDestroyed&&generation==onlineGeneration){
                         result.onSuccess{rows->apply(rows);onlineSources[name]=if(rows.isEmpty())"Нет совпадений" else rows.size.toString()}
                             .onFailure{onlineSources[name]="Недоступен"}
                         pending--;onlineBusy=pending>0
-                        if(!onlineBusy)onlineExecutor=null
+                        if(!onlineBusy)onlineTasks.clear()
                         if(screen=="Загрузки")renderOnlineResults()
                     }
                 }
-            }
+            })
         }
         if(kind=="search"){
             submit("MusicBrainz",{RecordingCatalog.search(term)}){onlineRecordings=it}
             submit("iTunes",{StoreCatalog.search(term,country)}){onlineStore=it}
         }else if(kind=="popular")submit("Apple Music · "+country,{StoreCatalog.chart(country)}){onlineStore=it}
         submit("Audius",{when(kind){"popular"->AudiusCatalog.trending();"latest"->AudiusCatalog.latest();"underground"->AudiusCatalog.underground();else->AudiusCatalog.search(term)}}){onlineRows=it}
-        pool.shutdown()
     }
     private fun cancelOnlineLookup(){
-        onlineGeneration++;onlineExecutor?.shutdownNow();onlineExecutor=null;onlineBusy=false
+        onlineGeneration++;cancelOnlineTasks();onlineBusy=false
         onlineSources.entries.forEach{if(it.value=="Поиск…")it.setValue("Остановлен")}
         renderOnlineResults()
     }
@@ -197,7 +200,7 @@ section('    private fun downloads(){\n        heading("Онлайн")','    pri
 ''')
 a='override fun onDestroy(){'
 assert s.count(a)==1,(a,s.count(a))
-s=s.replace(a,a+'onlineGeneration++;onlineExecutor?.shutdownNow();onlineExecutor=null;onlineResults=null;')
+s=s.replace(a,a+'onlineGeneration++;cancelOnlineTasks();onlineExecutor?.shutdownNow();onlineExecutor=null;onlineResults=null;')
 p.write_text(s)
 for name in ['StoreCatalog.kt','DiscoveryRank.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
 print("PASS: parallel three-source discovery, version-aware ranking, source-specific charts and downloadable-only filter")
