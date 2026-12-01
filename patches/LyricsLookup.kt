@@ -80,7 +80,7 @@ object LyricsLookup {
         var seed=emptyList<Result>();var failure:IOException?=null
         if(q.artist.isNotBlank()&&durationSeconds!=null&&durationSeconds>0){
             try{
-                val exact=request("get?track_name="+enc(q.title)+"&artist_name="+enc(q.artist)+"&duration="+durationSeconds,budget,true)
+                val exact=request("get-cached?track_name="+enc(q.title)+"&artist_name="+enc(q.artist)+"&album_name=&duration="+durationSeconds,budget,true)
                 if(exact!=null){
                     val r=row(JSONObject(exact))
                     if(r!=null){

@@ -144,7 +144,8 @@ edit(p,'    private val listener=object:Player.Listener {',r'''    private val h
     private fun clearIntro(){heardIntro.clear();pendingIntro=null}
     private fun applyIntro(target:Long){
         if(target<=main.currentPosition||main.currentMediaItemIndex<0)return
-        val position=OverlapCore.handoffPosition(target,main.duration)
+        val duration=main.duration
+        val position=if(duration>0L)OverlapCore.handoffPosition(target,duration)else target
         if(position<=main.currentPosition)return
         internalSeek=true
         try{main.seekTo(main.currentMediaItemIndex,position)}finally{internalSeek=false}

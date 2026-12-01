@@ -97,7 +97,7 @@ section('    private fun library(){','    /** Snapshot the visible filtered list
                     val r=row();r.background=rounded(Color.TRANSPARENT,12);r.gravity=Gravity.CENTER_VERTICAL;r.minimumHeight=dp(64);r.setPadding(dp(6),dp(4),dp(2),dp(4))
                     val indicator=ImageView(this@MainActivity).apply{scaleType=ImageView.ScaleType.CENTER_INSIDE;setPadding(dp(7),dp(7),dp(7),dp(7));layoutParams=LinearLayout.LayoutParams(dp(36),dp(40))}
                     r.addView(indicator)
-                    val names=column();val title=label("",14,Color.WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;breakStrategy=android.text.Layout.BREAK_STRATEGY_SIMPLE}
+                    val names=column();val title=label("",14,Color.WHITE,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
                     val artist=label("",12,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
                     val match=label("",12,accent).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
                     names.addView(title);names.addView(artist);names.addView(match);r.addView(names,weight())
