@@ -148,6 +148,54 @@ class MixerLyricsUiAcceptanceTest {
             main{assertEquals(id,p.currentMediaItem?.mediaId);assertFalse(p.playWhenReady)}
         }
     }
+    @Test fun onlineStoreParsesVersionsAndRejectsNonStoreUrls(){
+        val raw="""{"results":[{"kind":"song","trackId":123,"trackName":"Paparazzi","artistName":"Lady Gaga","trackTimeMillis":208000,"releaseDate":"2008-08-19T00:00:00Z","collectionName":"The Fame","trackViewUrl":"https://music.apple.com/us/song/paparazzi/123"},{"kind":"song","trackId":456,"trackName":"Paparazzi (demo)","artistName":"Lady Gaga","trackTimeMillis":209000,"releaseDate":"2006-01-01","trackViewUrl":"https://itunes.apple.com/us/album/demo/456"},{"kind":"song","trackId":789,"trackName":"Fake","artistName":"QA","trackViewUrl":"https://music.apple.com.evil.example/fake"}]}"""
+        val entries=StoreCatalog.parseSearch(raw)
+        assertEquals(2,entries.size)
+        assertEquals("2008-08-19",entries.first().date)
+        assertEquals("Paparazzi (demo)",entries.last().title)
+        assertEquals(209000L,entries.last().ms)
+        val feed="""{"feed":{"results":[{"id":"123","name":"Paparazzi","artistName":"Lady Gaga","url":"https://music.apple.com/us/song/paparazzi/123","releaseDate":"2008-08-19"},{"id":"456","name":"Fake","artistName":"QA","url":"http://music.apple.com/us/song/fake/456"}]}}"""
+        assertEquals(1,StoreCatalog.parseChart(feed).size)
+        assertEquals(0L,StoreCatalog.parseChart(feed).first().ms)
+        val recording="""{"recordings":[{"id":"01234567-89ab-cdef-0123-456789abcdef","title":"Paparazzi","artist-credit":[{"name":"Lady Gaga"}],"first-release-date":"2006","disambiguation":"demo","length":209000,"isrcs":["USABC0600001","bad-code"],"releases":[{"title":"Demo release"}]}]}"""
+        val mb=RecordingCatalog.parse(recording).single()
+        assertEquals("demo",mb.edition)
+        assertEquals("2006",mb.date)
+        assertEquals(setOf("USABC0600001"),mb.isrcs)
+        assertTrue(RecordingCatalog.editionQuery("Paparazzi demo 2006").contains("firstreleasedate:2006*"))
+    }
+    @Test fun onlineDiscoveryShowsSeparateVersionsAndDownloadableFilter(){
+        fixture{
+            click("Онлайн")
+            main{
+                val a=activity()?:error("No activity")
+                fun field(name:String,value:Any){a.javaClass.getDeclaredField(name).apply{isAccessible=true}.set(a,value)}
+                field("onlineMode","search")
+                field("onlineSubmitted","Lady Gaga Paparazzi")
+                field("onlineRecordings",listOf(
+                    RecordingCatalog.Song("01234567-89ab-cdef-0123-456789abcdef","Paparazzi","Lady Gaga",210000,"2008"),
+                    RecordingCatalog.Song("01234567-89ab-cdef-0123-456789abcdee","Paparazzi (demo)","Lady Gaga",209000,"2006","Demo")
+                ))
+                field("onlineStore",listOf(StoreCatalog.Song("123","Paparazzi (live)","Lady Gaga",180000,"2022","Live","https://music.apple.com/us/song/paparazzi/123")))
+                field("onlineRows",listOf(AudiusCatalog.Song("QA123","QA independent track","QA","Test",120,true,true,"2026")))
+                a.javaClass.getDeclaredMethod("renderOnlineResults").apply{isAccessible=true}.invoke(a)
+            }
+            await("Distinct versions are not merged or hidden"){
+                val labels=texts().map{it.text.toString()}
+                "Paparazzi" in labels&&"Paparazzi (demo)" in labels&&"Paparazzi (live)" in labels&&"QA independent track" in labels
+            }
+            capture("online-multisource-results")
+            click("Можно скачать · 1")
+            await("Only source-permitted download remains"){
+                val labels=texts().map{it.text.toString()}
+                "QA independent track" in labels&&"Paparazzi (demo)" !in labels&&"Paparazzi (live)" !in labels
+            }
+            capture("online-download-filter")
+            click("Все записи")
+            await("Removing filter must restore all versions"){texts().any{it.text.toString()=="Paparazzi (demo)"}}
+        }
+    }
     @Test fun musicBrainzRecordingResponseKeepsCyrillicIdentity(){
         val raw="""{"recordings":[{"id":"01234567-89ab-cdef-0123-456789abcdef","title":"Адская колыбельная","length":179000,"artist-credit":[{"name":"Пошлая Молли"}]},{"id":"not-an-id","title":"Fake","artist-credit":[{"name":"QA"}]}]}"""
         val result=RecordingCatalog.parse(raw)
