@@ -26,5 +26,9 @@ fun main(){
     check(AudioPassPolicy.eqPeakGain(Float.NaN)==0f)
     check(AudioPassPolicy.eqPeakGain(Float.POSITIVE_INFINITY)==0f)
     check(AudioPassPolicy.eqPeakGain(-1f)==0f)
+    for(value in -32768..32767)check(AudioPassPolicy.pcm16(value/32768f).toInt()==value)
+    for(value in listOf(Float.NaN,Float.POSITIVE_INFINITY,Float.NEGATIVE_INFINITY))check(AudioPassPolicy.pcm16(value).toInt()==0)
+    check(AudioPassPolicy.pcm16(100f).toInt()==32767)
+    check(AudioPassPolicy.pcm16(-100f).toInt()==-32768)
     println("PASS: effect bypass, exact offline identity and 100000 linked peak-margin cases")
 }
