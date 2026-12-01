@@ -89,6 +89,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
           test -f "source/$PROJECT/app/build.gradle.kts"
@@ -270,6 +271,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
@@ -468,6 +470,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -549,6 +552,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -637,6 +641,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4

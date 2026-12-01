@@ -156,14 +156,28 @@ class MixerLyricsUiAcceptanceTest {
             val next=root.findViewById<View>(R.id.widget_forward10)
             val output=root.findViewById<TextView>(R.id.widget_quarter)
             val progress=root.findViewById<View>(R.id.widget_progress)
-            assertEquals(View.VISIBLE,back.visibility)
-            assertEquals(View.VISIBLE,next.visibility)
-            assertEquals(View.VISIBLE,progress.visibility)
+            assertEquals(View.GONE,back.visibility)
+            assertEquals(View.GONE,next.visibility)
+            assertEquals(View.GONE,progress.visibility)
             assertEquals(View.VISIBLE,output.visibility)
-            assertEquals("Выход",output.text.toString())
+            assertEquals("🎧 —%",output.text.toString())
+            val ids=listOf(R.id.widget_seek_0,R.id.widget_seek_1,R.id.widget_seek_2,R.id.widget_seek_3,R.id.widget_seek_4)
+            for((i,id) in ids.withIndex()){
+                val target=root.findViewById<View>(id)
+                assertEquals(View.VISIBLE,target.visibility)
+                assertEquals("Перейти к "+listOf(0,25,50,75,95)[i]+"% трека",target.contentDescription.toString())
+                assertTrue(target.hasOnClickListeners())
+            }
             assertEquals("Аудиовыход и заряд",output.contentDescription.toString())
             assertEquals("QA Artist · Nightcore + Bass",root.findViewById<TextView>(R.id.widget_artist).text.toString())
         }
+        assertEquals("—%",HeadphoneBattery.percentLabel())
+        for(percent in 0..100){
+            assertEquals(2000L*percent,TransportPolicy.target("seek"+percent,1000,200000,true))
+            assertNull(TransportPolicy.target("seek"+percent,1000,200000,false))
+        }
+        assertEquals(Long.MAX_VALUE,TransportPolicy.target("seek100",0,Long.MAX_VALUE,true))
+        for(bad in listOf("seek-1","seek101","seek00","seek999","seek"))assertNull(TransportPolicy.target(bad,0,200000,true))
         assertEquals(0,HeadphoneBattery.percent(byteArrayOf(0)))
         assertEquals(100,HeadphoneBattery.percent(byteArrayOf(100)))
         assertNull(HeadphoneBattery.percent(byteArrayOf(101)))

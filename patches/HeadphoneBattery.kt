@@ -28,17 +28,18 @@ internal object HeadphoneBattery {
     private var reading:Reading?=null
     fun percent(value:ByteArray):Int?=value.singleOrNull()?.let{it.toInt() and 255}?.takeIf{it in 0..100}
     fun label():String=reading?.takeIf{SystemClock.elapsedRealtime()<it.expires}?.let{it.name+" · "+it.percent+"% (замер)"}?:""
+    fun percentLabel():String=reading?.takeIf{SystemClock.elapsedRealtime()<it.expires}?.let{it.percent.toString()+"%"}?:"—%"
     fun permitted(context:Context)=Build.VERSION.SDK_INT<31||context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED
     fun devices(context:Context):List<BluetoothDevice>{
         if(!permitted(context))return emptyList()
         return runCatching{
             val adapter=context.getSystemService(BluetoothManager::class.java)?.adapter?:return@runCatching emptyList()
             val routes=context.getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty().filter{
-                it.type in listOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,AudioDeviceInfo.TYPE_BLE_HEADSET,AudioDeviceInfo.TYPE_HEARING_AID)
+                it.type==AudioDeviceInfo.TYPE_BLUETOOTH_A2DP||(Build.VERSION.SDK_INT>=28&&it.type==AudioDeviceInfo.TYPE_HEARING_AID)||(Build.VERSION.SDK_INT>=31&&it.type==AudioDeviceInfo.TYPE_BLE_HEADSET)
             }
             adapter.bondedDevices.filter{d->
                 d.type!=BluetoothDevice.DEVICE_TYPE_CLASSIC&&(d.bluetoothClass?.majorDeviceClass==BluetoothClass.Device.Major.AUDIO_VIDEO||
-                    routes.any{r->r.address.equals(d.address,true)||(d.name?.isNotBlank()==true&&r.productName.toString()==d.name)})
+                    routes.any{r->(Build.VERSION.SDK_INT>=28&&r.address.equals(d.address,true))||(d.name?.isNotBlank()==true&&r.productName.toString()==d.name)})
             }.sortedBy{it.name.orEmpty()}.take(20)
         }.getOrDefault(emptyList())
     }
