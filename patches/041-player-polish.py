@@ -521,7 +521,7 @@ replace('setTextChanged(time,"${fmt(pos)} / ${fmt(dur)}")','run{setTextChanged(t
 replace('setTextChanged(time,"${fmt(preview)} / ${fmt(duration)}")','run{setTextChanged(time,fmt(preview));setTextChanged(timeEnd,fmt(duration))}')
 # QA44 recovery: reuse the preview callback already wired by patch 038.
 replace('WaveReader.read(app,Uri.parse(uri)){values,ready->','WaveDiskCache.readOrDecode(app,Uri.parse(uri)){values,ready->')
-replace('if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}','if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}')
+# QA98: obsolete identity replacement removed; wave retry owns this block.
 # Preserve the original manual recognition flow and add an explicitly requested
 # one-shot stronger Russian model. Do not overwrite the existing installed weights.
 start=s.index('    private fun recognizeWhisper(');end=s.index('\n    private fun ',start+10)

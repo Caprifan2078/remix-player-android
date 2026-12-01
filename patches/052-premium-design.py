@@ -277,3 +277,37 @@ edit(p,'        fun refresh(context:Context){SystemMediaControls.refreshAttached
 # The checkpoint also invokes the opted-in Media3 bridge.
 p=src/'PulseWidget.kt'
 edit(p,'        fun progressCheckpoint(context:Context){','        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)\n        fun progressCheckpoint(context:Context){')
+
+# QA98: widget artwork is opt-in by format; do not decode or transmit it for
+# disabled artwork configurations. Keep all existing responsive sizes.
+p=src/'PulseWidget.kt'
+edit(p,'''            val artworkWidgets=manager.getAppWidgetIds(ComponentName(context,PulseWidget::class.java)).isNotEmpty()||
+                manager.getAppWidgetIds(ComponentName(context,PulseSpeedWidget::class.java)).isNotEmpty()''',r'''            val artworkWidgets=artworkIds(context,manager).isNotEmpty()''')
+edit(p,'''        private fun requestCover(context:Context){''',r'''        private fun artworkIds(context:Context,manager:AppWidgetManager):List<Int>{
+            val ids=manager.getAppWidgetIds(ComponentName(context,PulseWidget::class.java))+
+                manager.getAppWidgetIds(ComponentName(context,PulseSpeedWidget::class.java))
+            return ids.distinct().filter{WidgetAppearance.needsArtwork(WidgetAppearanceStore.read(context,it),false)}
+        }
+        private fun requestCover(context:Context){''')
+edit(p,'''                        val artworkIds=manager.getAppWidgetIds(ComponentName(app,PulseWidget::class.java))+
+                            manager.getAppWidgetIds(ComponentName(app,PulseSpeedWidget::class.java))
+                        artworkIds.distinct().forEach{render(app,manager,it)}''','''                        artworkIds(app,manager).forEach{render(app,manager,it)}''')
+edit(p,'val art=cover.takeIf{expanded&&s.id!=null&&coverId==s.id}','val art=cover.takeIf{rows.art&&s.id!=null&&coverId==s.id}')
+# Do not display the old project name or a fake original preset for an empty queue.
+edit(p,'State(null,"Pulse","Откройте плеер",false,false,false,false,"Оригинал")','State(null,"REMIX","Откройте плеер",false,false,false,false,"Оригинал")')
+edit(p,'val detail=listOf(meta.artist,s.preset).filter{it.isNotBlank()}.joinToString(" · ")','val detail=if(s.id==null)meta.artist else listOf(meta.artist,s.preset.takeUnless{it=="Оригинал"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")')
+# Restore real track times in Studio-size widgets, using existing 5s checkpoint.
+edit(p,'val parts:BatteryComponents.Reading=BatteryComponents.Reading())','val parts:BatteryComponents.Reading=BatteryComponents.Reading(),val positionMs:Long=0L,val durationMs:Long=0L)')
+edit(p,'.copy(battery=HeadphoneBattery.label(),parts=HeadphoneBattery.components())','.copy(battery=HeadphoneBattery.label(),parts=HeadphoneBattery.components(),positionMs=p?.currentPosition?:0L,durationMs=p?.duration?:0L)')
+for file in (res/'layout').glob('*pulse_widget*.xml'):
+    tree=ET.parse(file);layout=tree.getroot();detail=find(layout,'widget_detail')
+    idx=list(layout).index(detail)
+    times=ET.Element('TextView')
+    setv(times,id='@+id/widget_times',layout_width='match_parent',layout_height='16dp',gravity='center',textSize='10sp',visibility='gone',includeFontPadding='false',textColor='#FFC4BDD3')
+    layout.insert(idx+1,times)
+    ET.indent(layout,space='  ');tree.write(file,encoding='utf-8',xml_declaration=True)
+edit(p,'            visible(R.id.widget_seek_track,canSeek)','''            visible(R.id.widget_seek_track,canSeek)
+            visible(R.id.widget_times,studio&&canSeek&&s.durationMs>0)
+            v.setTextViewText(R.id.widget_times,WidgetAppearance.timeLabel(s.positionMs,s.durationMs))
+            v.setTextColor(R.id.widget_times,mutedColor)''')
+print("PASS: artwork-aware widget decoding, clean idle title and bounded Studio playback timestamps")

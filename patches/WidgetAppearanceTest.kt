@@ -32,5 +32,16 @@ fun main(){
     check(p.rows(WidgetAppearance.Config(format=WidgetAppearance.Format.MINIMAL),true,true).let{!it.seek&&!it.battery&&!it.effects})
     check(p.rows(WidgetAppearance.Config(format=WidgetAppearance.Format.EFFECTS),true,true).effects)
     check(p.rows(WidgetAppearance.Config(format=WidgetAppearance.Format.BATTERY),true,true).let{it.battery&&!it.effects})
+    for(f in WidgetAppearance.Format.values())for(art in listOf(true,false))for(mini in listOf(true,false)){
+        val cfg=WidgetAppearance.Config(format=f,artwork=art)
+        check(p.needsArtwork(cfg,mini)==(!mini&&p.rows(cfg,true,true).art))
+    }
+    check(p.timeLabel(0,160000)=="0:00 / 2:40")
+    check(p.timeLabel(61999,160000)=="1:01 / 2:40")
+    check(p.timeLabel(-50,1000)=="0:00 / 0:01")
+    check(p.timeLabel(9999,1000)=="0:01 / 0:01")
+    check(p.timeLabel(3600000,3661000)=="1:00:00 / 1:01:01")
+    check(p.timeLabel(100,0)=="—")
+    println("PASS: all 28 artwork policy combinations and six clamped time-label cases")
     println("PASS: six contrast-checked palettes, seven adaptive formats, invalid prefs and visibility rules")
 }

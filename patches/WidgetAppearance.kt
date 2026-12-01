@@ -18,6 +18,18 @@ internal object WidgetAppearance {
     data class Config(val palette:Int=0,val format:Format=Format.AUTO,val artwork:Boolean=true,val battery:Boolean=true)
     fun parse(palette:Int,format:String?,artwork:Boolean,battery:Boolean)=Config(
         palette.takeIf{it in palettes.indices}?:0,Format.values().firstOrNull{it.name==format}?:Format.AUTO,artwork,battery)
+    /** Skip the embedded-picture decode for formats that never display artwork. */
+    fun needsArtwork(config:Config,mini:Boolean):Boolean=!mini&&config.artwork&&config.format in setOf(Format.AUTO,Format.COVER,Format.STUDIO)
+    /** Position text is local media time, not an extrapolated wall clock. */
+    fun timeLabel(position:Long,duration:Long):String{
+        fun fmt(ms:Long):String{
+            val sec=ms.coerceAtLeast(0L)/1000L
+            val h=sec/3600L;val m=sec/60L%60L;val s=sec%60L
+            return if(h>0)"$h:"+m.toString().padStart(2,'0')+":"+s.toString().padStart(2,'0') else "$m:"+s.toString().padStart(2,'0')
+        }
+        if(duration<=0L)return "—"
+        return fmt(position.coerceIn(0L,duration))+" / "+fmt(duration)
+    }
     data class Rows(val art:Boolean,val artist:Boolean,val seek:Boolean,val effects:Boolean,val battery:Boolean,val studio:Boolean)
     fun rows(config:Config,expanded:Boolean,studio:Boolean):Rows{
         val mode=config.format
