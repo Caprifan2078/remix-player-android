@@ -217,7 +217,8 @@ class StudioAcceptanceTest {
                 }
             }
             println("PASS Android: four actual RemoteViews layout inflations, visibility and non-overlapping control bounds")
-            assertEquals(44,Presets.all.size)
+            assertEquals(50,Presets.all.size)
+            assertEquals(50,Presets.all.map{it.name}.distinct().size)
             for((i,preset) in Presets.all.withIndex()){
                 val out=File(dir,"effect.wav");val pcm=File(dir,"decoded.pcm")
                 EffectRender.render(input,out,preset)
@@ -229,7 +230,7 @@ class StudioAcceptanceTest {
             }
             assertEquals(expected,hash(input))
             assertTrue(dir.listFiles()!!.none{it.name.startsWith("pitch-")||it.name.startsWith("stretch-")})
-            println("PASS Android: 44 effect exports + independent MediaCodec WAV decode")
+            println("PASS Android: 50 effect exports + independent MediaCodec WAV decode")
         }finally{dir.deleteRecursively()}
     }
     @androidx.media3.common.util.UnstableApi

@@ -65,7 +65,7 @@ replace('    private fun nowPlaying(){',r'''    private fun transitionMenu(){
     private fun nowPlaying(){''')
 replace('val token=++coverToken','bindArtworkSwipe(image,t.uri);val token=++coverToken')
 replace('"Таймер сна и переходы" to {playbackOptionsDialog()},','"Переходы между песнями" to {transitionMenu()},\n                "Таймер сна" to {sleepMenu()},')
-replace('sheet("Эффекты",actions=choices+listOf("Все эффекты" to {allEffectsSheet()}))','sheet("Эффекты",actions=choices+listOf("Все эффекты" to {allEffectsSheet()},"Переходы между песнями" to {transitionMenu()}))')
+replace('sheet("Эффекты",actions=choices+listOf("Все эффекты" to {allEffectsSheet()}))','sheet("Эффекты",actions=listOf("Все эффекты" to {allEffectsSheet()})+choices+listOf("Переходы между песнями" to {transitionMenu()}))')
 replace('body.addView(btn("Таймер сна и переходы"){playbackOptionsDialog()})','body.addView(btn("Переходы и таймер сна"){transitionMenu()})')
 # render() applies old navigation colors; restore the selected drawer style once after each render.
 replace('syncWave();val targetScreen=screen','lastNavStyle="";syncWave();val targetScreen=screen')
