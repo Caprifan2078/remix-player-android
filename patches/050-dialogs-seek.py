@@ -44,7 +44,7 @@ for p in src.glob('*.kt'):
     s=p.read_text()
     s,n=re.subn(r'(?<![\w.])((?:android\.app\.)?AlertDialog\.Builder)\((this(?:@MainActivity)?)\)',r'\1(\2,R.style.RemixDialog)',s)
     if n:p.write_text(s);count+=n
-assert count>=8,('expected in-app dialogs',count)
+assert count==6,('expected six remaining direct platform dialogs',count)
 p=src/'MainActivity.kt'
 edit(p,'    private fun audioOutputSheet(){',r'''    private val outputChips=ArrayList<java.lang.ref.WeakReference<Button>>()
     private fun refreshOutputChips(){
