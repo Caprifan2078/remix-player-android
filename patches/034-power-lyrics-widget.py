@@ -16,11 +16,17 @@ p=src/'AudioCore.kt'
 replace(p,'Preset("Fast Stereo Orbit",1.2f,1.05f,pan=.95f,room=.15f))','''Preset("Fast Stereo Orbit",1.2f,1.05f,pan=.95f,room=.15f),
         Preset("Sped Up + Bass",1.25f,1f,bass=.40f),
         Preset("Nightcore + Bass",1.35f,1.35f,bass=.25f),
-        Preset("Slowed + Bass",.80f,.80f,bass=.50f))''')
+        Preset("Slowed + Bass",.80f,.80f,bass=.50f),
+        Preset("Dreamwave",.92f,1f,room=.28f,muffled=.08f),
+        Preset("Dark Bass",.90f,.85f,bass=.45f),
+        Preset("Club Mix",1.12f,1f,bass=.25f,drive=.12f),
+        Preset("Warm Analog",1f,1f,drive=.08f,muffled=.12f),
+        Preset("Deep Space",.88f,.95f,room=.45f,pan=.25f),
+        Preset("Phonk Drive",1.08f,.95f,bass=.32f,drive=.20f))''')
 p=root/'tests/CoreTest.kt'
-replace(p,'check(Presets.all.size==41)','check(Presets.all.size==44)')
-replace(p,'check(Presets.all.map{it.name}.distinct().size==41)','check(Presets.all.map{it.name}.distinct().size==44)')
-replace(p,'41 presets','44 presets')
+replace(p,'check(Presets.all.size==41)','check(Presets.all.size==50)')
+replace(p,'check(Presets.all.map{it.name}.distinct().size==41)','check(Presets.all.map{it.name}.distinct().size==50)')
+replace(p,'41 presets','50 presets')
 p=src/'PlaybackService.kt'
 replace(p,'dsp=Dsp(inputAudioFormat.sampleRate,a.size);lastPreset=null','dsp=null;lastPreset=null')
 replace(p,'        if(lastPreset!==p){lastPreset=p;dsp=if(a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}','''        val needsDsp=p.bass!=0f||p.room!=0f||p.pan!=0f||p.drive!=0f||p.muffled!=0f
