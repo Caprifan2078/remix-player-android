@@ -21,10 +21,12 @@ internal object WidgetAppearance {
     data class Rows(val art:Boolean,val artist:Boolean,val seek:Boolean,val effects:Boolean,val battery:Boolean,val studio:Boolean)
     fun rows(config:Config,expanded:Boolean,studio:Boolean):Rows{
         val mode=config.format
-        return Rows(expanded&&config.artwork&&mode in setOf(Format.AUTO,Format.COVER,Format.STUDIO),
+        val auto=mode==Format.AUTO
+        val full=mode==Format.STUDIO
+        return Rows(expanded&&config.artwork&&(auto||mode==Format.COVER||full),
             expanded,expanded&&mode!=Format.MINIMAL,
-            expanded&&mode in setOf(Format.AUTO,Format.EFFECTS,Format.STUDIO),
-            expanded&&config.battery&&mode in setOf(Format.AUTO,Format.BATTERY,Format.COVER,Format.STUDIO),
-            studio&&mode in setOf(Format.AUTO,Format.STUDIO))
+            expanded&&(auto||mode==Format.EFFECTS||full),
+            expanded&&config.battery&&(auto||mode==Format.BATTERY||mode==Format.COVER||full),
+            expanded&&studio&&(auto||full))
     }
 }
