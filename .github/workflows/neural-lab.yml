@@ -1,0 +1,41 @@
+name: QA81 isolated Russian neural lab
+on:
+  pull_request:
+    paths:
+      - 'neural-lab/**'
+      - '.github/workflows/neural-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [zipformer-ru-int8, gigaam-v3-rnnt]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install bounded local CPU runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng ffmpeg
+          python -m pip install --only-binary=:all: numpy==2.2.6 sherpa-onnx==1.13.4
+      - name: Verify benchmark harness
+        run: python neural-lab/benchmark.py --self-test
+      - name: Real ONNX inference
+        env:
+          MODEL: ${{ matrix.model }}
+        run: python neural-lab/benchmark.py --model "$MODEL" --output "neural-results/$MODEL.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-lab-${{ matrix.model }}
+          path: neural-results/
+          if-no-files-found: warn
