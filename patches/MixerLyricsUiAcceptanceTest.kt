@@ -246,7 +246,9 @@ class MixerLyricsUiAcceptanceTest {
             assertEquals(16,h.getShort(34).toInt())
             assertEquals(44100*10*2,h.getInt(40))
             assertEquals(44+44100*10*2,clip.size)
-            assertTrue(clip.drop(44).any{it.toInt()!=0})
+            // Scan the existing primitive bytes. ByteArray.drop boxes into a
+            // List<Byte> and allocates >3.5 MB for this 10-second test clip.
+            assertTrue("PCM payload must contain sound",(44 until clip.size).any{i->clip[i].toInt()!=0})
             val hit=OnlineAudioRecognition.parse("""{"status":"success","result":{"title":"Адская колыбельная","artist":"Пошлая Молли","album":"QA","timecode":"00:20"}}""")
             assertEquals("Адская колыбельная",hit?.title);assertEquals("Пошлая Молли",hit?.artist)
             assertNull(OnlineAudioRecognition.parse("""{"status":"success","result":null}"""))
