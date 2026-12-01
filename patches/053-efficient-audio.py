@@ -80,4 +80,29 @@ edit(p,'        val frames=raw.length()/4;val pitched=(frames/pitch).roundToLong
 # without spectral/spatial effects, including pitch/speed-only.
 p=root/'app/src/androidTest/java/app/remix/player/PlaybackInstrumentedTest.kt'
 edit(p,'if(preset.bass==0f&&preset.room==0f&&preset.pan==0f&&preset.drive==0f&&preset.muffled==0f)assertArrayEquals("Unprocessed PCM changed",original,bytes)','if(!AudioPassPolicy.needsEffects(preset.bass,preset.room,preset.pan,preset.drive,preset.muffled))assertArrayEquals("Transparent PCM path changed: "+preset.name,original,bytes)')
-print("PASS: transparent live PCM bypass, direct offline effect path, atomic exports and active EQ sample headroom")
+# Exercise actual processor state across buffers, not only the mathematical ramp.
+edit(p,'        }finally{p.reset();Presets.active=previous;EqualizerSettings.set(eq)}',r'''            Presets.active=Presets.all.first()
+            p.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(44100,2,androidx.media3.common.C.ENCODING_PCM_16BIT))
+            p.flush()
+            fun block(frames:Int):ShortArray{
+                val buffer=java.nio.ByteBuffer.allocateDirect(frames*4).order(java.nio.ByteOrder.nativeOrder())
+                repeat(frames){buffer.putShort(10000.toShort());buffer.putShort((-4000).toShort())}
+                buffer.flip();p.queueInput(buffer)
+                val result=p.getOutput().order(java.nio.ByteOrder.nativeOrder())
+                assertEquals(frames*4,result.remaining())
+                return ShortArray(frames*2){result.short}
+            }
+            assertEquals(10000,block(64)[0].toInt())
+            Presets.active=Preset("QA fade",bass=.9f)
+            val entering=block(128)
+            assertEquals("Transition should start at dry signal",10000,entering[0].toInt())
+            assertEquals(-4000,entering[1].toInt())
+            val wet=block(512)
+            assertTrue("Bass DSP must actually change the signal",wet[wet.size-2].toInt()!=10000)
+            Presets.active=Presets.all.first()
+            val leaving=block(512)
+            assertEquals("Transition returns to exact dry PCM",10000,leaving[leaving.size-2].toInt())
+            assertEquals(-4000,leaving.last().toInt())
+            assertTrue(block(64).withIndex().all{(i,v)->v.toInt()==if(i%2==0)10000 else -4000})
+        }finally{p.reset();Presets.active=previous;EqualizerSettings.set(eq)}''')
+print("PASS: transparent PCM, short effect crossfade, atomic exports and active EQ headroom")
