@@ -11,6 +11,8 @@ p=src/'PlaybackService.kt'
 # Only the PCM effect chain is bypassed. Media3 speed/pitch and its other processors still run.
 # Patch 034 already introduced the DSP bypass. Reuse its exact post-patch state.
 edit(p,'val needsDsp=p.bass!=0f||p.room!=0f||p.pan!=0f||p.drive!=0f||p.muffled!=0f','val needsDsp=AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled)')
+# Quantize safely after active processing, keeping the transparent path byte-identical.
+edit(p,'out.putShort((b[c]*32768).roundToInt().coerceIn(-32768,32767).toShort())','out.putShort(AudioPassPolicy.pcm16(b[c]))')
 p=src/'PlayerExtras.kt'
 edit(p,'val target=if(peak>1f)1f/peak else 1f','val target=if(filters.isEmpty())1f else AudioPassPolicy.eqPeakGain(peak)')
 p=src/'EffectRender.kt'
@@ -19,6 +21,7 @@ edit(p,'    fun render(raw:File,output:File,preset:Preset,progress:(Int)->Unit={
         // The existing destination remains intact on cancellation or render failure.
         SafeTransitionOutput.write(output){temp->
             renderTo(raw,temp,preset){n->if(n<100)progress(n)}
+            check(!Thread.currentThread().isInterrupted){"Отменено"}
             check(temp.length()==outputBytes(raw.length()/4,preset)){"Неверная длина экспорта"}
             temp.length()
         }
@@ -40,7 +43,7 @@ edit(p,'        val frames=raw.length()/4;val pitched=(frames/pitch).roundToLong
                         if(i%8192L==0L){check(!Thread.currentThread().isInterrupted);notify((i*100/frames).toInt())}
                         for(c in 0..1)frame[c]=StemCore.readShort(input)/32768f
                         dsp.frame(frame,result,preset)
-                        for(x in result)StemCore.writeShort(out,StemCore.pcm(x))
+                        for(x in result)StemCore.writeShort(out,AudioPassPolicy.pcm16(x))
                     }
                 }
             }}
