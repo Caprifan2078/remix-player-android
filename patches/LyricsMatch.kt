@@ -57,7 +57,7 @@ internal object LyricsMatch {
     private val versionTag=Regex("(?i)\\s*(?:[\\[(]\\s*(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?\\s*[\\])]|\\s+[·–—-]\\s+(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?|\\s+(?:sped[ -]?up|speed[ -]?up|slowed\\s*\\+\\s*reverb|nightcore))\\s*$")
     // Only trailing, explicitly version-marked brackets are removed for discovery.
     // Keep a named remix in the strict recording identity.
-    private val namedVersion=Regex("(?iu)\\s*[\\[(][^\\[\\]()]{0,100}\\b(?:remix|mix|edit|bootleg|nightcore|slowed|sped[ -]?up|ремикс|микс)\\b[^\\[\\]()]{0,100}[\\])]\\s*$")
+    private val namedVersion=Regex("(?iuU)\\s*[\\[(][^\\[\\]()]{0,100}\\b(?:remix|mix|edit|bootleg|nightcore|slowed|sped[ -]?up|ремикс|микс)\\b[^\\[\\]()]{0,100}[\\])]\\s*$")
     fun originalQuery(q:Query):Query{
         var title=q.title
         repeat(3){
