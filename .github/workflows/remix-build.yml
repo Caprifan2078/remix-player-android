@@ -90,6 +90,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
           test -f "source/$PROJECT/app/build.gradle.kts"
@@ -272,6 +273,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
@@ -356,6 +358,12 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/LyricRequestPlan.kt patches/LyricRequestPlanTest.kt -include-runtime -d "$tmp/lyric-network.jar"
           java -jar "$tmp/lyric-network.jar"
+      - name: Component battery mapping regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/BatteryComponents.kt patches/BatteryComponentsTest.kt -include-runtime -d "$tmp/battery.jar"
+          java -jar "$tmp/battery.jar"
       - name: Portal version metadata regression
         run: |
           tmp=$(mktemp -d)
@@ -471,6 +479,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -553,6 +562,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -642,6 +652,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
