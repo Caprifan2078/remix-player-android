@@ -59,7 +59,7 @@ class StudioAcceptanceTest {
                     val title=view.findViewById<android.widget.TextView>(R.id.widget_title)
                     val artist=view.findViewById<android.widget.TextView>(R.id.widget_artist)
                     assertEquals("QA Track",title.text.toString())
-                    assertEquals("QA Track · QA Artist",title.contentDescription.toString())
+                    assertEquals("QA Track · QA Artist · Nightcore + Bass",title.contentDescription.toString())
                     assertEquals(if(scale>=1.3f)android.view.View.GONE else android.view.View.VISIBLE,artist.visibility)
                     val density=context.resources.displayMetrics.density
                     view.measure(android.view.View.MeasureSpec.makeMeasureSpec((width*density).toInt(),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec((height*density).toInt(),android.view.View.MeasureSpec.EXACTLY))
@@ -123,7 +123,7 @@ class StudioAcceptanceTest {
                     view.layout(0,0,view.measuredWidth,view.measuredHeight)
                     assertTrue(view.findViewById<android.view.View>(R.id.widget_play).width>0)
                     // Check every visible control, including nested buttons, against root bounds.
-                    val controls=listOf(R.id.widget_progress,R.id.widget_art,R.id.widget_title,R.id.widget_artist,R.id.widget_prev,R.id.widget_play,R.id.widget_next,R.id.widget_back10,R.id.widget_quarter,R.id.widget_middle,R.id.widget_threequarters,R.id.widget_forward10,R.id.widget_speed80,R.id.widget_speed100,R.id.widget_speed125,R.id.widget_speed150,R.id.widget_fast,R.id.widget_night,R.id.widget_slow,R.id.widget_edit,R.id.widget_queue)
+                    val controls=listOf(R.id.widget_seek_0,R.id.widget_seek_1,R.id.widget_seek_2,R.id.widget_seek_3,R.id.widget_seek_4,R.id.widget_progress,R.id.widget_art,R.id.widget_title,R.id.widget_artist,R.id.widget_prev,R.id.widget_play,R.id.widget_next,R.id.widget_back10,R.id.widget_quarter,R.id.widget_middle,R.id.widget_threequarters,R.id.widget_forward10,R.id.widget_speed80,R.id.widget_speed100,R.id.widget_speed125,R.id.widget_speed150,R.id.widget_fast,R.id.widget_night,R.id.widget_slow,R.id.widget_edit,R.id.widget_queue)
                     val group=view as android.view.ViewGroup
                     val rootBounds=android.graphics.Rect(0,0,view.width,view.height)
                     val placed=mutableListOf<android.graphics.Rect>()
