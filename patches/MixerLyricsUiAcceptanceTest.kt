@@ -133,8 +133,9 @@ class MixerLyricsUiAcceptanceTest {
         assertEquals("Адская колыбельная",result.single().title)
         assertEquals("Пошлая Молли",result.single().artist)
         assertEquals(179000L,result.single().ms)
-        assertEquals("Адская колыбельная Пошлая Молли",RecordingCatalog.query("Адская колыбельная Пошлая Молли"))
-        assertEquals("a\\:b",RecordingCatalog.query("a:b"))
+        val q=RecordingCatalog.query("Адская колыбельная Пошлая Молли")
+        assertEquals("(recording:\"Адская\" OR artist:\"Адская\") AND (recording:\"колыбельная\" OR artist:\"колыбельная\") AND (recording:\"Пошлая\" OR artist:\"Пошлая\") AND (recording:\"Молли\" OR artist:\"Молли\")",q)
+        assertEquals("(recording:\"a\\:b\" OR artist:\"a\\:b\")",RecordingCatalog.query("a:b"))
     }
     @Test fun mixerActualButtonsBackgroundResumeAndPause(){
         fixture {
