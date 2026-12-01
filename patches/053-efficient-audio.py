@@ -6,6 +6,7 @@ root=Path(sys.argv[1]);src=root/'app/src/main/java/app/remix/player'
 def edit(path,a,b):
     s=path.read_text();assert s.count(a)==1,(path.name,a[:120],s.count(a));path.write_text(s.replace(a,b))
 shutil.copyfile(Path(__file__).parent/'AudioPassPolicy.kt',src/'AudioPassPolicy.kt')
+edit(root/'tests/run-core.sh','AudioCore,Tempo,','AudioCore,AudioPassPolicy,Tempo,')
 p=src/'PlaybackService.kt'
 # Only the PCM effect chain is bypassed. Media3 speed/pitch and its other processors still run.
 edit(p,'(p==Presets.all.first() && levels.all{it==0f})','(!AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled) && levels.all{it==0f})')
