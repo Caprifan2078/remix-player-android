@@ -148,6 +148,23 @@ class MixerLyricsUiAcceptanceTest {
             main{assertEquals(id,p.currentMediaItem?.mediaId);assertFalse(p.playWhenReady)}
         }
     }
+    @Test fun licensedCatalogSeparatesStreamFromDownloadPermission(){
+        val json="""{"headers":{"status":"success"},"results":[{"id":"100","name":"Allowed","artist_name":"QA","album_name":"QA","audio":"https://prod-1.storage.jamendo.com/?trackid=100","audiodownload":"https://prod-1.storage.jamendo.com/download/track/100/mp32/","audiodownload_allowed":true,"releasedate":"2026-01-03","duration":180},{"id":"101","name":"Stream only","artist_name":"QA","audio":"https://prod-1.storage.jamendo.com/?trackid=101","audiodownload":"https://prod-1.storage.jamendo.com/download/track/101/mp32/","audiodownload_allowed":false},{"id":"102","name":"Wrong origin","artist_name":"QA","audio":"https://example.org/a","audiodownload":"https://jamendo.com.example.org/download","audiodownload_allowed":true}]}"""
+        val entries=JamendoCatalog.parse(json)
+        assertEquals(3,entries.size)
+        assertNotNull(entries[0].audio);assertNotNull(entries[0].download)
+        assertEquals("2026-01-03",entries[0].date)
+        assertNotNull(entries[1].audio);assertNull(entries[1].download)
+        assertNull(entries[2].audio);assertNull(entries[2].download)
+        val audio="""{"query":{"pages":[{"pageid":123,"title":"File:QA music.ogg","imageinfo":[{"mime":"audio/ogg","url":"https://upload.wikimedia.org/wikipedia/commons/a/a0/QA_music.ogg","size":10000,"extmetadata":{"LicenseShortName":{"value":"CC BY 4.0"},"Artist":{"value":"<b>QA</b>"}}}]},{"pageid":456,"title":"File:Unknown license.ogg","imageinfo":[{"mime":"audio/ogg","url":"https://upload.wikimedia.org/wikipedia/commons/a/a0/b.ogg","size":10000,"extmetadata":{"LicenseShortName":{"value":"All rights reserved"}}}]}]}}"""
+        val commons=FreeAudioCatalog.parse(audio)
+        assertEquals(1,commons.size);assertEquals("QA",commons.single().artist);assertEquals("CC BY 4.0",commons.single().license)
+        assertEquals("https://commons.wikimedia.org/?curid=123",commons.single().page)
+        val audius="""{"data":{"id":"ABC","title":"QA track","user":{"name":"QA"},"is_streamable":true,"is_downloadable":false,"access":{"stream":true,"download":false}}}"""
+        val track=AudiusCatalog.parse(audius).single()
+        assertTrue(track.streamable);assertFalse(track.downloadable);assertNotNull(AudiusCatalog.streamUrl(track))
+        assertTrue(runCatching{AudiusCatalog.downloadUrl(track)}.isFailure)
+    }
     @Test fun onlineStoreParsesVersionsAndRejectsNonStoreUrls(){
         val raw="""{"results":[{"kind":"song","trackId":123,"trackName":"Paparazzi","artistName":"Lady Gaga","trackTimeMillis":208000,"releaseDate":"2008-08-19T00:00:00Z","collectionName":"The Fame","trackViewUrl":"https://music.apple.com/us/song/paparazzi/123"},{"kind":"song","trackId":456,"trackName":"Paparazzi (demo)","artistName":"Lady Gaga","trackTimeMillis":209000,"releaseDate":"2006-01-01","trackViewUrl":"https://itunes.apple.com/us/album/demo/456"},{"kind":"song","trackId":789,"trackName":"Fake","artistName":"QA","trackViewUrl":"https://music.apple.com.evil.example/fake"}]}"""
         val entries=StoreCatalog.parseSearch(raw)
@@ -181,6 +198,12 @@ class MixerLyricsUiAcceptanceTest {
                 field("onlineRows",listOf(AudiusCatalog.Song("QA123","QA independent track","QA","Test",120,true,true,"2026")))
                 a.javaClass.getDeclaredMethod("renderOnlineResults").apply{isAccessible=true}.invoke(a)
             }
+            await("Default online screen prioritizes usable audio"){
+                val labels=texts().map{it.text.toString()}
+                "QA independent track" in labels&&"Paparazzi (demo)" !in labels&&"Послушать" in labels&&"Скачать" in labels
+            }
+            capture("online-playable-first")
+            click("Показать сведения обо всех версиях")
             await("Distinct versions are not merged or hidden"){
                 val labels=texts().map{it.text.toString()}
                 "Paparazzi" in labels&&"Paparazzi (demo)" in labels&&"Paparazzi (live)" in labels&&"QA independent track" in labels
