@@ -121,6 +121,13 @@ internal object LyricsMatch {
                 TimingKind.PLAIN->3
             }}.thenBy{durationError(rows[it])}.thenBy{it})
     }
+    /** Manual discovery must not stop at an exact name with the wrong recording length. */
+    fun manualStop(q:Query,seconds:Long?,rows:List<Candidate>):Boolean{
+        if(seconds==null||seconds<=0||artistKey(q.artist).isBlank())return false
+        val index=choose(q,seconds,rows)?:return false
+        val r=rows[index]
+        return r.seconds>0&&kotlin.math.abs(r.seconds-seconds)<=1
+    }
     fun choose(q:Query,seconds:Long?,rows:List<Candidate>):Int?{
         val title=key(q.title);val artist=artistKey(q.artist);val timed=seconds!=null&&seconds>0
         if(title.isBlank())return null
