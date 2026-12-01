@@ -59,7 +59,7 @@ class MixerLyricsUiAcceptanceTest {
         await("Missing enabled UI button: "+text){button(text)!=null};main{assertTrue(button(text)!!.performClick())}
     }
     private fun capture(name:String){inst.waitForIdleSync();SystemClock.sleep(450);val bitmap=inst.uiAutomation.takeScreenshot()?:error("Screenshot unavailable");try{File(c.filesDir,"qa-"+name+".png").outputStream().use{assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it))}}finally{bitmap.recycle()}}
-    private fun fixture(twoTracks:Boolean=false,plainLyrics:Boolean=false,block:(MediaController)->Unit){
+    private fun fixture(twoTracks:Boolean=false,plainLyrics:Boolean=false,extraSongs:Int=0,block:(MediaController)->Unit){
         val uid=java.util.UUID.randomUUID().toString()
         val dir=File(File(c.filesDir,"stems").apply{mkdirs()},uid).apply{check(mkdirs())}
         val wav=File(File(c.filesDir,"mixes").apply{mkdirs()},"qa-ui-"+uid+".wav")
@@ -83,6 +83,7 @@ class MixerLyricsUiAcceptanceTest {
                 .put("lyrics",if(plainLyrics)"Первое второе третье\nСледующая строка" else "[00:01.000]<00:01.000>Первое <00:02.000>второе <00:03.000>третье\n[00:08.000]Следующая строка")
             val arr=org.json.JSONArray(old?:"[]").put(song)
             if(twoTracks){wav.copyTo(second);arr.put(org.json.JSONObject().put("uri",secondUri.toString()).put("group",secondUri.toString()).put("title","QA second song").put("artist","QA"))}
+            repeat(extraSongs){i->val id="content://app.remix.player.files/qa-list-"+uid+"-"+i;arr.put(org.json.JSONObject().put("uri",id).put("group",id).put("title",String.format(java.util.Locale.ROOT,"QA Continuous %03d",i)).put("artist","QA"))}
             check(lib.edit().putString("tracks",arr.toString()).commit())
             check(cache.edit().putString(uri.toString(),uid).commit())
             check(mixer.edit().putBoolean("asked_notifications",true).commit())
@@ -105,6 +106,36 @@ class MixerLyricsUiAcceptanceTest {
             lyricsUi.edit().apply{if(follow)putBoolean("follow",oldFollow)else remove("follow")}.commit()
             wav.delete();second.delete();dir.deleteRecursively()
         }
+    }
+    @Test fun continuousLibraryContainsAll300Songs(){
+        fixture(extraSongs=300){
+            click("Музыка")
+            fun list()=activity()?.window?.decorView?.let{views(it).filterIsInstance<android.widget.ListView>().firstOrNull{v->v.isShown&&v.contentDescription=="Список песен"}}
+            await("Expected one native continuous list with >300 rows"){(list()?.adapter?.count?:0)>=301}
+            main{
+                val l=list()!!
+                assertTrue("List should recycle rows instead of constructing 300 views",l.childCount<60)
+                assertFalse(texts().any{it.text.toString().contains("Перейти на страницу")})
+                l.setSelection(l.adapter.count-1)
+            }
+            await("The last song must be accessible without page buttons"){texts().any{it.isShown&&it.text.toString()=="QA Continuous 299"}}
+            capture("library-continuous-end")
+            click("Сортировка")
+            clickSheetText("Последние добавленные")
+            await("Newest-added sort should place the last imported row first"){list()?.firstVisiblePosition==0&&texts().any{it.isShown&&it.text.toString()=="QA Continuous 299"}}
+            capture("library-continuous-sort")
+        }
+    }
+    @Test fun musicBrainzRecordingResponseKeepsCyrillicIdentity(){
+        val raw="""{"recordings":[{"id":"01234567-89ab-cdef-0123-456789abcdef","title":"Адская колыбельная","length":179000,"artist-credit":[{"name":"Пошлая Молли"}]},{"id":"not-an-id","title":"Fake","artist-credit":[{"name":"QA"}]}]}"""
+        val result=RecordingCatalog.parse(raw)
+        assertEquals(1,result.size)
+        assertEquals("Адская колыбельная",result.single().title)
+        assertEquals("Пошлая Молли",result.single().artist)
+        assertEquals(179000L,result.single().ms)
+        val q=RecordingCatalog.query("Адская колыбельная Пошлая Молли")
+        assertEquals("(recording:\"Адская\" OR artist:\"Адская\") AND (recording:\"колыбельная\" OR artist:\"колыбельная\") AND (recording:\"Пошлая\" OR artist:\"Пошлая\") AND (recording:\"Молли\" OR artist:\"Молли\")",q)
+        assertEquals("(recording:\"a\\:b\" OR artist:\"a\\:b\")",RecordingCatalog.query("a:b"))
     }
     @Test fun mixerActualButtonsBackgroundResumeAndPause(){
         fixture {
