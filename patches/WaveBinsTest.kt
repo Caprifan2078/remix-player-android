@@ -21,5 +21,36 @@ fun main(){
     val shorts=ByteBuffer.allocate(4000*2).order(ByteOrder.LITTLE_ENDIAN)
     repeat(4000){shorts.putShort((-16384).toShort())};shorts.flip();mixed.add(shorts,1,false,500_000)
     check(mixed.finish()!!.contentEquals(FloatArray(16){if(it<8).6f else .5f}))
+    // Exercise direct codec-like buffers, all supported channel counts, both byte orders,
+    // positions/limits and exact byte consumption across 8192-sample cancellation chunks.
+    for(channels in 1..8)for(floating in listOf(false,true))for(order in listOf(ByteOrder.LITTLE_ENDIAN,ByteOrder.BIG_ENDIAN)){
+        val frames=16000;val bytes=if(floating)4 else 2;val offset=16
+        val buf=ByteBuffer.allocateDirect(offset+frames*channels*bytes+8).order(order)
+        buf.position(offset);val expected=FloatArray(160)
+        repeat(frames){f->repeat(channels){c->
+            val raw=((f*103+c*31)%65536)-32768
+            val value=if(floating){val x=raw/32768f;buf.putFloat(x);abs(x)}else{buf.putShort(raw.toShort());abs(raw)/32768f}
+            val k=f*160/frames;expected[k]=maxOf(expected[k],value)
+        }}
+        val end=buf.position();buf.limit(end);buf.position(offset)
+        val collector=WaveBins(2_000_000L,8000)
+        collector.add(buf,channels,floating,0)
+        check(buf.position()==end)
+        check(collector.finish()!!.contentEquals(expected)){"direct $channels $floating $order"}
+    }
+    val gate=WaveDecodeGate()
+    check(!gate.allow("a",false,true,false,1000))
+    check(!gate.allow("a",true,true,false,1100))
+    check(!gate.allow("a",true,true,true,1200))
+    check(!gate.allow("a",true,true,true,1449))
+    check(gate.allow("a",true,true,true,1450))
+    check(!gate.allow("b",true,true,true,1451))
+    check(!gate.allow("b",false,true,false,2000))
+    check(!gate.allow("b",true,true,true,2100))
+    check(gate.allow("b",true,true,true,2350))
+    check(gate.allow("b",true,false,false,2351))
+    gate.reset()
+    check(!gate.allow("b",true,true,true,2352))
+    println("PASS: 32 direct-buffer format combinations, exact peak identity and playback-first gate")
     println("PASS: 500 randomized waveforms exact against per-frame reference, five rates, mono/stereo, float/PCM16, irregular chunks, silence and incomplete input")
 }

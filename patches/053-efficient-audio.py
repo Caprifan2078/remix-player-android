@@ -106,3 +106,13 @@ edit(p,'        }finally{p.reset();Presets.active=previous;EqualizerSettings.set
             assertTrue(block(64).withIndex().all{(i,v)->v.toInt()==if(i%2==0)10000 else -4000})
         }finally{p.reset();Presets.active=previous;EqualizerSettings.set(eq)}''')
 print("PASS: transparent PCM, short effect crossfade, atomic exports and active EQ headroom")
+
+# QA88: local content playback has a smaller initial start threshold; retain
+# Media3's existing min/max and after-rebuffer thresholds for stability.
+p=src/'PlaybackService.kt'
+edit(p,'val player=ExoPlayer.Builder(this,renderers).build()',r'''val loadControl=androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                500,androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).build()
+        val player=ExoPlayer.Builder(this,renderers).setLoadControl(loadControl).build()''')
+print("PASS: local playback initial buffer target 500ms; unchanged rebuffer target")
