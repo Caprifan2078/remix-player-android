@@ -73,6 +73,7 @@ class MixerLyricsUiAcceptanceTest {
         val lyricsUi=c.getSharedPreferences("lyrics_ui",0);val follow=lyricsUi.contains("follow");val oldFollow=lyricsUi.getBoolean("follow",true)
         var future:com.google.common.util.concurrent.ListenableFuture<MediaController>?=null
         var controller:MediaController?=null
+        var launched:MainActivity?=null
         try {
             val data=java.nio.ByteBuffer.allocate(44100*4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             repeat(44100){i->val v=(sin(2*Math.PI*i*220/44100)*900).toInt().toShort();data.putShort(v);data.putShort(v)}
@@ -88,23 +89,50 @@ class MixerLyricsUiAcceptanceTest {
             check(cache.edit().putString(uri.toString(),uid).commit())
             check(mixer.edit().putBoolean("asked_notifications",true).commit())
             check(lyricsUi.edit().putBoolean("follow",true).commit())
-            main{future=MediaController.Builder(c,SessionToken(c,ComponentName(c,PlaybackService::class.java))).buildAsync()}
+            main{future=MediaController.Builder(c.applicationContext,SessionToken(c.applicationContext,ComponentName(c,PlaybackService::class.java))).buildAsync()}
             val p=future!!.get(15,TimeUnit.SECONDS);controller=p
             val item=MediaItem.Builder().setMediaId(uri.toString()).setUri(uri).setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build()).build()
             main{MixerSession.stop(c);p.pause();p.setMediaItems(if(twoTracks)listOf(item,item.buildUpon().setMediaId(secondUri.toString()).setUri(secondUri).setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(secondUri).build()).build())else listOf(item));p.prepare()}
             await("Fixture queue not loaded"){p.currentMediaItem?.mediaId==uri.toString()&&p.duration in 29900L..30100L}
-            inst.startActivitySync(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("open_mixer",true))
+            launched=inst.startActivitySync(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("open_mixer",true)) as MainActivity
             await("Mixer screen not ready"){button("▶ Слушать микс")!=null}
             block(p)
         } finally {
-            main{MixerSession.stop(c);controller?.let{it.pause();it.clearMediaItems()};future?.let{MediaController.releaseFuture(it)}
-                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().forEach{it.finish()}
+            // Keep the external controller bound until the Activity releases its
+            // own future. Android 10 otherwise can tear down the old ServiceRecord
+            // while ActivityServiceConnectionsHolder still owns a connection.
+            var destroyed=false
+            try{
+                main{MixerSession.stop(c);controller?.let{it.pause();it.clearMediaItems()}
+                    launched?.finish()
+                }
+                await("Previous activity did not finish before controller teardown"){launched?.isDestroyed!=false}
+                destroyed=true
+            }finally{
+                main{future?.let{MediaController.releaseFuture(it)}}
+                inst.waitForIdleSync()
             }
             lib.edit().apply{if(old==null)remove("tracks")else putString("tracks",old)}.commit()
             cache.edit().remove(uri.toString()).commit()
             mixer.edit().apply{if(asked)putBoolean("asked_notifications",oldAsked)else remove("asked_notifications")}.commit()
             lyricsUi.edit().apply{if(follow)putBoolean("follow",oldFollow)else remove("follow")}.commit()
             wav.delete();second.delete();dir.deleteRecursively()
+            assertTrue("Activity lifecycle teardown did not complete",destroyed)
+        }
+    }
+    @Test fun repeatedActivityAndServiceLifecyclePreservesQueue(){
+        repeat(2){
+            fixture{p->
+                await("Fixture media item unavailable after rebind"){p.mediaItemCount==1&&p.duration>0}
+                val old=activity()?:error("Activity missing")
+                main{old.recreate()}
+                await("Activity did not recreate with its controller"){old.isDestroyed&&activity()?.let{it!==old}==true&&button("▶ Слушать микс")!=null}
+                await("External controller lost playback queue during recreation"){p.mediaItemCount==1&&p.duration>0}
+                // Finish the recreated instance as well; fixture owns the initial one.
+                val fresh=activity()?:error("Recreated activity missing")
+                main{fresh.finish()}
+                await("Recreated activity did not finish"){fresh.isDestroyed}
+            }
         }
     }
     @Test fun continuousLibraryContainsAll300Songs(){

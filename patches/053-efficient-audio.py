@@ -116,3 +116,10 @@ edit(p,'val player=ExoPlayer.Builder(this,renderers).build()',r'''val loadContro
                 500,androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).build()
         val player=ExoPlayer.Builder(this,renderers).setLoadControl(loadControl).build()''')
 print("PASS: local playback initial buffer target 500ms; unchanged rebuffer target")
+
+# QA90: Android 10 ActiveServices races Activity-owned service disconnection
+# with a fresh binding. Own the Media3 binding in the application context;
+# the Activity still releases its own future at destruction.
+p=src/'MainActivity.kt'
+edit(p,'future=MediaController.Builder(this,SessionToken','future=MediaController.Builder(applicationContext,SessionToken')
+print("PASS: application-context MediaController binding, existing explicit release retained")
