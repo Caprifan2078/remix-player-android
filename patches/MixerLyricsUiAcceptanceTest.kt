@@ -148,6 +148,8 @@ class MixerLyricsUiAcceptanceTest {
             main{
                 val l=list()!!
                 assertTrue("List should recycle rows instead of constructing 300 views",l.childCount<60)
+                assertFalse("Fast scroll thumb intercepts trailing song menu",l.isFastScrollEnabled)
+                assertFalse(l.isVerticalScrollBarEnabled)
                 assertFalse(texts().any{it.text.toString().contains("Перейти на страницу")})
                 l.setSelection(l.adapter.count-1)
             }

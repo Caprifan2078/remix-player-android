@@ -132,7 +132,76 @@ draw=root/'app/src/main/res/drawable'
 (draw/'remix_playing.xml').write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:pathData="M3,9h3v10H3z M9,4h3v15H9z M15,7h3v12h-3z M21,11h2v8h-2z"/></vector>')
 # Keep the normal Android permission prompt user-initiated at the first audio-output tap.
 # Previously the permission was hidden behind a second action in the sheet.
-edit(p,'private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact()){audioOutputSheet()}.apply{','private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact()){if(!HeadphoneBattery.permitted(this)&&Build.VERSION.SDK_INT>=31)batteryPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT) else audioOutputSheet()}.apply{')
+edit(p,'private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact()){audioOutputSheet()}.apply{','private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact()){if(!HeadphoneBattery.permitted(this)&&Build.VERSION.SDK_INT>=31&&HeadphoneBattery.hasBluetoothOutput(this)){batteryAsked=true;batteryPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT)} else audioOutputSheet()}.apply{')
 # Avoid an empty result dead end: offer the existing real recognition and web search directly.
 edit(p,'"Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},','"Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},\n                "Определить песню по звуку (AudD)" to {identifyOnline()},\n                "Поиск текста в интернете" to {val q=LyricsMatch.discoveryQuery(LyricsMatch.query(title,artist));webSongSearch(q.title,q.artist,true)},')
 print("PASS: active song marker, nonoverlapping list controls, filename discovery and immediate Bluetooth permission entry")
+
+# QA93: never restart a preview's already audible intro on a failed handoff.
+p=src/'LiveOverlap.kt'
+edit(p,'    private val listener=object:Player.Listener {',r'''    private val heardIntro=HeardIntro()
+    private var pendingIntro:Pair<String,Long>?=null
+    private fun clearIntro(){heardIntro.clear();pendingIntro=null}
+    private fun applyIntro(target:Long){
+        if(target<=main.currentPosition||main.currentMediaItemIndex<0)return
+        val position=OverlapCore.handoffPosition(target,main.duration)
+        if(position<=main.currentPosition)return
+        internalSeek=true
+        try{main.seekTo(main.currentMediaItemIndex,position)}finally{internalSeek=false}
+    }
+    private val listener=object:Player.Listener {''')
+edit(p,'            if(preview!=null)abort(true)\n        }',r'''            if(reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION){
+                val oldId=oldPosition.mediaItem?.mediaId.orEmpty()
+                val newId=newPosition.mediaItem?.mediaId.orEmpty()
+                val heard=heardIntro.take(oldId,newId,newPosition.positionMs)
+                if(heard!=null){main.volume=0f;pendingIntro=newId to heard;return}
+            }
+            clearIntro()
+            if(preview!=null)abort(true)
+        }''')
+edit(p,'override fun onTimelineChanged(timeline:androidx.media3.common.Timeline,reason:Int){if(preview!=null&&!queueMatches())abort(true)}','override fun onTimelineChanged(timeline:androidx.media3.common.Timeline,reason:Int){if(!queueMatches()){clearIntro();if(preview!=null)abort(true)}}')
+edit(p,'    fun close(){main.removeListener(listener);abort(false)}','    fun close(){main.removeListener(listener);clearIntro();abort(false)}')
+edit(p,'if(reject&&preview!=null)rejectedId=fromId;preview?.release();',r'''if(reject&&preview!=null)rejectedId=fromId;
+        if(preview!=null&&queueMatches()&&main.currentMediaItemIndex==to){
+            heardIntro.take(fromId,toId,main.currentPosition)?.let{applyIntro(it)}
+        }
+        preview?.release();''')
+edit(p,'    fun tick(requested:Long,eligible:Boolean,smart:Boolean=false):Boolean {',r'''    fun tick(requested:Long,eligible:Boolean,smart:Boolean=false):Boolean {
+        // The last measured position (not planned overlap duration) survives a
+        // decoder failure until the exact natural transition. User seeks clear it.
+        preview?.let{heardIntro.note(fromId,toId,it.currentPosition,it.volume,started&&it.isPlaying)}
+        pendingIntro?.let{(id,target)->
+            pendingIntro=null
+            if(main.currentMediaItem?.mediaId==id){applyIntro(target);main.volume=1f;return false}
+            main.volume=1f
+        }''')
+# If the incoming decoder is audibly behind the preview, avoid mixing two copies
+# of the same intro at different positions.
+edit(p,'if(now-blendSince>=120){abort(false);return false}','if(now-blendSince>=80){abort(false);return false}')
+# Auto-request Nearby Devices once when Bluetooth is available, not for speaker-only users.
+p=src/'MainActivity.kt'
+edit(p,'    private var pendingAudioOutput=false',r'''    private var batteryAsked=false
+    private var nextBatteryCheck=0L
+    private fun maybeReadActiveBattery(force:Boolean=false):Boolean{
+        if(isDestroyed||!uiStarted)return false
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(!force&&now<nextBatteryCheck)return false
+        nextBatteryCheck=now+5000
+        if(!HeadphoneBattery.hasBluetoothOutput(this))return false
+        if(!HeadphoneBattery.permitted(this)){
+            if(!batteryAsked&&Build.VERSION.SDK_INT>=31){
+                batteryAsked=true;batteryPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+            }
+            return false
+        }
+        val device=HeadphoneBattery.activeDevice(this)?:return false
+        nextBatteryCheck=now+120000
+        HeadphoneBattery.read(this,device){if(!isDestroyed)refreshOutputChips()}
+        return true
+    }
+    private var pendingAudioOutput=false''')
+edit(p,'if(granted&&!isDestroyed)chooseHeadphoneForBattery()else toast("Без разрешения нельзя прочитать заряд")','if(granted&&!isDestroyed){if(!maybeReadActiveBattery(true))chooseHeadphoneForBattery()}else toast("Без разрешения нельзя прочитать заряд")')
+edit(p,'        libraryPlaybackRefresh?.invoke()','        libraryPlaybackRefresh?.invoke()\n        maybeReadActiveBattery()')
+# A manual check of a uniquely matched connected device needs no redundant picker.
+edit(p,'        val devices=HeadphoneBattery.devices(this)','        if(maybeReadActiveBattery(true)){toast("Проверяем заряд подключённых наушников…");return}\n        val devices=HeadphoneBattery.devices(this)')
+print("PASS: track-bound audible intro floor, foreground Bluetooth grant and automatic connected-device charge")

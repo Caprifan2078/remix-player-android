@@ -18,7 +18,7 @@ internal object LyricsMatch {
         // The observed filename has a two-digit track index glued to t.A.T.u.
         // Recognize this specific unambiguous artist alias, not arbitrary glued words.
         val tatu=Regex("(?i)^(?:\\d{2})?(?:t\\.?a\\.?t\\.?u\\.?|тату)\\s+(.+)$").matchEntire(t)
-        if(a.isBlank()&&tatu!=null){a="t.A.T.u.";t=tatu.groupValues[1]}
+        if(a.isBlank()&&tatu!=null&&!t.contains(Regex("\\s+[-–—]\\s+"))){a="t.A.T.u.";t=tatu.groupValues[1]}
         val parts=t.split(Regex("\\s+[-–—]\\s+"),limit=2)
         if(parts.size==2&&parts.all{it.isNotBlank()}){
             if(a.isBlank()){a=parts[0];t=parts[1]}

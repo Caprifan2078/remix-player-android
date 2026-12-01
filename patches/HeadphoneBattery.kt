@@ -32,6 +32,22 @@ internal object HeadphoneBattery {
     fun label():String=reading?.takeIf{SystemClock.elapsedRealtime()<it.expires}?.let{it.name+" · "+it.parts.compact()+" (замер)"}?:""
     fun percentLabel():String=components().compact()
     fun permitted(context:Context)=Build.VERSION.SDK_INT<31||context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED
+    private fun routes(context:Context)=runCatching{
+        context.getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty().filter{
+            it.type==AudioDeviceInfo.TYPE_BLUETOOTH_A2DP||(Build.VERSION.SDK_INT>=28&&it.type==AudioDeviceInfo.TYPE_HEARING_AID)||(Build.VERSION.SDK_INT>=31&&it.type==AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+    }.getOrDefault(emptyList())
+    fun hasBluetoothOutput(context:Context)=routes(context).isNotEmpty()
+    /** Only choose a uniquely matched available Bluetooth audio route.
+     * Multiple candidates remain user-selectable; never display another device's charge. */
+    fun activeDevice(context:Context):BluetoothDevice?{
+        if(!permitted(context))return null
+        val available=routes(context)
+        return runCatching{devices(context).filter{d->available.any{r->
+            (Build.VERSION.SDK_INT>=28&&r.address.isNotBlank()&&r.address.equals(d.address,true))||
+                (d.name?.isNotBlank()==true&&r.productName.toString()==d.name)
+        }}.singleOrNull()}.getOrNull()
+    }
     fun devices(context:Context):List<BluetoothDevice>{
         if(!permitted(context))return emptyList()
         return runCatching{
