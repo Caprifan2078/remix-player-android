@@ -14,7 +14,7 @@ internal object AudiusCatalog {
         return o.optJSONObject(k)?.length()==0
     }
     fun parse(json:String):List<Song>{
-        val data=JSONObject(json).getJSONArray("data")
+        val value=JSONObject(json).get("data");val data=when(value){is org.json.JSONArray->value;is JSONObject->org.json.JSONArray().put(value);else->throw IllegalArgumentException("Некорректный ответ Audius")}
         return (0 until minOf(50,data.length())).mapNotNull{i->
             val o=data.optJSONObject(i)?:return@mapNotNull null
             val id=o.optString("id")
@@ -49,7 +49,9 @@ internal object AudiusCatalog {
         require(query.isNotBlank()&&query.length<=200)
         return get("tracks/search?query="+URLEncoder.encode(query.trim(),"UTF-8")+"&limit=30")
     }
-    fun trending()=get("tracks/trending?limit=50")
+    fun trending()=get("tracks/trending?time=week&limit=50")
+    fun getTrack(id:String):Song?{require(idPattern.matches(id));return get("tracks/"+id).singleOrNull{it.id==id}}
+    fun streamUrl(song:Song):String?=CatalogMediaPolicy.audiusStream(song.id,song.streamable)
     fun latest()=get("tracks/latest?limit=50")
     fun underground()=get("tracks/trending/underground?limit=50")
     fun pageUrl(song:Song):String?=song.permalink.takeIf{it.matches(Regex("/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))}?.let{"https://audius.co"+it}

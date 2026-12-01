@@ -66,5 +66,13 @@ fun main(){
     check(LyricsMatch.choose(q,197,listOf(r("Нас не догонят","Тату",200)))==0) // Existing strict auto policy unchanged.
     check(LyricsMatch.choose(q,196,listOf(r("Нас не догонят","Тату",200)))==null)
     println("PASS: manual lyric ranking, slight speed changes, known ratio, invalid duration and unchanged strict auto matching")
+    val demo=LyricsMatch.Query("Paparazzi","Lady Gaga")
+    check(!LyricsMatch.manualStop(demo,210,listOf(r("Paparazzi","Lady Gaga",185))))
+    check(!LyricsMatch.manualStop(demo,null,listOf(r("Paparazzi","Lady Gaga",210))))
+    check(!LyricsMatch.manualStop(demo,210,listOf(r("Paparazzi","Lady Gaga",210,false))))
+    check(!LyricsMatch.manualStop(demo,210,listOf(r("Paparazzi","Lady Gaga",209),r("Paparazzi","Lady Gaga",211))))
+    check(LyricsMatch.manualStop(demo,210,listOf(r("Paparazzi","Lady Gaga",185),r("Paparazzi","Lady Gaga",210))))
+    check(!LyricsMatch.manualStop(demo.copy(artist=""),210,listOf(r("Paparazzi","Lady Gaga",210))))
+    println("PASS: manual search does not terminate on a wrong-duration, plain, anonymous or ambiguous match")
     println("PASS: filenames, bilingual aliases, transliteration, alternate search and safe recording matching")
 }

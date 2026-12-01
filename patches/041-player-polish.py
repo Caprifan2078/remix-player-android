@@ -112,7 +112,9 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         if(raw.isBlank()||live==null||!lyricSearchCurrent(t,revision)||rawLyrics(live)!=before){
             toast("Композиция или текст изменились");return
         }
-        live.lyrics=raw;save();render();toast("Синхронизация сохранена")
+        val old=live.lyrics;live.lyrics=raw
+        if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить синхронизацию");return}
+        render();toast("Синхронизация сохранена")
     }
     /** Re-time the selected audio file, preserving the reference words and avoiding invented timings. */
     private fun autoSyncKnownLyrics(t:Track){
@@ -249,6 +251,9 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         if(lyricsBusy){toast("Поиск текста уже выполняется");return}
         if(stemBusy||title.isBlank())return
         val rev=lyricRevision(t);lyricsBusy=true
+        val targetMs=lyricSearchTargetMs()
+        val ratio=libraryIndex.get(t.uri)?.tempoRatio?.takeIf{it.isFinite()&&it in .5..2.0}?:1.0
+        val expectedSeconds=(targetMs*ratio/1000.0).toLong().takeIf{it>0}
         val loading=android.app.Dialog(this)
         val cancelled=java.util.concurrent.atomic.AtomicBoolean(false)
         loading.setOnDismissListener{cancelled.set(true)}
@@ -261,7 +266,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         panel.addView(label("Проверяем совпадения и синхронные версии в каталоге…",13,muted))
         showLyricPanel(loading,panel)
         io.execute{
-            val result=runCatching{LyricsLookup.searchDetailed(title,artist){cancelled.get()}}
+            val result=runCatching{LyricsLookup.searchDetailed(title,artist,expectedSeconds){cancelled.get()}}
             runOnUiThread{
                 if(!isDestroyed){
                     lyricsBusy=false
@@ -326,17 +331,19 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         val ms=lyricSearchTargetMs();val known=libraryIndex.get(t.uri)?.tempoRatio
         val synced=r.synced
         val plain=r.plain?:synced?.let{Lrc.parse(it).joinToString("\n"){line->WordLyrics.parse(line).text}}.orEmpty()
-        fun commit(raw:String){
+        fun commit(raw:String):Boolean{
             val live=libraryIndex.get(t.uri)
-            if(raw.isBlank()||live==null||!lyricSearchCurrent(t,revision))toast("Композиция или текст изменились")
-            else{live.lyrics=raw;save();render()}
+            if(raw.isBlank()||live==null||!lyricSearchCurrent(t,revision)){toast("Композиция или текст изменились");return false}
+            val old=live.lyrics;live.lyrics=raw
+            if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить текст");return false}
+            render();return true
         }
         val advice=LyricsMatch.timingAdvice(r.seconds,ms,synced!=null,known)
         if(synced==null){
             sheet("Найден текст без таймингов","Можно сохранить слова и запустить автоматическую синхронизацию по текущему аудиофайлу.",listOf(
                 "Сохранить и синхронизировать" to {
                     if(lyricSearchCurrent(t,revision)&&plain.isNotBlank()){
-                        commit(plain);libraryIndex.get(t.uri)?.let{autoSyncKnownLyrics(it)}
+                        if(commit(plain))libraryIndex.get(t.uri)?.let{autoSyncKnownLyrics(it)}
                     }
                 },
                 "Только сохранить текст" to {commit(plain)}
@@ -346,7 +353,10 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         val actions=mutableListOf<Pair<String,()->Unit>>()
         val ratio=advice.ratio
         if(ratio!=null)actions.add((if(advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)"Применить скорость этой версии: " else "Та же запись — подстроить тайминги: ")+lyricTimingHint(advice) to {if(lyricSearchTargetMs()==ms)commit(TimeStretch.lyrics(synced,ratio))else toast("Длительность изменилась; выберите запись снова")})
-        if(plain.isNotBlank())actions.add("Сохранить текст без таймингов" to {commit(plain)})
+        if(plain.isNotBlank()){
+            actions.add("Синхронизировать с моим аудиофайлом" to {if(commit(plain))libraryIndex.get(t.uri)?.let{autoSyncKnownLyrics(it)}})
+            actions.add("Сохранить текст без таймингов" to {commit(plain)})
+        }
         actions.add("Использовать исходные тайминги без изменений" to {commit(synced)})
         sheet("Синхронизация текста","Каталог: "+fmt(r.seconds*1000L)+" · ваш файл: "+fmt(ms)+". Подтвердите, что это одна и та же полная запись без изменённых куплетов и пауз.",actions)
     }

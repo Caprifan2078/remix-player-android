@@ -42,16 +42,14 @@ object LyricsLookup {
     }
     private fun collect(q:LyricsMatch.Query,durationSeconds:Long?,manual:Boolean,budget:LyricRequestPlan.Budget,seed:List<Result> = emptyList(),priorFailure:IOException?=null):SearchResult{
         if(q.title.isBlank())return SearchResult(emptyList(),false)
-        val titles=setOf(LyricsMatch.key(q.title),LyricsMatch.key(LyricsMatch.originalQuery(q).title))
-        val artist=LyricsMatch.key(q.artist)
         val batch=LyricRequestPlan.collect(searchPaths(q,manual),budget,seed,priorFailure,load=::load){rows->
-            if(durationSeconds!=null)LyricsMatch.choose(q,durationSeconds,candidates(rows))!=null
-            else rows.any{it.synced!=null&&LyricsMatch.key(it.title) in titles&&(artist.isBlank()||LyricsMatch.key(it.artist)==artist)}
+            if(manual)LyricsMatch.manualStop(q,durationSeconds,candidates(rows))
+            else LyricsMatch.choose(q,durationSeconds,candidates(rows))!=null
         }
         return SearchResult(batch.rows,batch.incomplete)
     }
-    fun searchDetailed(title:String,artist:String,cancelled:()->Boolean={false}):SearchResult=
-        collect(LyricsMatch.query(title,artist),null,true,LyricRequestPlan.Budget(cancelled))
+    fun searchDetailed(title:String,artist:String,durationSeconds:Long?=null,cancelled:()->Boolean={false}):SearchResult=
+        collect(LyricsMatch.query(title,artist),durationSeconds,true,LyricRequestPlan.Budget(cancelled))
     fun search(title:String,artist:String,durationSeconds:Long?=null,manual:Boolean=durationSeconds==null):List<Result>{
         val found=collect(LyricsMatch.query(title,artist),durationSeconds,manual,LyricRequestPlan.Budget())
         return if(!manual&&found.incomplete)emptyList()else found.rows
