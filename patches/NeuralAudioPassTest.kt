@@ -2,6 +2,7 @@ package app.remix.player
 import java.io.IOException
 import java.util.concurrent.CancellationException
 fun main(){
+    cancellationBoundaries()
     fun fail():Int?=throw IOException("decode failed")
     fun run(a:()->Int?,b:(()->Int?)?,events:MutableList<NeuralAudioPass.Event> = mutableListOf()):Int? =
         NeuralAudioPass.run(a,b,{it>=100},::maxOf){events.add(it)}
@@ -23,4 +24,28 @@ fun main(){
     try{Thread.currentThread().interrupt();check(runCatching{run({error("must not run")},{error("must not run")})}.exceptionOrNull() is InterruptedException)}finally{Thread.interrupted()}
     try{check(runCatching{run({1},{Thread.currentThread().interrupt();2})}.exceptionOrNull() is InterruptedException)}finally{Thread.interrupted()}
     println("PASS: 24000 checks in 2000 cycles; failed vocals, failed mix, no unnecessary retry, cancellation and fatal errors")
+}
+
+private fun cancellationBoundaries(){
+    fun cancelled(block:()->Unit){
+        try{check(runCatching(block).exceptionOrNull() is InterruptedException)}
+        finally{Thread.interrupted()}
+    }
+    cancelled{NeuralAudioPass.run({1},{2},{Thread.currentThread().interrupt();true},::maxOf)}
+    var called=false
+    cancelled{NeuralAudioPass.run({1},{called=true;2},{Thread.currentThread().interrupt();false},::maxOf)}
+    check(!called)
+    cancelled{NeuralAudioPass.run({1},{2},{false},{a,b->Thread.currentThread().interrupt();maxOf(a,b)})}
+    cancelled{NeuralAudioPass.run<Int>({Thread.currentThread().interrupt();throw IOException("decode")},{error("alternate")},{false},::maxOf)}
+    val failure=IOException("decode")
+    check(runCatching{NeuralAudioPass.run<Int>({throw failure},{null},{false},::maxOf)}.exceptionOrNull()===failure)
+    cancelled{NeuralAudioPass.run<Int>({Thread.currentThread().interrupt();throw IOException("decode")},null,{false},::maxOf)}
+    repeat(10000){i->
+        val a=i%99+1;val b=a+1;val e=IOException("decode")
+        fun run(x:()->Int?,y:(()->Int?)?)=NeuralAudioPass.run(x,y,{it>=100},::maxOf)
+        check(run({a},{b})==b);check(run({throw e},{b})==b);check(run({a},{throw e})==a)
+        check(run({a},{null})==a);check(run({null},{null})==null);check(run({100},{error("unneeded")})==100)
+        check(runCatching{run({throw e},{throw IOException("second")})}.exceptionOrNull()?.suppressed?.single()===e)
+    }
+    println("PASS: six cancellation/failure boundaries and 10000 fallback cycles")
 }
