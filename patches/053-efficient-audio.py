@@ -461,3 +461,41 @@ p=src/'MainActivity.kt'
 edit(p,'name!="Импортировать LRC / TXT"','name!="Добавить субтитры"&&name!="Импортировать LRC / TXT"')
 g=gradle.read_text();assert g.count("-QA114")==1;gradle.write_text(g.replace("-QA114","-QA115"))
 print("PASS: one confirmation for recommended model, automatic continuation and unified subtitles entry")
+
+# QA117: isolated, opt-in CTC experiment, preserves all existing line timings.
+for name in ['CtcAcousticAlignment.kt','CtcLocal.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+p=src/'MainActivity.kt'
+edit(p,'    private fun collapseLyricsTools(){',r'''    private var ctcImportModel:CtcLocal.Model?=null
+    private val ctcImportPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val model=ctcImportModel;ctcImportModel=null
+        if(uri!=null&&model!=null&&!stemBusy&&!lyricsBusy){
+            stemWork("Импорт модели CTC…",{CtcLocal.install(this,model,uri){updateWork(it)}}){_->toast("CTC готова. Откройте инструмент уточнения текста.")}
+        }
+    }
+    private fun ctcExperiment(t:Track){
+        if(stemBusy||lyricsBusy||MixerSession.active)return
+        val before=rawLyrics(t);val rev=lyricRevision(t);val duration=lyricSearchTargetMs()
+        val cues=Lrc.parse(before)
+        if(cues.size<2){toast("Сначала нужны метки строк LRC");return}
+        val lines=cues.map{WordLyrics.parse(it).text}
+        val model=if(LyricsMatch.referenceLanguage(lines)=="ru")CtcLocal.ru else CtcLocal.en
+        if(!CtcLocal.file(this,model).isFile){
+            sheet("CTC · эксперимент","Модель "+model.lang+" устанавливается отдельно. Скачайте проверенный ONNX-файл и импортируйте его. Аудио не отправляется. Пока уточняются только существующие метки строк.",listOf(
+                "Открыть файл модели" to {startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(model.url)))},
+                "Импортировать ONNX" to {ctcImportModel=model;ctcImportPicker.launch(arrayOf("application/octet-stream","*/*"))}
+            ));return
+        }
+        val stem=runCatching{getSharedPreferences("stem_cache",MODE_PRIVATE).getString(t.uri,null)?.let{StemEngine.load(this,it)}}.getOrNull()
+        stemWork("CTC · уточнение слов…",{
+            CtcLocal.refine(this,model,Uri.parse(t.uri),stem,before,duration){updateWork(it)}
+        }){result->
+            if(!lyricSearchCurrent(t,rev)||rawLyrics(t)!=before||lyricSearchTargetMs()!=duration)toast("Композиция или текст изменились")
+            else if(result==null)toast("CTC не нашла надёжных совпадений; текст сохранён без изменений")
+            else if(screen=="Текст"&&uiStarted)sheet("CTC · экспериментальный результат","Уточнено строк: "+result.lines+" · слов: "+result.words+". Исходные слова и остальные метки не меняются. Проверьте синхронизацию при прослушивании.",listOf("Применить уточнение" to {saveLyricTiming(t,rev,before,result.raw)}))
+            else toast("CTC завершена; исходный текст не изменён")
+        }
+    }
+    private fun collapseLyricsTools(){''')
+edit(p,'actions.add(1,"Синхронизировать автоматически" to {autoSyncKnownLyrics(track)})','actions.add(1,"Синхронизировать автоматически" to {autoSyncKnownLyrics(track)})\n                if(Lrc.parse(rawLyrics(track)).size>=2)actions.add("CTC · уточнить слова (эксперимент)" to {ctcExperiment(track)})')
+g=gradle.read_text();assert g.count("-QA115")==1;gradle.write_text(g.replace("-QA115","-QA117"))
+print("PASS: opt-in on-device CTC line refinement with pinned models and confirmation")

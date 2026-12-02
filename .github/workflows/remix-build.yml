@@ -355,6 +355,12 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/AppPalette.kt patches/AppPaletteTest.kt -include-runtime -d "$tmp/palette.jar"
           java -jar "$tmp/palette.jar"
+      - name: Native Kotlin CTC regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/CtcAcousticAlignment.kt patches/CtcAcousticAlignmentTest.kt -include-runtime -d "$tmp/ctc.jar"
+          java -jar "$tmp/ctc.jar"
       - name: Automatic alignment from measured words
         run: |
           tmp=$(mktemp -d)
