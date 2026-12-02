@@ -5,6 +5,7 @@ import java.net.UnknownHostException
 import java.net.SocketTimeoutException
 
 fun main(){
+    boundaryRegressions()
     val paths=listOf("a","b","c")
     fun collect(load:(String,LyricRequestPlan.Budget)->List<Int>)=LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(),load=load,stop={false})
     val partial=collect{p,_->when(p){"a"->listOf(1,2);"b"->throw IOException("broken");else->listOf(2,3)}}
@@ -39,4 +40,27 @@ fun main(){
     check(capped.rows.size==60&&capped.incomplete)
     repeat(1000){n->val seen=mutableListOf<String>();val got=LyricRequestPlan.collect(listOf("a","a","b","c"),LyricRequestPlan.Budget(),load={p,_->seen.add(p);if(p=="b"&&n%2==0)throw IOException();listOf(p)},stop={false});check(seen==paths);check(got.incomplete==(n%2==0));check(got.rows==if(n%2==0)listOf("a","c")else paths)}
     println("PASS: partial pages, rate limits, offline, timeout, cancellation, exact early stop, empty response, seed, cap and 1000 mixed request sequences")
+}
+
+private fun boundaryRegressions(){
+    repeat(1000){
+        check(runCatching{LyricRequestPlan.collect(emptyList(),LyricRequestPlan.Budget(cancelled={true}),seed=listOf(1),load={_,_->error("network")},stop={false})}.exceptionOrNull() is InterruptedException)
+        for(early in listOf(false,true)){
+            var cancel=false
+            check(runCatching{LyricRequestPlan.collect(listOf("a"),LyricRequestPlan.Budget(cancelled={cancel}),load={_,_->listOf(1)},stop={cancel=true;early})}.exceptionOrNull() is InterruptedException)
+        }
+        var now=0L
+        val b=LyricRequestPlan.Budget(now={now},maxMillis=10)
+        now=11
+        check(LyricRequestPlan.collect(emptyList(),b,seed=listOf(1),load={_,_->error("network")},stop={false}).incomplete)
+        var calls=0
+        val capped=LyricRequestPlan.collect(List(7){"$it"},LyricRequestPlan.Budget(),load={_,_->listOf(++calls)},stop={false})
+        check(calls==6&&capped.incomplete)
+        val seeded=LyricRequestPlan.collect(listOf("a"),LyricRequestPlan.Budget(),seed=(1..60).toList(),load={_,_->error("unneeded request")},stop={false})
+        check(seeded.rows.size==60&&seeded.incomplete)
+        now=0
+        val expired=LyricRequestPlan.collect(listOf("a"),LyricRequestPlan.Budget(now={now},maxMillis=10),load={_,_->listOf(1)},stop={now=11;true})
+        check(expired.rows==listOf(1)&&expired.incomplete)
+    }
+    println("PASS: 7000 boundary checks: cancellation, expiry, path and seed cap")
 }
