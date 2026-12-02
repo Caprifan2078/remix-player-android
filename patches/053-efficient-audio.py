@@ -899,3 +899,43 @@ edit(p,r'''            val first=CtcLocal.refine(this,model,uri,stem,before,dura
             )''')
 g=gradle.read_text();assert g.count("-QA129")==1;gradle.write_text(g.replace("-QA129","-QA130"))
 print("PASS: preflight CTC windows, skip fully aligned rows and recover from failed vocal input")
+
+# QA131: stable sorting snapshot, exact current metadata, and bounded PCM scratch.
+for name in ['LibraryOrderIndex.kt','CtcPcmInput.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+p=src/'MainActivity.kt'
+edit(p,'private var searchIndex:LibrarySearch<Track>?=null; private fun reindex(){libraryIndex=LibraryIndex(tracks,Track::uri,Track::group);searchIndex=null;mixFeatureCache.invalidate()}','private var searchIndex:LibrarySearch<Track>?=null; private var orderIndex:LibraryOrderIndex<Track>?=null; private val currentMeta=CurrentMetadataCache(LyricsMatch::query); private fun reindex(){libraryIndex=LibraryIndex(tracks,Track::uri,Track::group);searchIndex=null;orderIndex=null;mixFeatureCache.invalidate()}')
+edit(p,r'''private fun visibleSongs(matches:Map<String,LibrarySearch.Match<Track>> = searchMatches())=tracks.filter{it.uri==it.group&&(!onlyFavorites||it.favorite)&&(selectedPlaylist==null||playlists[selectedPlaylist]?.contains(it.uri)==true)&&(category==null||if(categoryMode==3)LyricsMatch.artistPlaylistKey(categoryValue(it))==LyricsMatch.artistPlaylistKey(category.orEmpty()) else categoryValue(it)==category)&&(it.uri in matches)}.let{songs->when(sortMode){1->songs.sortedWith(compareBy({it.title.lowercase(java.util.Locale.ROOT)},{it.artist.lowercase(java.util.Locale.ROOT)}));2->songs.sortedWith(compareBy({it.artist.lowercase(java.util.Locale.ROOT)},{it.title.lowercase(java.util.Locale.ROOT)}));3->songs.asReversed();4->songs.sortedWith(compareByDescending<Track>{it.title.lowercase(java.util.Locale.ROOT)}.thenBy{it.artist.lowercase(java.util.Locale.ROOT)});else->selectedPlaylist?.let{playlists[it]}?.let{PlaylistOrder.apply(songs,it,Track::uri)}?:songs}}''',r'''private fun visibleSongs(matches:Map<String,LibrarySearch.Match<Track>> = searchMatches()):List<Track>{
+        val index=orderIndex?:LibraryOrderIndex(tracks,Track::title,Track::artist).also{orderIndex=it}
+        val songs=index.ordered(sortMode).filter{it.uri==it.group&&(!onlyFavorites||it.favorite)&&(selectedPlaylist==null||playlists[selectedPlaylist]?.contains(it.uri)==true)&&(category==null||if(categoryMode==3)LyricsMatch.artistPlaylistKey(categoryValue(it))==LyricsMatch.artistPlaylistKey(category.orEmpty()) else categoryValue(it)==category)&&(it.uri in matches)}
+        return if(sortMode==0)selectedPlaylist?.let{playlists[it]}?.let{PlaylistOrder.apply(songs,it,Track::uri)}?:songs else songs
+    }''')
+edit(p,'val meta=t?.let{LyricsMatch.query(it.title,it.artist)}','val meta=t?.let{currentMeta.get(it.title,it.artist)}')
+# Apply window safe-area padding at the shared host, including the drawer.
+edit(p,r'''frame.addView(root,android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(frame)
+        if(Build.VERSION.SDK_INT>=35){root.setOnApplyWindowInsetsListener { v,insets ->
+            val b=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+            v.setPadding(dp(16)+b.left,dp(8)+b.top,dp(16)+b.right,dp(10)+b.bottom);insets
+        };root.requestApplyInsets()}''',r'''frame.addView(root,android.widget.FrameLayout.LayoutParams(-1,-1))
+        if(Build.VERSION.SDK_INT>=35){
+            window.setDecorFitsSystemWindows(false)
+            frame.setBackgroundColor(bg)
+            frame.setOnApplyWindowInsetsListener { v,insets ->
+                val b=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(b.left,b.top,b.right,b.bottom);insets
+            }
+        }
+        setContentView(frame)
+        if(Build.VERSION.SDK_INT>=35)frame.requestApplyInsets()''')
+p=src/'CtcLocal.kt'
+edit(p,'RandomAccessFile(source,"r").use{pcm->\n                        for((i,plan) in windows.withIndex()){','RandomAccessFile(source,"r").use{pcm->\n                        val prepare=CtcPcmInput()\n                        for((i,plan) in windows.withIndex()){')
+edit(p,r'''                            val bytes=ByteArray(((endFrame-beginFrame)*4).toInt())
+                            pcm.seek(beginFrame*4);pcm.readFully(bytes)
+                            val values=FloatArray((bytes.size/4*16000L/44100+64).toInt());var size=0
+                            SubtitleCore.mono16k(ByteArrayInputStream(bytes),adaptive=true){sample->if(size<values.size)values[size++]=sample/32768f}
+                            if(size<400)continue
+                            val input=values.copyOf(size);val mean=input.average();val variance=input.sumOf{(it-mean)*(it-mean)}/size
+                            if(variance<1e-8)continue
+                            for(j in input.indices)input[j]=((input[j]-mean)/sqrt(variance+1e-7)).toFloat()''',r'''                            val input=prepare.prepare(pcm,beginFrame,endFrame)?:continue
+                            val size=input.size''')
+g=gradle.read_text();assert g.count("-QA130")==1;gradle.write_text(g.replace("-QA130","-QA131"))
+print("PASS: indexed library ordering, current metadata reuse, CTC input scratch and shared window safe area")

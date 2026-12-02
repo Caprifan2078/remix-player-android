@@ -443,6 +443,15 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/LyricSync.kt patches/CtcWindowPlanTest.kt -include-runtime -d "$tmp/ctc-plan.jar"
           java -jar "$tmp/ctc-plan.jar"
+      - name: Indexed library sorting and exact CTC PCM input
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          src="source/$PROJECT/app/src/main/java/app/remix/player"
+          kotlinc patches/LyricsMatch.kt patches/LibraryOrderIndex.kt patches/LibraryOrderIndexTest.kt -include-runtime -d "$tmp/library-order.jar"
+          java -jar "$tmp/library-order.jar"
+          kotlinc "$src/StemCore.kt" "$src/SubtitleCore.kt" "$src/AnalysisMono.kt" patches/CtcPcmInput.kt patches/CtcPcmInputTest.kt -include-runtime -d "$tmp/ctc-pcm.jar"
+          java -jar "$tmp/ctc-pcm.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)

@@ -633,8 +633,14 @@ class MixerLyricsUiAcceptanceTest {
                     if(android.os.Build.VERSION.SDK_INT>=35){
                         val insets=root.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
                         assertNotNull("Edge-to-edge insets were not dispatched",insets)
-                        assertTrue("Header overlaps status bar",root.paddingTop>=insets!!.top)
-                        assertTrue("Transport overlaps navigation bar",root.paddingBottom>=insets.bottom)
+                        val decor=a.window.decorView
+                        val origin=IntArray(2);decor.getLocationOnScreen(origin)
+                        val header=views(root).first{it.isShown&&it.contentDescription=="Меню навигации"}
+                        val transport=views(root).first{it.isShown&&it.contentDescription=="Перемотка мини-плеера"}
+                        val top=IntArray(2);val bottom=IntArray(2)
+                        header.getLocationOnScreen(top);transport.getLocationOnScreen(bottom)
+                        assertTrue("Header overlaps status bar",top[1]>=origin[1]+insets!!.top)
+                        assertTrue("Transport overlaps navigation bar",bottom[1]+transport.height<=origin[1]+decor.height-insets.bottom)
                     }
                 }
                 click("Текст");capture("theme-ocean-karaoke")
