@@ -162,16 +162,27 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                             if(w.start>=0&&w.end in w.start..line.text.length)line.text.substring(w.start,w.end).takeIf{it.isNotBlank()}?.let{LyricSync.MeasuredWord(w.ms,it)}else null
                         }
                     }
-                    return AutoLyricAlignment.align(lines,words,duration)?:AutoLyricAlignment.alignPhrases(lines,Lrc.parse(heard).map{cue->AutoLyricAlignment.MeasuredPhrase(cue.ms,WordLyrics.parse(cue).text)},duration)
+                    val full=AutoLyricAlignment.align(lines,words,duration)
+                    if(full?.wordLevel==true)return full
+                    // One missed word must not block enrichment of every other matching LRC line.
+                    // Keep the existing line starts and all previously marked words.
+                    val enriched=if(parsed.isNotEmpty())LyricSync.enrich(before,words)else null
+                    if(enriched!=null)return AutoLyricAlignment.Result(enriched.raw,0,parsed.size,false)
+                    return full?:AutoLyricAlignment.alignPhrases(lines,Lrc.parse(heard).map{cue->AutoLyricAlignment.MeasuredPhrase(cue.ms,WordLyrics.parse(cue).text)},duration)
                 }
                 val first=if(stem!=null)align(stem)else align(null)
                 if(stem!=null&&first?.wordLevel!=true&&!Thread.currentThread().isInterrupted){
                     val second=align(null)
-                    if(second?.wordLevel==true||first==null)second else first
+                    if(second?.wordLevel==true||first==null)second
+                    else if(second!=null&&Lrc.parse(second.raw).sumOf{WordLyrics.parse(it).words.size}>Lrc.parse(first.raw).sumOf{WordLyrics.parse(it).words.size})second
+                    else first
                 }else first
             }){result->
                 if(!lyricSearchCurrent(live,revision)||rawLyrics(live)!=before||lyricSearchTargetMs()!=duration)toast("Композиция или текст изменились")
-                else if(result==null)toast("Надёжных совпадений недостаточно. Исходный текст сохранён.")
+                else if(result==null){
+                    if(uiStarted&&screen=="Текст")sheet("Не удалось точно синхронизировать","Исходный текст сохранён. Можно быстро отметить начало каждой строки вручную.",listOf("Разметить строки под музыку" to {manualWordTiming(live,true)}))
+                    else toast("Надёжных совпадений недостаточно. Исходный текст сохранён.")
+                }
                 else{
                     val candidate=Lrc.parse(result.raw)
                     val currentWords=parsed.sumOf{WordLyrics.parse(it).words.size}
@@ -221,7 +232,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         }.apply{background=rounded(accent,12);setTextColor(bg)})
         refresh();showLyricPanel(dialog,panel)
     }
-    private fun manualWordTiming(t:Track){
+    private fun manualWordTiming(t:Track,byLine:Boolean=false){
         if(lyricsBusy||stemBusy||MixerSession.active){toast("Остановите микшер или текущую обработку");return}
         val p=controller?:return
         val duration=p.duration
@@ -229,10 +240,10 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         val before=rawLyrics(t);val revision=lyricRevision(t)
         val parsed=Lrc.parse(before)
         val lines=if(parsed.isNotEmpty())parsed.map{WordLyrics.parse(it).text}else before.lines()
-        val session=runCatching{LyricSync.Session(lines,duration)}.getOrElse{toast("Нужен непустой текст допустимого размера");return}
+        val session=runCatching{LyricSync.Session(lines,duration,byLine)}.getOrElse{toast("Нужен непустой текст допустимого размера");return}
         val dialog=android.app.Dialog(this);val panel=lyricSearchPanel();val header=row()
-        header.addView(label("Синхронизация по словам",20,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
-        panel.addView(label("Слушайте песню и отмечайте начало каждого слова. Отметки берутся из позиции аудио, а не угадываются по длине строки.",13,muted))
+        header.addView(label(if(byLine)"Синхронизация по строкам" else "Синхронизация по словам",20,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
+        panel.addView(label(if(byLine)"Слушайте песню и отмечайте начало каждой строки. Одно нажатие на строку." else "Слушайте песню и отмечайте начало каждого слова. Отметки берутся из позиции аудио, а не угадываются по длине строки.",13,muted))
         val progress=label("",13,accent);panel.addView(progress)
         val line=label("",18,Color.WHITE,true).apply{setPadding(0,dp(12),0,dp(10))};panel.addView(line)
         val word=label("",30,accent,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(10),0,dp(14));background=rounded(bg,14)};panel.addView(word)
@@ -244,22 +255,25 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         lateinit var finish:Button
         fun refresh(){
             progress.text="Отмечено: "+session.count+" / "+session.total
-            line.text=session.currentLine?:"Все слова отмечены"
+            line.text=if(byLine){if(session.count==session.total)"Все строки отмечены" else "Следующая строка"}else session.currentLine?:"Все слова отмечены"
             word.text=session.nextWord?:"Готово"
-            status.text=session.last?.let{"Последняя отметка: "+LyricSync.stamp(it)}?:"Нажмите в момент начала первого слова"
+            status.text=session.last?.let{"Последняя отметка: "+LyricSync.stamp(it)}?:(if(byLine)"Нажмите в момент начала первой строки" else "Нажмите в момент начала первого слова")
             mark.isEnabled=session.count<session.total;undo.isEnabled=session.count>0;finish.isEnabled=session.count==session.total
         }
         val playback=row()
         playback.addView(btn("К началу"){guarded{p.seekTo(0L)}},weight())
         playback.addView(btn("−5 с"){guarded{p.seekTo((p.currentPosition-5000L).coerceAtLeast(0))}},weight())
         playback.addView(btn("Пуск / пауза"){guarded{if(p.isPlaying)p.pause()else p.play()}},weight());panel.addView(playback)
-        mark=btn("Отметить слово"){guarded{if(session.mark(p.currentPosition)){refresh()}else toast("Отметка должна быть позже предыдущей")}}.apply{minimumHeight=dp(64);background=rounded(accent,14);setTextColor(bg)}
+        mark=btn(if(byLine)"Отметить строку" else "Отметить слово"){guarded{if(session.mark(p.currentPosition)){refresh()}else toast("Отметка должна быть позже предыдущей")}}.apply{minimumHeight=dp(64);background=rounded(accent,14);setTextColor(bg)}
         panel.addView(mark)
-        undo=btn("Отменить последнее слово"){guarded{session.undo()?.let{p.pause();p.seekTo((it-1000L).coerceAtLeast(0))};refresh()}};panel.addView(undo)
+        undo=btn(if(byLine)"Отменить последнюю строку" else "Отменить последнее слово"){guarded{session.undo()?.let{p.pause();p.seekTo((it-1000L).coerceAtLeast(0))};refresh()}};panel.addView(undo)
         finish=btn("Сохранить синхронизацию"){
             guarded{
                 val raw=session.build()?:return@guarded
-                dialog.dismiss();saveLyricTiming(t,revision,before,raw)
+                dialog.dismiss()
+                if(byLine&&parsed.any{WordLyrics.parse(it).words.isNotEmpty()})
+                    sheet("Заменить разметку по словам?","Новая разметка содержит только начало строк. Существующие отметки слов будут заменены.",listOf("Сохранить строки" to {saveLyricTiming(t,revision,before,raw)}))
+                else saveLyricTiming(t,revision,before,raw)
             }
         };panel.addView(finish)
         panel.addView(label("Закрытие редактора не изменяет исходный текст. Для повторной отметки используйте отмену.",12,muted))

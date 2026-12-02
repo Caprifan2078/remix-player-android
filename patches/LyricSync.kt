@@ -48,10 +48,10 @@ internal object LyricSync {
         for(i in words.indices){val w=words[i];out.append(text.substring(cursor,w.range.first));out.append('<').append(stamp(times[i])).append('>');out.append(w.value);cursor=w.range.last+1}
         return out.append(text.substring(cursor)).toString()
     }
-    class Session(lines:List<String>,private val duration:Long){
+    class Session(lines:List<String>,private val duration:Long,private val byLine:Boolean=false){
         private data class Line(val text:String,val words:List<MatchResult>)
         private val rows=lines.filter{it.isNotBlank()}.map{Line(it,tokens.findAll(it).filter{w->key(w.value).isNotEmpty()}.toList())}
-        private val flat=rows.flatMapIndexed{i,line->line.words.map{ i to it.value }}
+        private val flat=rows.flatMapIndexed{i,line->if(byLine){if(line.words.isEmpty())emptyList()else listOf(i to line.text)}else line.words.map{i to it.value}}
         private val marks=ArrayList<Long>()
         init{require(duration in 1..MAX_MS&&rows.size in 1..1000&&flat.size in 1..8000&&rows.sumOf{it.text.length}<=150_000)}
         val total:Int get()=flat.size
@@ -64,7 +64,7 @@ internal object LyricSync {
         fun build():String?{
             if(count!=total)return null
             var index=0
-            return rows.joinToString("\n"){line->if(line.words.isEmpty())line.text else render(line.text,line.words,marks.subList(index,index+line.words.size)).also{index+=line.words.size}}
+            return rows.joinToString("\n"){line->if(line.words.isEmpty())line.text else if(byLine)"["+stamp(marks[index++])+"]"+line.text else render(line.text,line.words,marks.subList(index,index+line.words.size)).also{index+=line.words.size}}
         }
     }
     data class MeasuredWord(val ms:Long,val text:String)

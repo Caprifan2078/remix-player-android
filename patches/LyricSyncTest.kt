@@ -26,5 +26,17 @@ fun main(){
     check(LyricSync.enrich("[00:01]Hello world\n[00:02]next",listOf(w(1100,"hello"),w(2100,"world")))==null)
     check(LyricSync.enrich("[00:01]Hello world",listOf(w(1100,"hello"),w(1100,"world")))==null)
     repeat(1000){n->val s=LyricSync.Session(listOf("a b c"),10000);check(s.mark(n.toLong()));check(s.mark(n+1L));check(s.undo()==n+1L);check(s.mark(n+2L));check(s.mark(n+3L));check(s.build()!!.contains(LyricSync.stamp(n+3L)))}
+    val lineSession=LyricSync.Session(listOf("Привет,  мир!","—","One two"),10000,true)
+    check(lineSession.total==2&&lineSession.nextWord=="Привет,  мир!")
+    check(lineSession.mark(100)&&!lineSession.mark(100)&&lineSession.build()==null)
+    check(lineSession.mark(800)&&lineSession.undo()==800L&&lineSession.mark(900))
+    check(lineSession.build()=="[00:00.100]Привет,  мир!\n—\n[00:00.900]One two")
+    repeat(2000){n->
+        val l=LyricSync.Session(listOf("one two three","four five"),10000,true)
+        check(l.mark(n.toLong())&&l.mark(n+100L))
+        check(l.build()=="["+LyricSync.stamp(n.toLong())+"]one two three\n["+LyricSync.stamp(n+100L)+"]four five")
+        check(!l.mark(n+200L)&&l.undo()==n+100L&&l.build()==null)
+    }
+    println("PASS: 2000 measured manual line sessions, undo and incomplete draft protection")
     println("PASS: timestamp shifts, 1000 manual edit sequences, exact unique measured-word alignment, reject ambiguity and preserve unmatched lines")
 }
