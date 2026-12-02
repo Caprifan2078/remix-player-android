@@ -165,7 +165,10 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                     return AutoLyricAlignment.align(lines,words,duration)
                 }
                 val first=if(stem!=null)align(stem)else align(null)
-                if(first==null&&stem!=null&&!Thread.currentThread().isInterrupted)align(null)else first
+                if(stem!=null&&first?.wordLevel!=true&&!Thread.currentThread().isInterrupted){
+                    val second=align(null)
+                    if(second?.wordLevel==true||first==null)second else first
+                }else first
             }){result->
                 if(!lyricSearchCurrent(live,revision)||rawLyrics(live)!=before||lyricSearchTargetMs()!=duration)toast("Композиция или текст изменились")
                 else if(result==null)toast("Надёжных совпадений недостаточно. Исходный текст сохранён.")
@@ -184,7 +187,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                 }
             }
         }
-        start("auto")
+        start(LyricsMatch.referenceLanguage(lines))
     }
     private fun lyricOffsetEditor(t:Track){
         if(lyricsBusy||stemBusy)return
@@ -304,11 +307,16 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                                     val raw=if(advice?.kind==LyricsMatch.TimingKind.KNOWN_SPEED)TimeStretch.lyrics(exact.synced,advice.ratio!!)else exact.synced
                                     saveLyricTiming(t,rev,before,raw)
                                 }else if(exact!=null)previewLyricResult(t,rev,exact){showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)}
-                                else if(before.isBlank()&&rawLyrics(t)==before&&canRecognizeMissingLyrics(t,rev)){
+                                else if(before.isBlank()&&rawLyrics(t)==before){
                                     val words=if(found.incomplete)null else LyricsMatch.consensusReference(q,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)},rows.map{it.plain?:it.synced?.let{raw->Lrc.parse(raw).joinToString("\n"){cue->WordLyrics.parse(cue).text}}})
                                     // Never fall back to blind ASR when catalogue matches need a human choice.
-                                    if(words!=null)recognizeMissingLyrics(t,rev,words)
-                                    else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
+                                    if(words!=null){
+                                        // Save verified-by-consensus words first. Cancellation, absent models,
+                                        // or failed alignment must not discard a successful text search.
+                                        saveLyricTiming(t,rev,before,words)
+                                        val live=libraryIndex.get(t.uri)
+                                        if(live!=null&&live.lyrics==words&&canRecognizeMissingLyrics(live,lyricRevision(live)))autoSyncKnownLyrics(live)
+                                    }else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
                                 }else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
                             }
                         }.onFailure{sheet("Поиск недоступен","Проверьте подключение к интернету и повторите запрос.",listOf("Повторить поиск" to {startLyricSearch(t,title,artist)},"Изменить запрос" to {manualLyricsSearch(t)}))}

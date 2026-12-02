@@ -203,6 +203,15 @@ internal object LyricsMatch {
     /** Duplicate catalogue releases can corroborate the words without corroborating timestamps.
      * Require exact song/artist identity and identical normalized word sequences.
      * Conflicting or missing reference text stays a manual choice. */
+    /** Reference text is better evidence for a Russian vocal than a filename.
+     * Mixed-language and other scripts retain automatic detection. */
+    fun referenceLanguage(lines:List<String>):String{
+        var cyr=0;var letters=0
+        for(line in lines)for(ch in line.lowercase(Locale.ROOT)){
+            if(ch.isLetter()){letters++;if(ch in 'а'..'я'||ch=='ё')cyr++}
+        }
+        return if(letters>=15&&cyr*100L>=letters*85L)"ru" else "auto"
+    }
     fun consensusReference(q:Query,rows:List<Candidate>,texts:List<String?>):String?{
         if(rows.size!=texts.size||rows.size>60)return null
         val base=originalQuery(q);val title=key(base.title);val artist=artistKey(base.artist)

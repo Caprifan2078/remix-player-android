@@ -91,6 +91,11 @@ fun main(){
     check(LyricsMatch.originalTextCandidate(named,listOf(versions[0],versions[0].copy(seconds=190)))==null)
     val duplicate=listOf(versions[0],versions[0].copy(seconds=190))
     val reference="Мы снова вместе слышим музыку"
+    check(LyricsMatch.referenceLanguage(listOf(reference))=="ru")
+    check(LyricsMatch.referenceLanguage(listOf("We hear music tonight"))=="auto")
+    check(LyricsMatch.referenceLanguage(listOf("Я люблю музыку", "We hear music tonight"))=="auto")
+    check(LyricsMatch.referenceLanguage(listOf("Да"))=="auto")
+    check(LyricsMatch.referenceLanguage(listOf("1234 !!!"))=="auto")
     check(LyricsMatch.consensusReference(named,duplicate,listOf(reference,"МЫ СНОВА, вместе слышим музыку!"))==reference)
     check(LyricsMatch.consensusReference(named,duplicate,listOf(reference,"Мы снова вместе слышим тишину"))==null)
     check(LyricsMatch.consensusReference(named,duplicate,listOf(reference,null))==null)
