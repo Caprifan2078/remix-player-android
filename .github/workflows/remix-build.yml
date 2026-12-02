@@ -385,6 +385,52 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/SubtitleRequestGate.kt patches/SubtitleRequestGateTest.kt -include-runtime -d "$tmp/subtitle-request.jar"
           java -jar "$tmp/subtitle-request.jar"
+      - name: Version lyric cache and safe original-text reuse
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          src="source/$PROJECT/app/src/main/java/app/remix/player"
+          kotlinc patches/LyricVersionCache.kt patches/LyricVersionCacheTest.kt "$src/AudioCore.kt" "$src/TimeStretch.kt" "$src/StemCore.kt" "$src/LyricDocument.kt" "$src/WordLyrics.kt" -include-runtime -d "$tmp/version-lyrics.jar"
+          java -jar "$tmp/version-lyrics.jar"
+      - name: Metadata optimization equivalence
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/LyricsMatch.kt patches/MetadataFingerprintTest.kt -include-runtime -d "$tmp/metadata.jar"
+          java -jar "$tmp/metadata.jar"
+      - name: Storage footprint and battery display regressions
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/StorageFootprint.kt patches/StorageFootprintTest.kt -include-runtime -d "$tmp/storage.jar"
+          java -jar "$tmp/storage.jar"
+          kotlinc patches/BatteryComponents.kt patches/BatteryChipTest.kt -include-runtime -d "$tmp/battery.jar"
+          java -jar "$tmp/battery.jar"
+      - name: Bit-exact resampler and CPU benchmark
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/StemCore.kt" "source/$PROJECT/tests/OldStemCore.kt" patches/ResamplerRegression.kt -include-runtime -d "$tmp/resampler.jar"
+          java -jar "$tmp/resampler.jar"
+      - name: CTC exact equivalence and local CPU benchmark
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/CtcAcousticAlignment.kt patches/OldCtcAcousticAlignment.kt patches/CtcEquivalence.kt -include-runtime -d "$tmp/ctc-eq.jar"
+          java -Xmx1g -jar "$tmp/ctc-eq.jar"
+      - name: Whisper audio-source failure recovery
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/NeuralAudioPass.kt patches/NeuralAudioPassTest.kt -include-runtime -d "$tmp/neural-pass.jar"
+          java -jar "$tmp/neural-pass.jar"
+      - name: Whisper segment merge equivalence and benchmark
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          src="source/$PROJECT/app/src/main/java/app/remix/player"
+          kotlinc "$src/WhisperSegments.kt" "source/$PROJECT/tests/OldWhisperSegments.kt" "$src/SubtitleCore.kt" "$src/StemCore.kt" "$src/AnalysisMono.kt" patches/WhisperMergeRegression.kt -include-runtime -d "$tmp/whisper-merge.jar"
+          java -Xmx1g -jar "$tmp/whisper-merge.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)

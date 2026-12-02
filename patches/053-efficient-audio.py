@@ -544,3 +544,255 @@ print("PASS: CTC alternate-pass recovery without losing previous measured words"
 shutil.copyfile(Path(__file__).parent/'SubtitleRequestGate.kt',src/'SubtitleRequestGate.kt')
 g=gradle.read_text();assert g.count("-QA120")==1;gradle.write_text(g.replace("-QA120","-QA121"))
 print("PASS: one-touch handoff of the existing catalogue search")
+
+# QA122: bounded indexed lyric documents and explicit original-text reuse.
+shutil.copyfile(Path(__file__).parent/'LyricVersionCache.kt',src/'LyricVersionCache.kt')
+p=src/'MainActivity.kt'
+edit(p,'private fun rawLyrics(t:Track)=t.lyrics.ifBlank{if(t.tempoRatio!=null)tracks.find{it.uri==t.group}?.lyrics?.let{TimeStretch.lyrics(it,t.tempoRatio)}.orEmpty()else ""}',r'''private val lyricVersionCache=LyricVersionCache()
+    private fun effectiveLyrics(t:Track):LyricVersionCache.Document =
+        lyricVersionCache.resolve(t.uri,t.group,t.tempoRatio,t.lyrics,if(t.uri==t.group||t.lyrics.isNotBlank())"" else libraryIndex.get(t.group)?.lyrics.orEmpty())
+    private fun rawLyrics(t:Track)=effectiveLyrics(t).raw
+    private fun reuseOriginalWords(t:Track){
+        if(stemBusy||lyricsBusy||MixerSession.active)return
+        val live=libraryIndex.get(t.uri)?:return
+        val revision=lyricRevision(live)
+        if(!lyricSearchCurrent(live,revision)||rawLyrics(live).isNotBlank())return
+        val words=lyricVersionCache.originalWords(live.uri,live.group,live.lyrics,libraryIndex.get(live.group)?.lyrics.orEmpty())?:return
+        saveLyricTiming(live,revision,"",words)
+        handler.post{
+            val target=libraryIndex.get(live.uri)
+            if(target!=null&&target.lyrics==words&&uiStarted&&screen=="Текст"&&lyricSearchCurrent(target,lyricRevision(target)))autoSyncKnownLyrics(target)
+        }
+    }''')
+edit(p,'private fun lyricRevision(t:Track)=LyricDocument.revision(t.group,t.tempoRatio,rawLyrics(t))','private fun lyricRevision(t:Track)=effectiveLyrics(t).revision')
+edit(p,'body.addView(btn("Вставить текст / LRC"){editLyrics(t)})',r'''if(t.uri!=t.group&&lyricVersionCache.originalWords(t.uri,t.group,t.lyrics,libraryIndex.get(t.group)?.lyrics.orEmpty())!=null)
+                body.addView(btn("Взять слова оригинала"){reuseOriginalWords(t)}.apply{isEnabled=!stemBusy&&!lyricsBusy&&!MixerSession.active})
+            body.addView(btn("Вставить текст / LRC"){editLyrics(t)})''')
+edit(p,'Обычный текст · без синхронизации. Чтобы включить подсветку, разметьте строки вручную.','Слова сохранены. Для подсветки нажмите автоматическую синхронизацию.')
+edit(p,'setTextChanged(now,title);setTextChanged(play,if(playing)"Ⅱ" else "▶")','if(screen=="Плеер")setTextChanged(now,title);setTextChanged(play,if(playing)"Ⅱ" else "▶")')
+edit(p,'val span=android.text.SpannableString(line.text)\n            WordLyrics.highlight',r'''val span=android.text.SpannableString(line.text)
+            if(w<0&&line.words.isNotEmpty())span.setSpan(android.text.style.ForegroundColorSpan(uiPalette.future),0,span.length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            WordLyrics.highlight''')
+edit(p,'if(lastNavStyle==screen)return;lastNavStyle=screen\n        navButtons.forEach{(name,button)->\n            val color=if(name==screen)accent else muted',r'''val section=when(screen){"Жанры","Микшер"->"Студия";"Плеер","Очередь","Настройки","История","Эквалайзер"->"Музыка";else->screen}
+        if(lastNavStyle==section)return;lastNavStyle=section
+        navButtons.forEach{(name,button)->
+            val color=if(name==section)accent else muted''')
+edit(p,'if(name==screen)rounded(uiPalette.selection,12)else null','if(name==section)rounded(uiPalette.selection,12)else null')
+g=gradle.read_text();assert g.count("-QA121")==1;gradle.write_text(g.replace("-QA121","-QA122"))
+print("PASS: indexed version lyrics, bounded revision cache, explicit original words, pre-word styling and stable nav")
+
+# QA123: precompiled search patterns, theme-consistent library and quiet UI ticks.
+p=src/'MainActivity.kt'
+edit(p,'private var transportMode=-1','private var transportMode=-1\n    private var lastLibraryTabStyle=-1')
+edit(p,'if(libraryTabs.visibility==View.VISIBLE){val selected=if(selectedPlaylist!=null)2 else if(categoryMode==2)1 else 0;for(i in 0 until libraryTabs.childCount){val tab=libraryTabs.getChildAt(i) as Button;val tint=if(i==selected)accent else muted;tab.setTextColor(tint);tab.compoundDrawables.filterNotNull().forEach{it.setTint(tint)}}}}',r'''if(libraryTabs.visibility==View.VISIBLE){val selected=if(selectedPlaylist!=null)2 else if(categoryMode==2)1 else 0;if(lastLibraryTabStyle!=selected){lastLibraryTabStyle=selected;for(i in 0 until libraryTabs.childCount){val tab=libraryTabs.getChildAt(i) as Button;val tint=if(i==selected)accent else muted;tab.setTextColor(tint);tab.compoundDrawables.filterNotNull().forEach{it.setTint(tint)}}}}}''')
+edit(p,'libraryTabs=row()\n        val tabs=','libraryTabs=row();lastLibraryTabStyle=-1\n        val tabs=')
+edit(p,'rounded(if(active)0xff302842.toInt() else Color.TRANSPARENT,12)','rounded(if(active)uiPalette.selection else Color.TRANSPARENT,12)')
+edit(p,'val names=column();val title=label("",14,Color.WHITE,true).apply{maxLines=2;','val names=column();val title=label("",16,Color.WHITE,true).apply{maxLines=2;')
+edit(p,'val artist=label("",12,muted).apply{maxLines=1;','val artist=label("",13,muted).apply{maxLines=1;')
+edit(p,'minOf(320,resources.configuration.screenWidthDp-56,(resources.configuration.screenHeightDp*.34).toInt())','minOf(340,resources.configuration.screenWidthDp-48,(resources.configuration.screenHeightDp*.39).toInt())')
+g=gradle.read_text();assert g.count("-QA122")==1;gradle.write_text(g.replace("-QA122","-QA123"))
+print("PASS: measured metadata optimization, palette-aware library, larger artwork and quiet tab updates")
+
+# QA124: no recursive storage I/O in render(); battery labels and compact model settings.
+shutil.copyfile(Path(__file__).parent/'StorageFootprint.kt',src/'StorageFootprint.kt')
+p=src/'MainActivity.kt'
+edit(p,'private fun render(){restoreLibraryPane();','private fun render(){storageStatsTask?.cancel(true);storageStatsTask=null;restoreLibraryPane();')
+edit(p,'    private var settingsPage:String?=null',r'''    private val storageStatsIo=java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var storageStatsTask:java.util.concurrent.Future<*>?=null
+    private fun scheduleStorageSummary(summary:TextView,dir:java.io.File,prefix:String){
+        handler.post{
+            if(isDestroyed||!uiStarted||screen!="Настройки"||settingsPage!="Хранилище и кеш"||!summary.isAttachedToWindow)return@post
+            storageStatsTask?.cancel(true)
+            storageStatsTask=storageStatsIo.submit{
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                val result=try{StorageFootprint.scan(dir)}catch(e:InterruptedException){return@submit}
+                runOnUiThread{
+                    if(!isDestroyed&&uiStarted&&screen=="Настройки"&&settingsPage=="Хранилище и кеш"&&summary.isAttachedToWindow){
+                        val size=if(result.bytes==0L)"0 МиБ" else if(result.bytes<1048576L)"менее 1 МиБ" else (result.bytes/1048576).toString()+" МиБ"
+                        summary.text=prefix+"\nКеш разделения: "+(if(result.complete)size else "не менее "+size+" (частичный подсчёт)")
+                    }
+                }
+            }
+        }
+    }
+    private var settingsPage:String?=null''')
+edit(p,r'''val dir=java.io.File(filesDir,"stems");val bytes=dir.walkTopDown().filter{it.isFile}.sumOf{it.length()};body.addView(label("Композиции: ${tracks.count{it.uri==it.group}} · файлы: ${tracks.size}\nКеш разделения: ${bytes/1048576} МБ",16,muted));''',r'''val dir=java.io.File(filesDir,"stems");val prefix="Композиции: "+tracks.count{it.uri==it.group}+" · файлы: "+tracks.size;val summary=label(prefix+"\nКеш разделения: расчёт…",16,muted);body.addView(summary);if(settingsPage=="Хранилище и кеш")scheduleStorageSummary(summary,dir,prefix);''')
+edit(p,'override fun onStop(){HeadphoneBattery.cancelRead();','override fun onStop(){storageStatsTask?.cancel(true);storageStatsTask=null;HeadphoneBattery.cancelRead();')
+edit(p,'deferredPlayerRender||screen=="Микшер"||screen=="Текст"','deferredPlayerRender||screen=="Микшер"||screen=="Текст"||screen=="Настройки"&&settingsPage=="Хранилище и кеш"')
+edit(p,'override fun onDestroy(){HeadphoneBattery.cancelRead();','override fun onDestroy(){storageStatsTask?.cancel(true);storageStatsIo.shutdownNow();HeadphoneBattery.cancelRead();')
+# Preserve separate readings even when both earbuds have the same charge.
+edit(p,'val text=parts.compact()\n        val iter=outputChips.iterator()','val text=parts.chipText()\n        val iter=outputChips.iterator()')
+edit(p,'else if(view.text.toString()!=text){view.text=text;view.layoutParams=view.layoutParams.apply{width=dp(if(parts.split)144 else 76)};view.contentDescription="Аудиовыход и заряд"}',r'''else{
+                if(view.text.toString()!=text){view.text=text;view.setSingleLine(!parts.split);view.maxLines=if(parts.split)2 else 1;view.layoutParams=view.layoutParams.apply{width=dp(if(parts.split)140 else 76)}}
+                if(Build.VERSION.SDK_INT>=30&&view.stateDescription?.toString()!=parts.spoken())view.stateDescription=parts.spoken()
+            }''')
+edit(p,'private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact())','private fun audioOutputChip():Button=btn(HeadphoneBattery.components().chipText())')
+edit(p,'layoutParams=LinearLayout.LayoutParams(dp(if(HeadphoneBattery.components().split)144 else 76),dp(48));setPadding(dp(6),0,dp(6),0);setSingleLine();textSize=11f','val parts=HeadphoneBattery.components();layoutParams=LinearLayout.LayoutParams(dp(if(parts.split)140 else 76),dp(48));setPadding(dp(6),0,dp(6),0);setSingleLine(!parts.split);maxLines=if(parts.split)2 else 1;textSize=11f\n        if(Build.VERSION.SDK_INT>=30)stateDescription=parts.spoken()')
+# Fold technical actions without removing them or changing their listeners.
+edit(p,'            for(view in chosen.third){\n                if(page=="Модели и нейросети"&&view is TextView){','            val advanced=column().apply{visibility=View.GONE}\n            for(view in chosen.third){\n                val technical=page=="Модели и нейросети"&&view is Button&&text(view).let{it.startsWith("Удалить ")||it.startsWith("Импорт / замена ")||it.startsWith("Скачать ONNX по ссылке")||it.startsWith("Проверить работу ONNX")}\n                if(page=="Модели и нейросети"&&view is TextView){')
+edit(p,'                body.addView(view)\n            }\n            return\n        }\n        for(i in views.lastIndex downTo backup)',r'''                if(technical)advanced.addView(view)else body.addView(view)
+            }
+            if(advanced.childCount>0){
+                val toggle=btn("Дополнительные инструменты моделей"){}
+                toggle.setOnClickListener{val open=advanced.visibility!=View.VISIBLE;advanced.visibility=if(open)View.VISIBLE else View.GONE;toggle.text=if(open)"Скрыть дополнительные инструменты" else "Дополнительные инструменты моделей"}
+                body.addView(toggle);body.addView(advanced)
+            }
+            return
+        }
+        for(i in views.lastIndex downTo backup)''')
+g=gradle.read_text();assert g.count("-QA123")==1;gradle.write_text(g.replace("-QA123","-QA124"))
+print("PASS: async storage scan, distinct battery readings and advanced model tools fold")
+
+# QA125: identical floating-point filter output; share bounded immutable tables
+# and avoid remainder in the inner tap loop. Fail closed if the audited base changes.
+import hashlib
+p=src/'StemCore.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="864c3d58be1388631ff2256d53434010e4ed955bfc76e5e3e0c652d82c1672e3", "resampler baseline changed"
+(root/'tests/OldStemCore.kt').write_text(p.read_text().replace("object StemCore","object OldStemCore",1))
+edit(p,r'''        private val coefficients=if(rate==targetRate)emptyArray() else Array(phases){p->
+            val frac=p.toDouble()/phases;val cutoff=.94*min(1.0,targetRate.toDouble()/rate)
+            val c=DoubleArray(taps){j->val x=j-radius+1-frac;val a=PI*x/radius
+                val window=if(abs(x)>=radius)0.0 else .42+.5*cos(a)+.08*cos(2*a)
+                val sinc=if(abs(x)<1e-12)cutoff else sin(PI*cutoff*x)/(PI*x)
+                sinc*window
+            };val total=c.sum();FloatArray(taps){(c[it]/total).toFloat()}
+        }
+''',r'''        private val coefficients=if(rate==targetRate)emptyArray() else resampleCoefficients(rate,targetRate,radius,taps,phases)
+''')
+edit(p,'    /** Bounded-memory, polyphase windowed-sinc converter. Exact bypass at 44.1 kHz. */',r'''    // Tables are immutable after construction; independent resamplers share only
+    // coefficients, never sample history. Bound retained floats to 2 MiB.
+    private data class CoeffKey(val rate:Int,val target:Int)
+    private val coeffCache=LinkedHashMap<CoeffKey,Array<FloatArray>>(4,0.75f,true)
+    private var coeffBytes=0L
+    private const val COEFF_LIMIT=2L*1024*1024
+    private fun resampleCoefficients(rate:Int,targetRate:Int,radius:Int,taps:Int,phases:Int):Array<FloatArray>{
+        val key=CoeffKey(rate,targetRate)
+        synchronized(coeffCache){coeffCache[key]?.let{return it}}
+        val computed=Array(phases){p->
+            val frac=p.toDouble()/phases;val cutoff=.94*min(1.0,targetRate.toDouble()/rate)
+            val c=DoubleArray(taps){j->val x=j-radius+1-frac;val a=PI*x/radius
+                val window=if(abs(x)>=radius)0.0 else .42+.5*cos(a)+.08*cos(2*a)
+                val sinc=if(abs(x)<1e-12)cutoff else sin(PI*cutoff*x)/(PI*x)
+                sinc*window
+            };val total=c.sum();FloatArray(taps){(c[it]/total).toFloat()}
+        }
+        val bytes=phases.toLong()*taps*4
+        if(bytes>COEFF_LIMIT)return computed
+        synchronized(coeffCache){
+            coeffCache[key]?.let{return it}
+            while(coeffCache.isNotEmpty()&&(coeffBytes+bytes>COEFF_LIMIT||coeffCache.size>=8)){
+                val oldest=coeffCache.entries.iterator();val entry=oldest.next()
+                coeffBytes-=entry.value.sumOf{it.size.toLong()*4};oldest.remove()
+            }
+            coeffCache[key]=computed;coeffBytes+=bytes
+        }
+        return computed
+    }
+    /** Bounded-memory, polyphase windowed-sinc converter. Exact bypass at 44.1 kHz. */''')
+edit(p,r'''            for(j in c.indices){val k=center-radius+1+j;val w=c[j].toDouble();when{ k<0->{l+=firstL*w;r+=firstR*w};k>=frames->{l+=lastL*w;r+=lastR*w};else->{check(k>=frames-capacity);val i=(k%capacity).toInt();l+=left[i]*w;r+=right[i]*w}}}''',r'''            // The ring is consecutive. Compute its starting slot once rather than
+            // perform a 64-bit remainder for every filter tap. Preserve sum order.
+            val start=center-radius+1
+            var slot=(start.coerceAtLeast(0)%capacity).toInt()
+            for(j in c.indices){val k=start+j;val w=c[j].toDouble();when{
+                k<0->{l+=firstL*w;r+=firstR*w}
+                k>=frames->{l+=lastL*w;r+=lastR*w}
+                else->{check(k>=frames-capacity);l+=left[slot]*w;r+=right[slot]*w;if(++slot==capacity)slot=0}
+            }}''')
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="ad4d6d47c302a26f0c7bb85d586b81ca46b0cdea1f083e9e3af843c6700d4e83", "resampler output differs from tested file"
+g=gradle.read_text();assert g.count("-QA124")==1;gradle.write_text(g.replace("-QA124","-QA125"))
+print("PASS: verified resampler optimization, bounded shared coefficient tables and exact base/output SHA-256")
+
+# QA126: use only feasible CTC paths and reuse acoustic normalization.
+g=gradle.read_text();assert g.count("-QA125")==1;gradle.write_text(g.replace("-QA125","-QA126"))
+print("PASS: optimized CTC path search, same output and conservative rejection")
+
+# QA127: recover from failed isolated-vocal inference and retain a completed
+# transcript if the optional second pass fails. No change to measured timings.
+shutil.copyfile(Path(__file__).parent/'NeuralAudioPass.kt',src/'NeuralAudioPass.kt')
+p=src/'MainActivity.kt'
+edit(p,r'''                val first=if(stem!=null)align(stem)else align(null)
+                if(stem!=null&&first?.wordLevel!=true&&!Thread.currentThread().isInterrupted){
+                    val second=align(null)
+                    if(second?.wordLevel==true||first==null)second
+                    else if(second!=null&&Lrc.parse(second.raw).sumOf{WordLyrics.parse(it).words.size}>Lrc.parse(first.raw).sumOf{WordLyrics.parse(it).words.size})second
+                    else first
+                }else first''',r'''                NeuralAudioPass.run(
+                    primary={align(stem)},
+                    alternate=if(stem!=null)({align(null)})else null,
+                    sufficient={it.wordLevel},
+                    choose={first,second->
+                        if(second.wordLevel||Lrc.parse(second.raw).sumOf{WordLyrics.parse(it).words.size}>Lrc.parse(first.raw).sumOf{WordLyrics.parse(it).words.size})second else first
+                    },
+                    onFailure={event->updateWork(if(event==NeuralAudioPass.Event.FIRST_FAILED)"Вокал недоступен · пробуем оригинал" else "Повторный проход недоступен · сохраняем найденные метки")}
+                )''')
+edit(p,r'''            val first=transcribe(stem)
+            val firstAlignment=align(first)
+            // Prefer cached isolated vocals. Retry the full mix only if it may
+            // improve measured alignment or the isolated input returned no words.
+            val firstHasWords=Lrc.parse(first).any{WordLyrics.parse(it).text.isNotBlank()}
+            if(stem==null||firstAlignment?.wordLevel==true||(known==null&&firstHasWords)){
+                first to firstAlignment
+            }else{
+                val second=transcribe(null)
+                val secondAlignment=align(second)
+                when{
+                    secondAlignment?.wordLevel==true->second to secondAlignment
+                    firstAlignment!=null->first to firstAlignment
+                    secondAlignment!=null->second to secondAlignment
+                    firstHasWords->first to null
+                    else->second to null
+                }
+            }''',r'''            fun candidate(input:StemEngine.Bundle?):Pair<String,AutoLyricAlignment.Result?>{
+                val raw=transcribe(input);return raw to align(raw)
+            }
+            fun hasWords(value:Pair<String,AutoLyricAlignment.Result?>)=Lrc.parse(value.first).any{WordLyrics.parse(it).text.isNotBlank()}
+            requireNotNull(NeuralAudioPass.run(
+                primary={candidate(stem)},
+                alternate=if(stem!=null)({candidate(null)})else null,
+                sufficient={it.second?.wordLevel==true||known==null&&hasWords(it)},
+                choose={first,second->
+                    when{
+                        second.second?.wordLevel==true->second
+                        first.second!=null->first
+                        second.second!=null->second
+                        hasWords(first)->first
+                        else->second
+                    }
+                },
+                onFailure={event->updateWork(if(event==NeuralAudioPass.Event.FIRST_FAILED)"Вокал недоступен · пробуем оригинал" else "Повторный проход недоступен · сохраняем черновик")}
+            ))''')
+g=gradle.read_text();assert g.count("-QA126")==1;gradle.write_text(g.replace("-QA126","-QA127"))
+print("PASS: Whisper alternate audio recovery in known-lyrics sync and recognition")
+
+# QA128: index exact duplicate candidates, preserving the previous merge policy.
+p=src/'WhisperSegments.kt'
+(root/'tests/OldWhisperSegments.kt').write_text(p.read_text().replace("object WhisperSegments","object OldWhisperSegments",1))
+edit(p,r'''        val chosen=mutableListOf<Candidate>()
+        for(c in all.sortedWith(compareByDescending<Candidate>{it.owned}.thenBy{it.segment.startMs}.thenBy{it.window})){
+            check(!Thread.currentThread().isInterrupted)
+            val duplicates=chosen.filter{sameUtterance(c,it)}''',r'''        val chosen=mutableListOf<Candidate>()
+        // Same timestamps and equal normalized text are the only possible duplicates.
+        // Keep overlap checks unchanged for competing hypotheses with different words.
+        val byStart=HashMap<Long,Candidate>()
+        val byText=HashMap<String,MutableList<Candidate>>()
+        fun add(c:Candidate){
+            chosen.add(c);byStart[c.segment.startMs]=c
+            if(c.key.isNotEmpty())byText.getOrPut(c.key){ArrayList()}.add(c)
+        }
+        fun remove(c:Candidate){
+            chosen.remove(c);byStart.remove(c.segment.startMs)
+            if(c.key.isNotEmpty())byText[c.key]?.let{bucket->bucket.remove(c);if(bucket.isEmpty())byText.remove(c.key)}
+        }
+        for(c in all.sortedWith(compareByDescending<Candidate>{it.owned}.thenBy{it.segment.startMs}.thenBy{it.window})){
+            check(!Thread.currentThread().isInterrupted)
+            val duplicates=ArrayList<Candidate>(2)
+            val atStart=byStart[c.segment.startMs]
+            if(atStart!=null)duplicates.add(atStart)
+            if(c.key.isNotEmpty())for(other in byText[c.key].orEmpty()){
+                if(other!==atStart&&sameUtterance(c,other))duplicates.add(other)
+                if(duplicates.size>1)break
+            }''')
+edit(p,'chosen.remove(old);chosen.add(c)','remove(old);add(c)')
+edit(p,'else if(duplicates.isEmpty()&&(c.owned||chosen.none{overlap(c.segment,it.segment)>0}))chosen.add(c)','else if(duplicates.isEmpty()&&(c.owned||chosen.none{overlap(c.segment,it.segment)>0}))add(c)')
+g=gradle.read_text();assert g.count("-QA127")==1;gradle.write_text(g.replace("-QA127","-QA128"))
+print("PASS: indexed Whisper overlap merging with identical duplicate policy")

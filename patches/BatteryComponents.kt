@@ -9,6 +9,12 @@ internal object BatteryComponents {
     data class Sample(val description:Int?,val percent:Int?)
     data class Reading(val single:Int?=null,val left:Int?=null,val right:Int?=null,val case:Int?=null,val split:Boolean=false){
         fun compact():String=if(split)"Л "+format(left)+" · П "+format(right)+" · К "+format(case) else format(single)
+        /** Keep equal L/R levels visibly distinct, use a second line only for a known case. */
+        fun chipText():String=if(split)"Л "+format(left)+" · П "+format(right)+(if(case!=null)"\nК "+format(case)else "")else format(single)
+        fun spoken():String{
+            fun value(p:Int?)=p?.takeIf{it in 0..100}?.let{"$it%"}?:"нет данных"
+            return if(split)"Левый: "+value(left)+"; правый: "+value(right)+"; кейс: "+value(case) else "Заряд: "+value(single)
+        }
         fun known()=listOf(single,left,right,case).any{it!=null}
     }
     // A cached measurement belongs only to its own device and expires normally.

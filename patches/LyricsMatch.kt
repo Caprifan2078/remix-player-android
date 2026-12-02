@@ -4,43 +4,57 @@ import java.util.Locale
 
 /** Normalize common filename artifacts without guessing that a remix is an original. */
 internal object LyricsMatch {
+    private val rx0=Regex("(?i)\\.(mp3|flac|wav|m4a|ogg|opus)$")
+    private val rx1=Regex("(?i)[\\[(]?(?:www[._])?[a-z0-9_-]+\\.(?:com|ru|net|org)[\\])]?")
+    private val rx2=Regex("(?i)[\\[(]?www_[a-z0-9_-]+_(?:ru|com|net)[\\])]?")
+    private val rx3=Regex("\\s+")
+    private val rx4=Regex("^\\d{1,3}[ ._-]+(?=\\p{L})")
+    private val rx5=Regex("(?iu)^(?:\\d{2})?(?:t\\.?a\\.?t\\.?u\\.?|тату)\\s+(.+)$")
+    private val rx6=Regex("\\s+[-–—]\\s+")
+    private val rx7=Regex("(?iu)^(две\\s+тысячи\\s+ярдов|пошлая\\s+молли)\\s+(.+)$")
+    private val rx8=Regex("[^\\p{L}\\p{N}]+")
+    private val rx9=Regex("(?i)\\s+(?:hardstyle\\s+remix|phonk\\s+remix|sped[ -]?up|speed[ -]?up|slowed(?:\\s*\\+\\s*reverb)?|nightcore|remix|hardstyle)\\s*$")
+    private val rx10=Regex("(?i)\\s*[【\\[(]\\s*(?:rus|ru|russian|рус|русский|eng|en|english|cover|кавер)\\s*[】\\])]\\s*$")
+    private val rx11=Regex("^\\s*[【\\[][^】\\]]{1,32}[】\\]]\\s*")
+    private val rx12=Regex("[\\p{L}\\p{N}]+")
     data class Query(val title:String,val artist:String)
     private fun clean(s:String)=s.trim()
-        .replace(Regex("(?i)\\.(mp3|flac|wav|m4a|ogg|opus)$"),"")
-        .replace(Regex("(?i)[\\[(]?(?:www[._])?[a-z0-9_-]+\\.(?:com|ru|net|org)[\\])]?")," ")
-        .replace(Regex("(?i)[\\[(]?www_[a-z0-9_-]+_(?:ru|com|net)[\\])]?")," ")
-        .replace('_',' ').replace(Regex("\\s+")," ").trim(' ','-','_')
+        .replace(rx0,"")
+        .replace(rx1," ")
+        .replace(rx2," ")
+        .replace('_',' ').replace(rx3," ").trim(' ','-','_')
     fun query(title:String,artist:String):Query{
         var t=clean(title)
         var a=clean(artist).takeUnless{it.lowercase(Locale.ROOT) in setOf("неизвестный исполнитель","unknown artist","unknown","<unknown>","неизвестно")} .orEmpty()
         // Track numbers separated from names are filename metadata, not song identity.
-        t=t.replace(Regex("^\\d{1,3}[ ._-]+(?=\\p{L})"),"").trim()
+        t=t.replace(rx4,"").trim()
         // The observed filename has a two-digit track index glued to t.A.T.u.
         // Recognize this specific unambiguous artist alias, not arbitrary glued words.
-        val tatu=Regex("(?iu)^(?:\\d{2})?(?:t\\.?a\\.?t\\.?u\\.?|тату)\\s+(.+)$").matchEntire(t)
-        if(a.isBlank()&&tatu!=null&&!t.contains(Regex("\\s+[-–—]\\s+"))){a="t.A.T.u.";t=tatu.groupValues[1]}
+        val tatu=rx5.matchEntire(t)
+        if(a.isBlank()&&tatu!=null&&!t.contains(rx6)){a="t.A.T.u.";t=tatu.groupValues[1]}
         // Common downloader filenames omit the artist/title delimiter.
         // Match a complete known artist prefix, not an arbitrary first word.
-        val knownPrefix=Regex("(?iu)^(две\\s+тысячи\\s+ярдов|пошлая\\s+молли)\\s+(.+)$").matchEntire(t)
-        if(a.isBlank()&&knownPrefix!=null&&!t.contains(Regex("\\s+[-–—]\\s+"))){a=knownPrefix.groupValues[1];t=knownPrefix.groupValues[2]}
+        val knownPrefix=rx7.matchEntire(t)
+        if(a.isBlank()&&knownPrefix!=null&&!t.contains(rx6)){a=knownPrefix.groupValues[1];t=knownPrefix.groupValues[2]}
         // A metadata title may legitimately start with the artist's name.
         // Only remove a glued prefix when the original filename explicitly uses an underscore separator.
         val encodedArtist=clean(artist).replace(' ','_')
-        if(a.isNotBlank()&&encodedArtist.isNotBlank()&&title.trim().startsWith(encodedArtist+"_",ignoreCase=true)&&t.startsWith(a+" ",ignoreCase=true)&&!t.contains(Regex("\\s+[-–—]\\s+")))t=t.substring(a.length).trim()
-        val parts=t.split(Regex("\\s+[-–—]\\s+"),limit=2)
+        if(a.isNotBlank()&&encodedArtist.isNotBlank()&&title.trim().startsWith(encodedArtist+"_",ignoreCase=true)&&t.startsWith(a+" ",ignoreCase=true)&&!t.contains(rx6))t=t.substring(a.length).trim()
+        val parts=t.split(rx6,limit=2)
         if(parts.size==2&&parts.all{it.isNotBlank()}){
             if(a.isBlank()){a=parts[0];t=parts[1]}
             else if(key(a)==key(parts[0]))t=parts[1]
         }
         return Query(t,a)
     }
-    fun key(s:String)=clean(s).lowercase(Locale.ROOT).replace('ё','е').replace(Regex("[^\\p{L}\\p{N}]+")," ").trim()
+    fun key(s:String)=clean(s).lowercase(Locale.ROOT).replace('ё','е').replace(rx8," ").trim()
     private val ru="абвгдежзийклмнопрстуфхцчшщъыьэюя"
     private val latin=listOf("a","b","v","g","d","e","zh","z","i","y","k","l","m","n","o","p","r","s","t","u","f","kh","ts","ch","sh","shch","","y","","e","yu","ya")
+    private val transliterationPairs=latin.zip(ru.toList()).filter{it.first.isNotEmpty()}.distinctBy{it.first}.sortedByDescending{it.first.length}
     private fun roman(s:String)=buildString{for(c in key(s)){val i=ru.indexOf(c);append(if(i<0)c.toString() else latin[i])}}
     private fun cyrillic(s:String):String{
         val text=key(s);if(text.any{it in ru})return text
-        val pairs=latin.zip(ru.toList()).filter{it.first.isNotEmpty()}.distinctBy{it.first}.sortedByDescending{it.first.length}
+        val pairs=transliterationPairs
         return buildString{var i=0;while(i<text.length){val pair=pairs.firstOrNull{text.startsWith(it.first,i)};if(pair==null){append(text[i]);i++}else{append(pair.second);i+=pair.first.length}}}
     }
     /** Loose key for discovery only, never sufficient to attach timed lyrics. */
@@ -53,7 +67,7 @@ internal object LyricsMatch {
             val from=when{letters.all{it in en}->en;letters.all{it in cy}->cy;else->return word};val to=if(from==en)cy else en
             return w.map{c->val i=from.indexOf(c);if(i<0)c else to[i]}.joinToString("")
         }
-        val words=s.trim().split(Regex("\\s+"));val changed=words.map(::flip)
+        val words=s.trim().split(rx3);val changed=words.map(::flip)
         return (listOf(changed.joinToString(" "))+words.indices.take(8).map{i->words.mapIndexed{j,w->if(i==j)changed[j]else w}.joinToString(" ")}).filter{it!=s}.distinct()
     }
     /** Artist playlist identity is intentionally separate from lyrics recording identity.
@@ -102,7 +116,7 @@ internal object LyricsMatch {
         var title=q.title
         // Search the original separately for stacked filename tags. Strict
         // recording identity remains untouched, so remixes cannot get false timings.
-        val suffix=Regex("(?i)\\s+(?:hardstyle\\s+remix|phonk\\s+remix|sped[ -]?up|speed[ -]?up|slowed(?:\\s*\\+\\s*reverb)?|nightcore|remix|hardstyle)\\s*$")
+        val suffix=rx9
         repeat(5){val next=title.replace(suffix,"").trim();if(next.isNotBlank())title=next}
         repeat(3){
             val next=title.replace(namedVersion,"").replace(versionTag,"").trim(' ','-','·')
@@ -115,8 +129,8 @@ internal object LyricsMatch {
     /** Broaden discovery only, retaining the exact recording identity for auto-attachment.
      * Language/covers/uploader tags must not silently become the original song. */
     fun discoveryQuery(q:Query):Query{
-        val language=Regex("(?i)\\s*[【\\[(]\\s*(?:rus|ru|russian|рус|русский|eng|en|english|cover|кавер)\\s*[】\\])]\\s*$")
-        val uploader=Regex("^\\s*[【\\[][^】\\]]{1,32}[】\\]]\\s*")
+        val language=rx10
+        val uploader=rx11
         val title=q.title.replace(language,"").trim().ifBlank{q.title}
         val artist=q.artist.replace(uploader,"").trim()
         return Query(title,artist)
@@ -220,7 +234,7 @@ internal object LyricsMatch {
         if(matches.isEmpty())return null
         val normalized=matches.map{i->
             val raw=texts[i]?.takeIf{it.isNotBlank()&&it.length<=150000}?:return null
-            val words=Regex("[\\p{L}\\p{N}]+").findAll(raw.lowercase(Locale.ROOT).replace('ё','е')).map{it.value}.toList()
+            val words=rx12.findAll(raw.lowercase(Locale.ROOT).replace('ё','е')).map{it.value}.toList()
             if(words.size !in 5..8000)return null
             words
         }
