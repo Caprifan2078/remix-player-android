@@ -1,5 +1,6 @@
 package app.remix.player
 fun main(){
+    rankingEquivalence()
     fun e(id:String,title:String="Paparazzi",date:String="",version:String="",ms:Long=210000,source:String="MB",isrc:Set<String> = emptySet(),dl:Boolean=false)=DiscoveryRank.Entry(source,id,title,"Lady Gaga",ms,date,version,isrcs=isrc,downloadable=dl)
     val original=e("original",date="2008-08-19")
     val demo=e("demo","Paparazzi (demo)",date="2006",ms=209000)
@@ -28,4 +29,21 @@ fun main(){
         check(DiscoveryRank.rank("Paparazzi",r).count{it.downloadable}==1)
     }
     println("PASS: versions, years, identity, cross-source metadata vs ISRC, separate download rights, Cyrillic and 1000 shuffled results")
+}
+
+private fun rankingEquivalence(){
+    val rng=kotlin.random.Random(141)
+    val words=listOf("Paparazzi","Live","2006","Песня","Ёлка","ремикс","Kino","Ｃｌｕｂ","Á","artist","BPM","nightcore","2022","...","","demo","radio","音楽")
+    fun phrase()=List(rng.nextInt(0,6)){words.random(rng)}.joinToString(" ")
+    repeat(2000){
+        val q=phrase()
+        val rows=List(rng.nextInt(0,80)){i->DiscoveryRank.Entry(if(i%2==0)"MB" else "Apple","${i%17}",phrase(),phrase(),date=phrase(),edition=phrase(),album=phrase())}
+        val expected=rows.distinctBy{it.source to it.id}.sortedByDescending{DiscoveryRank.score(q,it)}
+        check(DiscoveryRank.rank(q,rows)==expected)
+    }
+    try{
+        Thread.currentThread().interrupt()
+        check(runCatching{DiscoveryRank.rank("song",emptyList())}.exceptionOrNull() is InterruptedException)
+    }finally{Thread.interrupted()}
+    println("PASS: 2000 ranking/score consistency cases, stable deduplication and cancellation")
 }
