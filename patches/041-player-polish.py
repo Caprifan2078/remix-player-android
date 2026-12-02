@@ -305,9 +305,10 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                                     saveLyricTiming(t,rev,before,raw)
                                 }else if(exact!=null)previewLyricResult(t,rev,exact){showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)}
                                 else if(before.isBlank()&&rawLyrics(t)==before&&canRecognizeMissingLyrics(t,rev)){
-                                    val candidate=LyricsMatch.originalTextCandidate(q,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)})?.let{rows[it]}
-                                    val words=candidate?.plain?:candidate?.synced?.let{Lrc.parse(it).joinToString("\n"){cue->WordLyrics.parse(cue).text}}
-                                    recognizeMissingLyrics(t,rev,words)
+                                    val words=if(found.incomplete)null else LyricsMatch.consensusReference(q,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)},rows.map{it.plain?:it.synced?.let{raw->Lrc.parse(raw).joinToString("\n"){cue->WordLyrics.parse(cue).text}}})
+                                    // Never fall back to blind ASR when catalogue matches need a human choice.
+                                    if(words!=null)recognizeMissingLyrics(t,rev,words)
+                                    else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
                                 }else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
                             }
                         }.onFailure{sheet("Поиск недоступен","Проверьте подключение к интернету и повторите запрос.",listOf("Повторить поиск" to {startLyricSearch(t,title,artist)},"Изменить запрос" to {manualLyricsSearch(t)}))}

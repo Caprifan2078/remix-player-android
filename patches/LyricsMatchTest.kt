@@ -89,6 +89,19 @@ fun main(){
     check(LyricsMatch.originalTextCandidate(named,versions)==0)
     check(LyricsMatch.originalTextCandidate(named,listOf(versions[1],versions[2]))==null)
     check(LyricsMatch.originalTextCandidate(named,listOf(versions[0],versions[0].copy(seconds=190)))==null)
+    val duplicate=listOf(versions[0],versions[0].copy(seconds=190))
+    val reference="Мы снова вместе слышим музыку"
+    check(LyricsMatch.consensusReference(named,duplicate,listOf(reference,"МЫ СНОВА, вместе слышим музыку!"))==reference)
+    check(LyricsMatch.consensusReference(named,duplicate,listOf(reference,"Мы снова вместе слышим тишину"))==null)
+    check(LyricsMatch.consensusReference(named,duplicate,listOf(reference,null))==null)
+    check(LyricsMatch.consensusReference(named.copy(artist=""),duplicate,listOf(reference,reference))==null)
+    check(LyricsMatch.consensusReference(named,listOf(versions[1],versions[2]),listOf(reference,reference))==null)
+    check(LyricsMatch.consensusReference(named,listOf(versions[0]),listOf("один два"))==null)
+    repeat(2000){n->
+        val releases=listOf(versions[0].copy(seconds=100L+n),versions[0].copy(seconds=200L+n))
+        check(LyricsMatch.consensusReference(named,releases,listOf(reference,reference))==reference)
+        check(LyricsMatch.consensusReference(named,releases,listOf(reference,reference+" другое"))==null)
+    }
     check(LyricsMatch.originalTextCandidate(named.copy(artist=""),versions)==null)
     check(LyricsMatch.originalTextCandidate(named,listOf(r("Нон стоп","Другой артист",167)))==null)
     println("PASS: actual reported K3MP3R remix filename, exact 167s preference and original fallback")
