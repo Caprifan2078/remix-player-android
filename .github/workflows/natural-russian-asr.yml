@@ -1,0 +1,46 @@
+name: QA113 human Russian ASR diagnostic
+on:
+  pull_request:
+    paths:
+      - 'neural-lab/natural_russian.py'
+      - '.github/workflows/natural-russian-asr.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [gigaam-v3-rnnt, large-v3-turbo-q5_0]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: CPU dependencies and metric self-test
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg cmake
+          python -m pip install --only-binary=:all: numpy==1.26.4 pyarrow==19.0.1 sherpa-onnx==1.13.8
+          python neural-lab/natural_russian.py --self-test
+      - name: Build pinned Whisper reference
+        if: matrix.model == 'large-v3-turbo-q5_0'
+        run: |
+          git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp.git "$RUNNER_TEMP/whisper"
+          cmake -S "$RUNNER_TEMP/whisper" -B "$RUNNER_TEMP/whisper-build" -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DGGML_NATIVE=OFF
+          cmake --build "$RUNNER_TEMP/whisper-build" --target whisper-cli --parallel 2
+      - name: Score fixed human speech subset
+        env:
+          MODEL: ${{ matrix.model }}
+        run: python neural-lab/natural_russian.py --model "$MODEL" --cli "$RUNNER_TEMP/whisper-build/bin/whisper-cli" --output "natural-results/$MODEL.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: natural-russian-${{ matrix.model }}
+          path: natural-results/
+          if-no-files-found: warn
