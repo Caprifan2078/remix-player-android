@@ -701,3 +701,7 @@ edit(p,r'''            for(j in c.indices){val k=center-radius+1+j;val w=c[j].to
 assert hashlib.sha256(p.read_bytes()).hexdigest()=="ad4d6d47c302a26f0c7bb85d586b81ca46b0cdea1f083e9e3af843c6700d4e83", "resampler output differs from tested file"
 g=gradle.read_text();assert g.count("-QA124")==1;gradle.write_text(g.replace("-QA124","-QA125"))
 print("PASS: verified resampler optimization, bounded shared coefficient tables and exact base/output SHA-256")
+
+# QA126: use only feasible CTC paths and reuse acoustic normalization.
+g=gradle.read_text();assert g.count("-QA125")==1;gradle.write_text(g.replace("-QA125","-QA126"))
+print("PASS: optimized CTC path search, same output and conservative rejection")

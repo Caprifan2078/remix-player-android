@@ -412,6 +412,12 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/StemCore.kt" "source/$PROJECT/tests/OldStemCore.kt" patches/ResamplerRegression.kt -include-runtime -d "$tmp/resampler.jar"
           java -jar "$tmp/resampler.jar"
+      - name: CTC exact equivalence and local CPU benchmark
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/CtcAcousticAlignment.kt patches/OldCtcAcousticAlignment.kt patches/CtcEquivalence.kt -include-runtime -d "$tmp/ctc-eq.jar"
+          java -Xmx1g -jar "$tmp/ctc-eq.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)
