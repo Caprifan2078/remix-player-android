@@ -50,13 +50,22 @@ for name,speed,pitch,reference in cases:
         subprocess.run(common+args+["-ac","1","-ar","16000","-c:a","pcm_s16le",str(dest)],check=True)
 PY
 python3 model-qa/compare-russian-alternatives.py --self-test
-for condition in plain fast noise; do
-  python3 model-qa/compare-russian-alternatives.py --model gigaam-v3-rnnt --model-dir "$work/model" --sha256-json "$work/pins.json" --fixtures "$work/$condition" --output "asr-alternatives/gigaam-$condition.json"
+# Correct model-specific frontend, with the old 80-bin configuration retained
+# only as a control. Same weights, fixtures and decoding parameters.
+# https://github.com/k2-fsa/sherpa-onnx/issues/3619
+for dim in 64 80; do
+  for condition in plain fast noise; do
+    python3 model-qa/compare-russian-alternatives.py --model gigaam-v3-rnnt --feature-dim "$dim" --model-dir "$work/model" --sha256-json "$work/pins.json" --fixtures "$work/$condition" --output "asr-alternatives/gigaam-$dim-$condition.json"
+  done
 done
 python3 - <<'PY'
 import pathlib,json
 root=pathlib.Path("asr-alternatives")
 for name in ("plain","fast","noise"):
-    r=json.loads((root/f"gigaam-{name}.json").read_text())
-    print(name, "development WER", r["developmentWer"], "independent WER", r["independentWer"],"silence hallucination",r["silenceHallucination"])
+    old=json.loads((root/f"gigaam-80-{name}.json").read_text())
+    fixed=json.loads((root/f"gigaam-64-{name}.json").read_text())
+    assert old["featureDim"]==80 and fixed["featureDim"]==64
+    assert old["modelHashes"]==fixed["modelHashes"]
+    assert [r["audioSha256"] for r in old["experiments"]]==[r["audioSha256"] for r in fixed["experiments"]]
+    print(name, "80-bin baseline WER", old["independentWer"], "64-bin corrected WER", fixed["independentWer"], "64-bin silence hallucination",fixed["silenceHallucination"])
 PY

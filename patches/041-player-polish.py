@@ -132,7 +132,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         }
         val old=live.lyrics;live.lyrics=raw
         if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить синхронизацию");return}
-        render();toast("Синхронизация сохранена")
+        render();toast(if(Lrc.parse(raw).isEmpty())"Текст сохранён" else "Синхронизация сохранена")
     }
     /** Re-time the selected audio file, preserving the reference words and avoiding invented timings. */
     private fun autoSyncKnownLyrics(t:Track){
@@ -341,7 +341,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
     }
     private fun lyricFallback(t:Track,revision:Any?,title:String,artist:String,incomplete:Boolean){
         if(!lyricSearchCurrent(t,revision))return
-        if(rawLyrics(t).isBlank()&&canRecognizeMissingLyrics(t,revision)){recognizeMissingLyrics(t,revision);return}
+        if(!incomplete&&rawLyrics(t).isBlank()&&canRecognizeMissingLyrics(t,revision)){recognizeMissingLyrics(t,revision);return}
         sheet(if(incomplete)"Поиск не завершён" else "Синхронный текст не найден",
             "Проверены название, исполнитель и варианты записи. Можно получить черновик субтитров непосредственно из этого аудиофайла; текст не будет придуман по названию.",
             listOf("Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},

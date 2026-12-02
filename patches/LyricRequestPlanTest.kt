@@ -29,6 +29,7 @@ fun main(){
         val error=runCatching{LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(cancelled={stopped}),seed=listOf(9),load={_,_->stopped=true;throw LyricRequestPlan.HttpFailure(429)},stop={false})}.exceptionOrNull()
         check(error is InterruptedException)
     }
+    check(runCatching{LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(cancelled={true}),seed=listOf(9),priorFailure=LyricRequestPlan.HttpFailure(429),load={_,_->error("unexpected request")},stop={false})}.exceptionOrNull() is InterruptedException)
     val early=LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(),load={p,_->if(p=="a")listOf(1)else error("extra request")},stop={it.isNotEmpty()})
     check(early.rows==listOf(1)&&!early.incomplete)
     check(collect{_,_->emptyList()}.let{it.rows.isEmpty()&&!it.incomplete})

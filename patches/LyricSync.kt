@@ -10,6 +10,30 @@ internal object LyricSync {
     private val offsetTag=Regex("(?i)\\[offset:\\s*([+-]?\\d+)\\s*\\]")
     private val tokens=Regex("\\S+")
     private val punctuation=Regex("[^\\p{L}\\p{N}]+")
+    /** Read local LRC/TXT files without lossy replacement characters. */
+    fun decodeTextFile(bytes:ByteArray):String?{
+        if(bytes.isEmpty()||bytes.size>600_000)return null
+        fun decode(charset:java.nio.charset.Charset,start:Int)=runCatching{
+            charset.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes,start,bytes.size-start)).toString()
+        }.getOrNull()
+        fun at(i:Int,n:Int)=i<bytes.size&&bytes[i].toInt() and 255==n
+        val utf8=Charsets.UTF_8
+        val raw=when{
+            at(0,0xef)&&at(1,0xbb)&&at(2,0xbf)->decode(utf8,3)
+            at(0,0xff)&&at(1,0xfe)->decode(Charsets.UTF_16LE,2)
+            at(0,0xfe)&&at(1,0xff)->decode(Charsets.UTF_16BE,2)
+            else->decode(utf8,0)?:decode(java.nio.charset.Charset.forName("windows-1251"),0)
+        }?:return null
+        val text=raw.removePrefix("\uFEFF").replace("\r\n","\n").replace('\r','\n').trim()
+        if(text.length !in 1..150000||text.count{it=='\n'}>=1000||
+            text.any{it=='\uFFFD'||it.isISOControl()&&it!='\n'&&it!='\t'}||text.none{it.isLetter()})return null
+        // Text import accepts TXT/LRC, not HTML pages or binary documents.
+        if(text.startsWith("%PDF-")||text.startsWith("PK\u0003\u0004")||
+            text.startsWith("<!DOCTYPE",true)||text.startsWith("<html",true))return null
+        return text
+    }
     private fun time(m:MatchResult):Long? {
         val frac=m.groupValues[3].padEnd(3,'0').toLongOrNull()?:return null
         return (m.groupValues[1].toLong()*60_000L+m.groupValues[2].toLong()*1000L+frac).takeIf{it in 0..MAX_MS}

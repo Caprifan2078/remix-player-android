@@ -70,7 +70,7 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
     private fun autoLyricsEnabled()=getSharedPreferences("play_options",MODE_PRIVATE).getBoolean("auto_lyrics",true)
     private fun toggleAutoLyrics(){
         if(autoLyricsEnabled()){getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",false).apply();render();return}
-        android.app.AlertDialog.Builder(this).setTitle("Автопоиск текста").setMessage("При открытии пустого текста Remix Player один раз проверит каталог LRCLIB по названию, исполнителю и длительности. Точный текст будет сохранён, остальные совпадения будут предложены внутри плеера. Аудио не отправляется; в фоне поиск не запускается.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",true).apply();autoLyricAttempted.clear();render()}.show()
+        android.app.AlertDialog.Builder(this).setTitle("Автопоиск текста").setMessage("При открытии пустого текста Remix Player один раз проверит каталог LRCLIB по названию, исполнителю и длительности. Подходящие слова будут сохранены даже без таймингов, неоднозначные совпадения будут предложены внутри плеера. Аудио не отправляется; в фоне поиск не запускается.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",true).apply();autoLyricAttempted.clear();render()}.show()
     }
     private fun maybeAutoLyrics(t:Track){
         if(!autoLyricsEnabled()||lyricsBusy||stemBusy||MixerSession.active||!uiStarted||rawLyrics(t).isNotBlank())return
@@ -79,7 +79,7 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
         val attemptKey=t.uri+"|"+t.title+"|"+t.artist
         if(lyricSearchTargetMs()<=0)return
         if((autoLyricAttempted[attemptKey]?:0L)>now)return
-        autoLyricAttempted[attemptKey]=now+300_000L
+        autoLyricAttempted[attemptKey]=Long.MAX_VALUE
         if(autoLyricAttempted.size>128)autoLyricAttempted.remove(autoLyricAttempted.keys.first())
         val original=libraryIndex.get(t.group)?:t;val revision=lyricRevision(t);val sourceBefore=original.lyrics
         val seconds=controller?.duration?.takeIf{it>0}?.let{kotlin.math.round(it*(t.tempoRatio?:1.0)/1000).toLong()}
@@ -102,7 +102,15 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
                         if(origin!=null)origin.lyrics=raw
                         if(!saveLibrary(true)){target.lyrics=oldTarget;if(origin!=null)origin.lyrics=sourceBefore;reindex();toast("Не удалось сохранить найденный текст")}
                     }else if(found.suggestions.isNotEmpty()){
-                        showLyricSearchResults(target,revision,title,artist,found.suggestions,found.incomplete)
+                        val q=LyricsMatch.query(title,artist)
+                        val rows=found.suggestions
+                        val words=if(found.incomplete)null else LyricsMatch.consensusReference(q,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)},rows.map{it.plain?:it.synced?.let{timed->Lrc.parse(timed).joinToString("\n"){cue->WordLyrics.parse(cue).text}}})
+                        if(words!=null){
+                            // Save catalogue words offline; do not start a heavy model
+                            // automatically just because the user opened the lyrics page.
+                            val old=target.lyrics;target.lyrics=words
+                            if(!saveLibrary(true)){target.lyrics=old;reindex();toast("Не удалось сохранить найденный текст")}
+                        }else showLyricSearchResults(target,revision,title,artist,rows,found.incomplete)
                     }
                 }
                 if(screen=="Текст")render()
