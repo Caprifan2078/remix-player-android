@@ -117,6 +117,13 @@ fun main(){
     check(grouped.getValue("badcurt")=="Bad Curt")
     check(grouped==LyricsMatch.artistPlaylistLabels(artistNames.reversed()))
     println("PASS: stable artist playlists, actual badCurt/Bad Curt spelling, transliteration, no prefix merge")
+    check(LyricsMatch.query("QA UI synthetic","QA").title=="QA UI synthetic")
+    check(LyricsMatch.query("Queen of Hearts","Queen").title=="Queen of Hearts")
+    check(LyricsMatch.query("Artist_Song.mp3","Artist").title=="Song")
+    repeat(300){n->
+        val title=String.format(java.util.Locale.ROOT,"QA Continuous %03d",n)
+        check(LyricsMatch.query(title,"QA").title==title)
+    }
     val hard=LyricsMatch.query("Две_тысячи_ярдов_Верните_в_моду_любовь_Hardstyle_remix_Sped_up","Неизвестный исполнитель")
     check(hard.artist.equals("Две тысячи ярдов",true))
     check(LyricsMatch.originalQuery(hard).title.equals("Верните в моду любовь",true))

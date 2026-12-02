@@ -23,7 +23,10 @@ internal object LyricsMatch {
         // Match a complete known artist prefix, not an arbitrary first word.
         val knownPrefix=Regex("(?iu)^(две\\s+тысячи\\s+ярдов|пошлая\\s+молли)\\s+(.+)$").matchEntire(t)
         if(a.isBlank()&&knownPrefix!=null&&!t.contains(Regex("\\s+[-–—]\\s+"))){a=knownPrefix.groupValues[1];t=knownPrefix.groupValues[2]}
-        if(a.isNotBlank()&&t.startsWith(a+" ",ignoreCase=true)&&!t.contains(Regex("\\s+[-–—]\\s+")))t=t.substring(a.length).trim()
+        // A metadata title may legitimately start with the artist's name.
+        // Only remove a glued prefix when the original filename explicitly uses an underscore separator.
+        val encodedArtist=clean(artist).replace(' ','_')
+        if(a.isNotBlank()&&encodedArtist.isNotBlank()&&title.trim().startsWith(encodedArtist+"_",ignoreCase=true)&&t.startsWith(a+" ",ignoreCase=true)&&!t.contains(Regex("\\s+[-–—]\\s+")))t=t.substring(a.length).trim()
         val parts=t.split(Regex("\\s+[-–—]\\s+"),limit=2)
         if(parts.size==2&&parts.all{it.isNotBlank()}){
             if(a.isBlank()){a=parts[0];t=parts[1]}
