@@ -365,3 +365,92 @@ g,n=re.subn(r'(versionName\s*=\s*")([^"]+)(")',lambda m:m.group(1)+m.group(2).sp
 assert n==1, "versionName anchor"
 gradle.write_text(g)
 print("PASS: direct local lyric file import, catalogue plain text retention, visible QA113 versionName")
+
+# QA114: coherent appearance tokens for the full in-app chrome, not only widgets.
+shutil.copyfile(Path(__file__).parent/'AppPalette.kt',src/'AppPalette.kt')
+p=src/'MainActivity.kt'
+edit(p,'private val bg=Color.rgb(12,14,20); private val surface=Color.rgb(29,33,45); private val accent=Color.rgb(192,176,255); private val muted=Color.rgb(174,181,200)',r'''private var uiPalette=AppPalette.default
+    private val bg get()=uiPalette.bg
+    private val surface get()=uiPalette.surface
+    private val accent get()=uiPalette.accent
+    private val muted get()=uiPalette.muted''')
+edit(p,'super.onCreate(state);state?.let{saved->','super.onCreate(state);uiPalette=AppPalette.find(getSharedPreferences("appearance",MODE_PRIVATE).getString("theme",null));state?.let{saved->')
+edit(p,'rounded(0x22C0B0FF,12)','rounded(uiPalette.selection,12)')
+edit(p,'ForegroundColorSpan(0xff9a99aa.toInt())','ForegroundColorSpan(uiPalette.future)')
+edit(p,'label(wordLines[idx].text,28,0xff858594.toInt(),true).apply{','label(wordLines[idx].text,28,uiPalette.inactive,true).apply{letterSpacing=-0.018f;')
+edit(p,'v.setTextColor(muted)}\n            lyricViews.getOrNull(i)','v.setTextColor(uiPalette.inactive)}\n            lyricViews.getOrNull(i)')
+edit(p,'private fun lyrics(){heading("Текст песни");','private fun lyrics(){body.addView(label("Текст песни",18,muted,true).apply{setPadding(dp(6),dp(2),dp(6),dp(2))});')
+edit(p,'&&!name.startsWith("Найти текст песни")&&actions.none{it.first==name}',r'''&&!name.startsWith("Найти текст песни")&&name!="Импортировать LRC / TXT"&&name!="Синхронизировать строки вручную"&&actions.none{it.first==name}''')
+edit(p,'cues.any{WordLyrics.parse(it).words.isNotEmpty()}->"Караоке · по словам";else->"По строкам"',r'''cues.all{WordLyrics.parse(it).words.isNotEmpty()}->"Караоке · по словам";cues.any{WordLyrics.parse(it).words.isNotEmpty()}->"Караоке · частично по словам";else->"По строкам"''')
+edit(p,'if(!::transportControls.isInitialized)return','''if(!::transportControls.isInitialized)return
+        if(transportMode<0&&::seek.isInitialized){
+            seek.progressTintList=android.content.res.ColorStateList.valueOf(accent)
+            seek.thumbTintList=android.content.res.ColorStateList.valueOf(accent)
+        }''')
+edit(p,'    private fun widgetStyles(){',r'''    private fun appearanceStyles(){
+        if(stemBusy||lyricsBusy||translationBusy||scanBusy||analysisBusy||MixerSession.active){
+            toast("Завершите текущую обработку перед сменой темы");return
+        }
+        val dialog=android.app.Dialog(this);val panel=lyricSearchPanel()
+        val header=row();header.addView(label("Оформление",22,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
+        panel.addView(label("Тема приложения. Виджеты настраиваются отдельно.",13,muted))
+        // A single real preview, followed by five compact, one-tap choices.
+        val sample=column().apply{background=rounded(bg,16);setPadding(dp(14),dp(10),dp(14),dp(10))}
+        sample.addView(label("Тихий вечер",23,accent,true).apply{letterSpacing=-0.018f})
+        sample.addView(label("Следующая строка",16,uiPalette.future))
+        panel.addView(sample,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+        for(palette in AppPalette.all){
+            val active=palette.id==uiPalette.id
+            val choice=btn(if(active)"Текущая: "+palette.name else "Выбрать: "+palette.name){
+                if(stemBusy||lyricsBusy||translationBusy||scanBusy||analysisBusy||MixerSession.active){dialog.dismiss();toast("Сначала завершите обработку");return@btn}
+                if(palette.id!=uiPalette.id){
+                    if(!getSharedPreferences("appearance",MODE_PRIVATE).edit().putString("theme",palette.id).commit()){toast("Не удалось сохранить тему");return@btn}
+                    dialog.dismiss();recreate()
+                }
+            }.apply{
+                minimumHeight=dp(52);gravity=Gravity.CENTER_VERTICAL or Gravity.START
+                isEnabled=!active;textSize=16f;setTextColor(if(active)accent else Color.WHITE)
+                setPadding(dp(10),0,dp(10),0);compoundDrawablePadding=dp(12)
+                background=rounded(if(active)bg else surface,12)
+                val swatch=android.graphics.drawable.LayerDrawable(arrayOf(rounded(palette.bg,8),rounded(palette.accent,8)))
+                swatch.setLayerInset(1,dp(20),dp(6),dp(5),dp(6))
+                swatch.setBounds(0,0,dp(44),dp(30));setCompoundDrawables(swatch,null,null,null)
+                contentDescription=text.toString()+". "+palette.detail
+            }
+            panel.addView(choice,LinearLayout.LayoutParams(-1,dp(54)).apply{bottomMargin=dp(4)})
+        }
+        showLyricPanel(dialog,panel)
+    }
+    private fun widgetStyles(){''')
+edit(p,'panel.addView(btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_versions)})','panel.addView(btn("Оформление приложения"){closeDrawer();appearanceStyles()}.apply{decorateNav(this,R.drawable.remix_settings)})\n        panel.addView(btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_versions)})')
+g=gradle.read_text();assert g.count("-QA113")==1;gradle.write_text(g.replace("-QA113","-QA114"))
+print("PASS: five contrast-audited application palettes, saved selection, lyric typography and duplicate import removal")
+
+# QA114: focused native lyrics reading; the compact transport remains available.
+p=src/'MainActivity.kt'
+edit(p,'    private fun appearanceStyles(){','    private var lyricFocus=false\n    private fun appearanceStyles(){')
+edit(p,'private fun lyrics(){body.addView(label("Текст песни",18,muted,true).apply{setPadding(dp(6),dp(2),dp(6),dp(2))});',r'''private fun lyrics(){
+        val lyricHeader=row()
+        lyricHeader.addView(label("Текст песни",18,muted,true).apply{setPadding(dp(6),dp(2),dp(6),dp(2))},weight())
+        lyricHeader.addView(btn(if(lyricFocus)"Свернуть" else "На весь экран"){
+            lyricFocus=!lyricFocus;render()
+        }.apply{minimumHeight=dp(48);background=rounded(Color.TRANSPARENT,12);setTextColor(accent)})
+        body.addView(lyricHeader);''')
+edit(p,'mainHeader.visibility=if(player)View.GONE else View.VISIBLE','mainHeader.visibility=if(player||screen=="Текст"&&lyricFocus)View.GONE else View.VISIBLE')
+# mainNav already moved into drawer by patch 041; no second visibility override.
+edit(p,'body.addView(scroll,LinearLayout.LayoutParams(-1,dp((resources.configuration.screenHeightDp*.48).toInt().coerceIn(220,520))))',r'''body.addView(scroll,LinearLayout.LayoutParams(-1,dp((resources.configuration.screenHeightDp*(if(lyricFocus).66 else .48)).toInt().coerceIn(180,if(lyricFocus)1000 else 520))))
+        if(lyricFocus)scroll.post{
+            if(screen=="Текст"&&lyricFocus&&lyricScroll===scroll&&mainScroll.height>0){
+                val other=(0 until body.childCount).map{body.getChildAt(it)}.filter{it!==scroll&&it.visibility==View.VISIBLE}.sumOf{v->
+                    val margins=v.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+                    v.height+(margins?.topMargin?:0)+(margins?.bottomMargin?:0)
+                }
+                val remaining=(mainScroll.height-other-body.paddingTop-body.paddingBottom).coerceAtLeast(dp(160))
+                val lp=scroll.layoutParams
+                if(lp.height!=remaining){lp.height=remaining;scroll.layoutParams=lp}
+            }
+        };''')
+edit(p,'else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;','else if(screen=="Текст"&&lyricFocus){lyricFocus=false;render()}else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;')
+# A restored activity must not reopen an old notification/mixer route.
+edit(p,'if(intent.getBooleanExtra("open_mixer",false)||MixerSession.active)screen="Микшер";','if((state==null&&intent.getBooleanExtra("open_mixer",false))||MixerSession.active)screen="Микшер";')
+print("PASS: focus mode keeps transport, compact theme chooser and restored navigation")

@@ -599,6 +599,32 @@ class MixerLyricsUiAcceptanceTest {
             capture("drawer-library-after-routes")
         }
     }
+    @Test fun appearanceThemePersistsAcrossRecreationWithoutChangingQueue(){
+        val prefs=c.getSharedPreferences("appearance",0)
+        val old=prefs.getString("theme",null)
+        try{
+            check(prefs.edit().putString("theme","graphite").commit())
+            fixture { p->
+                click("Музыка")
+                var mediaId="";main{mediaId=p.currentMediaItem!!.mediaId;p.seekTo(2400)}
+                val menu=activity()?:error("No activity")
+                main{assertTrue(views(menu.window.decorView).first{it.isShown&&it.contentDescription=="Меню навигации"}.performClick())}
+                click("Оформление приложения")
+                capture("themes-chooser")
+                clickSheetText("Выбрать: Океан")
+                await("Theme selection or activity recreation failed"){activity()!=null&&activity()!==menu&&prefs.getString("theme",null)=="ocean"}
+                await("Theme recreation lost track"){p.currentMediaItem?.mediaId==mediaId&&p.currentPosition in 1800..3200}
+                main{assertFalse("Changing appearance started playback",p.playWhenReady);assertEquals(AppPalette.find("ocean").bg,activity()!!.window.statusBarColor)}
+                click("Текст");capture("theme-ocean-karaoke")
+                click("На весь экран")
+                await("Focus mode did not hide the global header"){button("Свернуть")!=null&&activity()?.window?.decorView?.let{views(it).none{v->v.isShown&&v.contentDescription=="Меню навигации"}}==true}
+                main{assertEquals(mediaId,p.currentMediaItem?.mediaId);assertFalse(p.playWhenReady)}
+                capture("theme-ocean-focus")
+                click("Свернуть")
+                await("Could not exit focus mode"){button("На весь экран")!=null}
+            }
+        }finally{prefs.edit().apply{if(old==null)remove("theme")else putString("theme",old)}.commit()}
+    }
     @Test fun miniPlayerTouchTargetsAreAtLeast48Dp(){
         fixture { p->
             click("Музыка")
@@ -946,7 +972,8 @@ class MixerLyricsUiAcceptanceTest {
                     if(!s.toString().startsWith("Первое второе третье"))return@any false
                     val spans=s.getSpans(0,s.length,android.text.style.ForegroundColorSpan::class.java)
                     val active=spans.any{span->s.subSequence(s.getSpanStart(span),s.getSpanEnd(span)).toString().trim()=="второе"&&span.foregroundColor!=android.graphics.Color.WHITE}
-                    val future=spans.any{span->s.subSequence(s.getSpanStart(span),s.getSpanEnd(span)).toString().trim()=="третье"&&span.foregroundColor==0xff9a99aa.toInt()}
+                    val expected=AppPalette.find(c.getSharedPreferences("appearance",0).getString("theme",null)).future
+                    val future=spans.any{span->s.subSequence(s.getSpanStart(span),s.getSpanEnd(span)).toString().trim()=="третье"&&span.foregroundColor==expected}
                     active&&future
                 }
             }
