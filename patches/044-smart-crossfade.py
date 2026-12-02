@@ -505,9 +505,10 @@ edit('MainActivity.kt','        compactPlay.contentDescription=if(play.text.toSt
             setTextChanged(now,title)
             setTextChanged(miniArtist,artist)
             if(miniArtist.visibility!=(if(artist.isBlank())View.GONE else View.VISIBLE))miniArtist.visibility=if(artist.isBlank())View.GONE else View.VISIBLE
-            if(miniSpokenTitle!=title||miniSpokenArtist!=artist){
+            val spoken="Открыть экран воспроизведения: "+title+(if(artist.isBlank())"" else " · "+artist)
+            if(!android.text.TextUtils.equals(miniInfo.contentDescription,spoken)){
                 miniSpokenTitle=title;miniSpokenArtist=artist
-                miniInfo.contentDescription="Открыть экран воспроизведения: "+title+(if(artist.isBlank())"" else " · "+artist)
+                miniInfo.contentDescription=spoken
             }
             val seekEnabled=controller?.duration?.let{it>0}==true&&!MixerSession.active
             if(miniSeek.isEnabled!=seekEnabled)miniSeek.isEnabled=seekEnabled

@@ -10,7 +10,7 @@ edit(root/'tests/run-core.sh','AudioCore,Tempo,','AudioCore,AudioPassPolicy,Temp
 p=src/'PlaybackService.kt'
 # Only the PCM effect chain is bypassed. Media3 speed/pitch and its other processors still run.
 # Patch 034 already introduced the DSP bypass. Reuse its exact post-patch state.
-edit(p,'val needsDsp=p.bass!=0f||p.room!=0f||p.pan!=0f||p.drive!=0f||p.muffled!=0f','val needsDsp=AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled)')
+edit(p,'val needsDsp=p.bass!=0f||p.room!=0f||p.pan!=0f||p.drive!=0f||p.muffled!=0f','val requestedNeedsDsp=AudioPassPolicy.needsEffects(p.bass,p.room,p.pan,p.drive,p.muffled)')
 # Quantize safely after active processing, keeping the transparent path byte-identical.
 edit(p,'out.putShort((b[c]*32768).roundToInt().coerceIn(-32768,32767).toShort())','out.putShort(AudioPassPolicy.pcm16(b[c]))')
 # Crossfade old and new effect output on the audio thread, including wet-to-dry.
@@ -21,15 +21,19 @@ edit(p,'    private var lastPreset:Preset?=null',r'''    private var lastPreset:
     private var fadeTotal=0
     private var fadeFrame=FloatArray(0)''')
 edit(p,'dsp=null;lastPreset=null;eqLevels=null;eq=null','dsp=null;lastPreset=null;eqLevels=null;eq=null;fadingDsp=null;fadingPreset=null;fadeRemaining=0;fadeTotal=AudioPassPolicy.fadeFrames(inputAudioFormat.sampleRate);fadeFrame=FloatArray(a.size)')
-edit(p,'if(lastPreset!==p){lastPreset=p;dsp=if(needsDsp&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}',r'''if(lastPreset!=p){
+edit(p,'if(lastPreset!==p){lastPreset=p;dsp=if(needsDsp&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null}',r'''if(lastPreset!=p&&fadeRemaining==0){
+            // Coalesce rapid preset taps until the current audio-thread fade completes.
+            // Restarting it halfway would jump from the blended signal to the wet endpoint.
             val before=lastPreset
-            if(before!=null&&a.isNotEmpty()&&(dsp!=null||needsDsp)){
+            if(before!=null&&a.isNotEmpty()&&(dsp!=null||requestedNeedsDsp)){
                 fadingDsp=dsp;fadingPreset=before;fadeRemaining=fadeTotal
             }else{fadingDsp=null;fadingPreset=null;fadeRemaining=0}
-            lastPreset=p;dsp=if(needsDsp&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null
-        }''')
+            lastPreset=p;dsp=if(requestedNeedsDsp&&a.isNotEmpty())Dsp(inputAudioFormat.sampleRate,a.size) else null
+        }
+        val effectivePreset=lastPreset?:p
+        val needsDsp=AudioPassPolicy.needsEffects(effectivePreset.bass,effectivePreset.room,effectivePreset.pan,effectivePreset.drive,effectivePreset.muffled)''')
 edit(p,'(!needsDsp&&frameEq==null)','(!needsDsp&&frameEq==null&&fadeRemaining==0)')
-edit(p,'if(d!=null)d.frame(a,b,p)else a.copyInto(b); frameEq?.frame(b);',r'''if(d!=null)d.frame(a,b,p)else a.copyInto(b);
+edit(p,'if(d!=null)d.frame(a,b,p)else a.copyInto(b); frameEq?.frame(b);',r'''if(d!=null)d.frame(a,b,effectivePreset)else a.copyInto(b);
                 if(fadeRemaining>0){
                     val old=fadingDsp;val previous=fadingPreset
                     if(old!=null&&previous!=null)old.frame(a,fadeFrame,previous)else a.copyInto(fadeFrame)
@@ -104,6 +108,15 @@ edit(p,'        }finally{p.reset();Presets.active=previous;EqualizerSettings.set
             assertEquals("Transition returns to exact dry PCM",10000,leaving[leaving.size-2].toInt())
             assertEquals(-4000,leaving.last().toInt())
             assertTrue(block(64).withIndex().all{(i,v)->v.toInt()==if(i%2==0)10000 else -4000})
+            fun rapid(retarget:Boolean):ShortArray{
+                Presets.active=Presets.all.first();p.flush();block(64)
+                Presets.active=Preset("QA fade",bass=.9f);block(64)
+                if(retarget)Presets.active=Presets.all.first()
+                return block(64)
+            }
+            assertArrayEquals("Rapid tap must not jump to unfinished fade endpoint",rapid(false),rapid(true))
+            block(512);block(512)
+            assertTrue("Latest requested preset must eventually win",block(64).withIndex().all{(i,v)->v.toInt()==if(i%2==0)10000 else -4000})
         }finally{p.reset();Presets.active=previous;EqualizerSettings.set(eq)}''')
 print("PASS: transparent PCM, short effect crossfade, atomic exports and active EQ headroom")
 
@@ -201,7 +214,7 @@ edit(p,'    private var pendingAudioOutput=false',r'''    private var batteryAsk
         }
         if(!force&&now<nextBatteryRead)return false
         val device=HeadphoneBattery.activeDevice(this)?:return false
-        nextBatteryRead=now+120000
+        nextBatteryRead=now+90000
         HeadphoneBattery.read(this,device){if(!isDestroyed)refreshOutputChips()}
         return true
     }

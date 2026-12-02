@@ -45,7 +45,7 @@ for name,(path,filled) in icons.items():vector('remix_'+name,path,filled)
 vector('widget_battery_left','M11,3 C6,3 4,6 4,10 C4,14 7,16 11,16 H12 V21 H16 V11 C19,8 16,3 11,3 Z M7,8 L7,11',size=18,color='#FFF4F0FF',stroke=1.5)
 vector('widget_battery_right','M13,3 C18,3 20,6 20,10 C20,14 17,16 13,16 H12 V21 H8 V11 C5,8 8,3 13,3 Z M17,8 L17,11',size=18,color='#FFF4F0FF',stroke=1.5)
 vector('widget_battery_case','M4,8 Q4,4 8,4 H16 Q20,4 20,8 V17 Q20,21 16,21 H8 Q4,21 4,17 Z M4,10 H20 M11,15 H13',size=19,color='#FFF4F0FF',stroke=1.5)
-vector('widget_battery_single',icons['audio_output'][0],size=19,color='#FFF4F0FF',stroke=1.5)
+vector('widget_battery_single','M7,4 C3,4 2,7 3,10 Q4,13 7,13 H8 V20 H11 V9 Q11,4 7,4 Z M17,4 C21,4 22,7 21,10 Q20,13 17,13 H16 V20 H13 V9 Q13,4 17,4 Z',size=19,color='#FFF4F0FF',stroke=1.5)
 palettes=[('171421','282036','D0BDFF'),('101115','22242A','F1F1F3'),('0C1C29','17344A','87D8FF'),('0F201C','1B382F','A1EAC7'),('241A12','3B2A1D','FFD29A'),('251620','3C2331','FFB9D2')]
 for i,(base,edge,accent) in enumerate(palettes):
     (draw/f'widget_theme_{i}.xml').write_text(f'<shape xmlns:android="{A}" android:shape="rectangle"><solid android:color="#FF{base}"/><corners android:radius="22dp"/></shape>')

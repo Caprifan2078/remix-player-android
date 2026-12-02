@@ -50,7 +50,7 @@ internal object LyricSync {
     }
     class Session(lines:List<String>,private val duration:Long){
         private data class Line(val text:String,val words:List<MatchResult>)
-        private val rows=lines.filter{it.isNotBlank()}.map{Line(it,tokens.findAll(it).toList())}
+        private val rows=lines.filter{it.isNotBlank()}.map{Line(it,tokens.findAll(it).filter{w->key(w.value).isNotEmpty()}.toList())}
         private val flat=rows.flatMapIndexed{i,line->line.words.map{ i to it.value }}
         private val marks=ArrayList<Long>()
         init{require(duration in 1..MAX_MS&&rows.size in 1..1000&&flat.size in 1..8000&&rows.sumOf{it.text.length}<=150_000)}
@@ -64,7 +64,7 @@ internal object LyricSync {
         fun build():String?{
             if(count!=total)return null
             var index=0
-            return rows.joinToString("\n"){line->render(line.text,line.words,marks.subList(index,index+line.words.size)).also{index+=line.words.size}}
+            return rows.joinToString("\n"){line->if(line.words.isEmpty())line.text else render(line.text,line.words,marks.subList(index,index+line.words.size)).also{index+=line.words.size}}
         }
     }
     data class MeasuredWord(val ms:Long,val text:String)
@@ -92,7 +92,7 @@ internal object LyricSync {
             val end=cues.getOrNull(i+1)?.ms?:minOf(MAX_MS+1,cue.ms+30_000)
             while(cursor<sorted.size&&sorted[cursor].ms<cue.ms)cursor++
             if(wordTag.containsMatchIn(cue.text))continue
-            val words=tokens.findAll(cue.text).toList();if(words.isEmpty()||words.size>200)continue
+            val words=tokens.findAll(cue.text).filter{key(it.value).isNotEmpty()}.toList();if(words.isEmpty()||words.size>200)continue
             val wanted=words.map{key(it.value)};if(wanted.any{it.isEmpty()})continue
             var chosen=-1;var ambiguous=false;var j=cursor
             while(j+words.size<=sorted.size&&sorted[j].ms<end&&sorted[j].ms<=cue.ms+1500){

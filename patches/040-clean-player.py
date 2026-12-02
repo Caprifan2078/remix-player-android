@@ -192,7 +192,7 @@ replace('    private fun lyrics(){',r'''    private fun collapseLyricsTools(){
         val tools=column()
         while(body.childCount>1){val view=body.getChildAt(1);body.removeViewAt(1);tools.addView(view)}
         val actions=mutableListOf<Pair<String,()->Unit>>()
-        for(i in 0 until tools.childCount){val v=tools.getChildAt(i);if(v is Button&&v.text.toString()!="Найти синхронный текст (онлайн)")actions.add(v.text.toString() to {v.performClick();Unit})}
+        for(i in 0 until tools.childCount){val v=tools.getChildAt(i);if(v is Button){val name=v.text.toString().trim();if(!name.startsWith("Найти синхронный текст")&&!name.startsWith("Найти текст песни")&&actions.none{it.first==name})actions.add(name to {v.performClick();Unit})}}
         val track=libraryIndex.get(MixerSession.request?.source)?:current()
         if(track!=null){
             actions.add(0,"Найти по названию и исполнителю…" to {manualLyricsSearch(track)})
@@ -202,7 +202,7 @@ replace('    private fun lyrics(){',r'''    private fun collapseLyricsTools(){
                 if(Lrc.parse(rawLyrics(track)).isNotEmpty())actions.add(2,"Исправить задержку текста" to {lyricOffsetEditor(track)})
             }
         }
-        val row=row();row.addView(label(track?.title.orEmpty(),14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},weight())
+        val row=row();val title=track?.let{LyricsMatch.query(it.title,it.artist).title.ifBlank{it.title}}.orEmpty();row.addView(label(title,14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},weight())
         row.addView(iconButton(R.drawable.remix_more,"Инструменты текста"){sheet("Текст и синхронизация",actions=actions)});body.addView(row)
         if(stemBusy)body.addView(label(stemStatus,14,accent))
     }

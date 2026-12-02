@@ -22,10 +22,11 @@ internal object HeadphoneBattery {
     private val presentation=UUID.fromString("00002904-0000-1000-8000-00805f9b34fb")
     private val main=Handler(Looper.getMainLooper())
     private var connection:BluetoothGatt?=null
+    private var readingAddress:String?=null
     private var timeout:Runnable?=null
     private var expiry:Runnable?=null
     private var generation=0L
-    private data class Reading(val name:String,val parts:BatteryComponents.Reading,val expires:Long)
+    private data class Reading(val deviceAddress:String,val name:String,val parts:BatteryComponents.Reading,val expires:Long)
     private var reading:Reading?=null
     fun percent(value:ByteArray):Int?=value.singleOrNull()?.let{it.toInt() and 255}?.takeIf{it in 0..100}
     fun components():BatteryComponents.Reading=reading?.takeIf{SystemClock.elapsedRealtime()<it.expires}?.parts?:BatteryComponents.Reading()
@@ -80,21 +81,28 @@ internal object HeadphoneBattery {
     fun cancelRead(){
         generation++
         timeout?.let{main.removeCallbacks(it)};timeout=null
-        val old=connection;connection=null
+        val old=connection;connection=null;readingAddress=null
         old?.let{runCatching{it.disconnect()};runCatching{it.close()}}
     }
     fun read(context:Context,device:BluetoothDevice,done:(String)->Unit){
-        cancelRead()
         val app=context.applicationContext
         if(!permitted(app)||device !in devices(app)){done("Устройство недоступно");return}
-        expiry?.let{main.removeCallbacks(it)};expiry=null;reading=null;PulseWidget.refresh(app)
+        val address=device.address
+        if(connection!=null&&readingAddress==address){done("Заряд уже обновляется");return}
+        cancelRead()
+        val cached=reading
+        if(!BatteryComponents.retain(cached?.deviceAddress,cached?.expires?:0L,address,SystemClock.elapsedRealtime())){
+            expiry?.let{main.removeCallbacks(it)};expiry=null;reading=null;PulseWidget.refresh(app)
+        }
+        readingAddress=address
         val token=generation
         val name=name(device)
         fun finish(result:BatteryComponents.Reading?){
             if(token!=generation)return
             cancelRead()
             if(result!=null&&result.known()){
-                reading=Reading(name,result,SystemClock.elapsedRealtime()+120000L)
+                expiry?.let{main.removeCallbacks(it)}
+                reading=Reading(address,name,result,SystemClock.elapsedRealtime()+120000L)
                 val expire=Runnable{reading=null;expiry=null;PulseWidget.refresh(app)}
                 expiry=expire;main.postDelayed(expire,120000)
             }
@@ -133,7 +141,7 @@ internal object HeadphoneBattery {
         }
         val callback=object:BluetoothGattCallback(){
             override fun onConnectionStateChange(gatt:BluetoothGatt,status:Int,newState:Int)=active(gatt){
-                if(status!=BluetoothGatt.GATT_SUCCESS||newState==BluetoothProfile.STATE_DISCONNECTED)finish(null)
+                if(status!=BluetoothGatt.GATT_SUCCESS||newState==BluetoothProfile.STATE_DISCONNECTED)finish(BatteryComponents.combine(samples))
                 else if(newState==BluetoothProfile.STATE_CONNECTED&&!gatt.discoverServices())finish(null)
             }
             override fun onServicesDiscovered(gatt:BluetoothGatt,status:Int)=active(gatt){
@@ -163,7 +171,7 @@ internal object HeadphoneBattery {
         try{
             connection=device.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE)
             if(connection==null){finish(null);return}
-            val task=Runnable{finish(null)};timeout=task;main.postDelayed(task,18000)
+            val task=Runnable{finish(BatteryComponents.combine(samples))};timeout=task;main.postDelayed(task,18000)
         }catch(e:Exception){finish(null)}
     }
 }
