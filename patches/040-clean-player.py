@@ -199,6 +199,7 @@ replace('    private fun lyrics(){',r'''    private fun collapseLyricsTools(){
             if(rawLyrics(track).isNotBlank()){
                 actions.add(1,"Синхронизировать автоматически" to {autoSyncKnownLyrics(track)})
                 actions.add(2,"Разметить слова под музыку" to {manualWordTiming(track)})
+                actions.add(2,"Разметить строки под музыку" to {manualWordTiming(track,true)})
                 if(Lrc.parse(rawLyrics(track)).isNotEmpty())actions.add(2,"Исправить задержку текста" to {lyricOffsetEditor(track)})
             }
         }

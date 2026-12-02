@@ -850,6 +850,18 @@ class MixerLyricsUiAcceptanceTest {
             shell("input keyevent 4")
             await("Lyrics screen missing after closing editor"){activity()!=null&&views(activity()!!.window.decorView).any{it.isShown&&it.contentDescription=="Инструменты текста"}}
             assertEquals("Dismissed draft changed text",original,stored())
+            main{p.seekTo(1200);tools()}
+            clickSheetText("Разметить строки под музыку")
+            clickSheetText("Отметить строку")
+            val lineUntil=SystemClock.elapsedRealtime()+8000
+            var lineMarked=false
+            while(SystemClock.elapsedRealtime()<lineUntil&&!lineMarked){lineMarked=visible("Отмечено: 1 / 2");if(!lineMarked)SystemClock.sleep(100)}
+            assertTrue("Manual line editor did not capture one onset per line",lineMarked)
+            assertEquals("Line draft changed persisted lyrics",original,stored())
+            capture("lyrics-line-editor")
+            shell("input keyevent 4")
+            await("Lyrics screen missing after closing line editor"){activity()!=null&&views(activity()!!.window.decorView).any{it.isShown&&it.contentDescription=="Инструменты текста"}}
+            assertEquals("Dismissed line draft changed lyrics",original,stored())
             main{tools()}
             clickSheetText("Исправить задержку текста")
             clickSheetText("Позже на 500 мс")
