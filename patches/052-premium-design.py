@@ -42,8 +42,8 @@ icons={
 }
 for name,(path,filled) in icons.items():vector('remix_'+name,path,filled)
 # Earbuds: asymmetric earpiece + soft stem + small acoustic vent, not abstract rectangles.
-vector('widget_battery_left','M9,4 C5,4 3,7 3,10 C3,13 5,15 8,15 H10 V20 Q10,22 12,22 Q14,22 14,20 V12 Q18,10 17,7 Q16,4 12,4 Z M6,8 V11',size=19,color='#FFF4F0FF',stroke=1.5)
-vector('widget_battery_right','M15,4 C19,4 21,7 21,10 C21,13 19,15 16,15 H14 V20 Q14,22 12,22 Q10,22 10,20 V12 Q6,10 7,7 Q8,4 12,4 Z M18,8 V11',size=19,color='#FFF4F0FF',stroke=1.5)
+vector('widget_battery_left','M11,3 C6,3 4,6 4,10 C4,14 7,16 11,16 H12 V21 H16 V11 C19,8 16,3 11,3 Z M7,8 L7,11',size=18,color='#FFF4F0FF',stroke=1.5)
+vector('widget_battery_right','M13,3 C18,3 20,6 20,10 C20,14 17,16 13,16 H12 V21 H8 V11 C5,8 8,3 13,3 Z M17,8 L17,11',size=18,color='#FFF4F0FF',stroke=1.5)
 vector('widget_battery_case','M4,8 Q4,4 8,4 H16 Q20,4 20,8 V17 Q20,21 16,21 H8 Q4,21 4,17 Z M4,10 H20 M11,15 H13',size=19,color='#FFF4F0FF',stroke=1.5)
 vector('widget_battery_single',icons['audio_output'][0],size=19,color='#FFF4F0FF',stroke=1.5)
 palettes=[('171421','282036','D0BDFF'),('101115','22242A','F1F1F3'),('0C1C29','17344A','87D8FF'),('0F201C','1B382F','A1EAC7'),('241A12','3B2A1D','FFD29A'),('251620','3C2331','FFB9D2')]

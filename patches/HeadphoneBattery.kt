@@ -138,8 +138,8 @@ internal object HeadphoneBattery {
             }
             override fun onServicesDiscovered(gatt:BluetoothGatt,status:Int)=active(gatt){
                 if(status!=BluetoothGatt.GATT_SUCCESS){finish(null);return@active}
-                val chars=gatt.services.filter{it.uuid==service}.mapNotNull{it.getCharacteristic(level)}
-                    .filter{it.properties and BluetoothGattCharacteristic.PROPERTY_READ!=0}
+                val chars=gatt.services.filter{it.uuid==service}.flatMap{it.characteristics}
+                    .filter{it.uuid==level&&it.properties and BluetoothGattCharacteristic.PROPERTY_READ!=0}
                 if(chars.isEmpty()||chars.size>8){finish(null);return@active}
                 pending.addAll(chars);next(gatt)
             }

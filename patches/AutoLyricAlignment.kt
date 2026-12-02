@@ -12,8 +12,25 @@ internal object AutoLyricAlignment {
     data class Result(val raw:String,val words:Int,val lines:Int,val wordLevel:Boolean)
     private fun key(s:String)=nonletters.replace(Normalizer.normalize(s,Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('ё','е'),"")
     fun align(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long):Result? =
-        match(reference,heard,duration,false)?:match(reference,heard,duration,true)?:match(reference,heard,duration,true,true)
-    private fun match(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long,approximate:Boolean,allowGap:Boolean=false):Result? {
+        match(reference,heard,duration,false)?:match(reference,heard,duration,true)?:match(reference,heard,duration,true,true)?:match(reference,heard,duration,true,true,true)
+    private fun nearInterior(wanted:List<String>,observed:List<String>,start:Int,span:Int):Boolean{
+        val n=wanted.size-2;val m=span-2
+        if(kotlin.math.abs(n-m)>2)return false
+        // Banded edit distance, tiny scratch arrays only for candidates whose
+        // first and final words both match. Avoid quadratic full-song alignment.
+        var prev=IntArray(m+1){if(it<=2)it else 3}
+        var next=IntArray(m+1){3}
+        for(i in 1..n){
+            java.util.Arrays.fill(next,3)
+            if(i<=2)next[0]=i
+            for(j in maxOf(1,i-2)..minOf(m,i+2)){
+                next[j]=minOf(3,prev[j]+1,next[j-1]+1,prev[j-1]+if(wanted[i]==observed[start+j])0 else 1)
+            }
+            val swap=prev;prev=next;next=swap
+        }
+        return prev[m]<=2
+    }
+    private fun match(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long,approximate:Boolean,allowGap:Boolean=false,longLine:Boolean=false):Result? {
         if(duration !in 1..MAX_MS||reference.size !in 1..1000||heard.size !in 1..20000||reference.sumOf{it.length.toLong()}>150000)return null
         if(heard.any{it.ms !in 0..duration}||heard.zipWithNext().any{(a,b)->a.ms>=b.ms})return null
         val rows=reference.filter{it.isNotBlank()}
@@ -30,7 +47,8 @@ internal object AutoLyricAlignment {
             if(Thread.currentThread().isInterrupted)throw InterruptedException()
             val next=ArrayList<Candidate>()
             var p=0;var paths=0;var unique:Candidate?=null
-            val spans=if(allowGap&&wanted.size>=6)intArrayOf(wanted.size-1,wanted.size,wanted.size+1)else intArrayOf(wanted.size)
+            val spans=if(longLine&&wanted.size>=10)intArrayOf(wanted.size-2,wanted.size-1,wanted.size,wanted.size+1,wanted.size+2)
+                else if(allowGap&&wanted.size>=6)intArrayOf(wanted.size-1,wanted.size,wanted.size+1)else intArrayOf(wanted.size)
             for(start in 0..(heard.size-spans[0])){
                 if(start%256==0&&Thread.currentThread().isInterrupted)throw InterruptedException()
                 while(p<previous.size&&previous[p].end<start){
@@ -43,7 +61,11 @@ internal object AutoLyricAlignment {
                 for(span in spans){
                     val end=start+span-1
                     if(end>=heard.size)continue
-                    if(span==wanted.size){
+                    if(longLine&&wanted.size>=10){
+                        // For fast long lines allow at most two interior edits with
+                        // both ends anchored. Return measured LINE onsets only.
+                        if(observed[end]!=wanted.last()||!nearInterior(wanted,observed,start,span))continue
+                    }else if(span==wanted.size){
                         val exact=wanted.indices.all{k->observed[start+k]==wanted[k]}
                         if(!exact&&(!approximate||wanted.size<5||observed[end]!=wanted.last()||
                             wanted.indices.count{k->observed[start+k]==wanted[k]}*5<wanted.size*4))continue

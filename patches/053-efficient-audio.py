@@ -237,7 +237,7 @@ edit(p,'    private fun quickPresetSheet(){',r'''    private fun presetDescripti
 p=src/'PlaybackService.kt'
 edit(p,'.setAudioProcessors(arrayOf(RemixProcessor())).build()',r'''.setAudioProcessors(arrayOf(RemixProcessor()))
                 .setAudioTrackBufferSizeProvider(androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
-                    .setMinPcmBufferDurationUs(120_000).setMaxPcmBufferDurationUs(240_000).build()).build()''')
+                    .setMinPcmBufferDurationUs(200_000).setMaxPcmBufferDurationUs(500_000).build()).build()''')
 print("PASS: artist playlists, real preset descriptions, bounded PCM output buffering")
 
 # QA97: category identity survives a preferred display spelling changing on import.
@@ -255,3 +255,9 @@ edit(p,'            val artist=meta?.artist.orEmpty()','            val artist=l
 # A background draft must never pop a search dialog over the effects screen.
 edit(p,'}else if(found.suggestions.isNotEmpty()){','}else if(found.suggestions.isNotEmpty()&&uiStarted&&screen=="Текст"){')
 print("PASS: single lyrics lookup entry, track-bound transcription completion and live mini-player effect label")
+
+# QA101: give audio playback more scheduling headroom while Whisper runs.
+# The audio engine and inference remain independent; do not pause or seek music.
+p=src/'WhisperLocal.kt'
+edit(p,'availableProcessors().coerceIn(1,4),beam,','availableProcessors().coerceIn(1,2),beam,')
+print("PASS: conservative PCM buffering and bounded Whisper CPU contention")
