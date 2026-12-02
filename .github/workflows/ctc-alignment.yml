@@ -1,0 +1,42 @@
+name: QA116 CTC lyric alignment diagnostic
+on:
+  pull_request:
+    paths:
+      - 'neural-lab/ctc_alignment.py'
+      - 'neural-lab/ctc_benchmark.py'
+      - '.github/workflows/ctc-alignment.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  alignment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, ru]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install bounded CPU dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python -m pip install --only-binary=:all: numpy==1.26.4 onnxruntime==1.20.1 pyarrow==19.0.1
+      - name: Regression of alignment core
+        run: python neural-lab/ctc_alignment.py
+      - name: Evaluate known words against actual audio
+        env:
+          LANG_CODE: ${{ matrix.lang }}
+        run: python neural-lab/ctc_benchmark.py --lang "$LANG_CODE" --output "ctc-results/$LANG_CODE.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ctc-alignment-${{ matrix.lang }}
+          path: ctc-results/
+          if-no-files-found: warn
