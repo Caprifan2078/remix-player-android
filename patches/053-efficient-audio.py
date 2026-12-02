@@ -290,7 +290,7 @@ edit(p,'span.setSpan(android.text.style.ForegroundColorSpan(Color.WHITE),h.activ
 edit(p,'lyricScroll?.smoothScrollTo(0,(v.top-dp(110)).coerceAtLeast(0))','lyricScroll?.let{target->target.smoothScrollTo(0,(v.top-(target.height-v.height).coerceAtLeast(0)/2).coerceAtLeast(0))}')
 edit(p,'target.smoothScrollTo(0,(v.top-dp(110)).coerceAtLeast(0))','target.smoothScrollTo(0,(v.top-(target.height-v.height).coerceAtLeast(0)/2).coerceAtLeast(0))')
 edit(p,'if(raw.isBlank())body.addView(btn("Найти текст песни"){findLyricsForTrack(t)})else if(!stemBusy&&!lyricsBusy)',r'''if(raw.isBlank()){
-            body.addView(btn(if(lyricsBusy)"Ищем текст…" else "Добавить субтитры"){findLyricsForTrack(t)}.apply{background=rounded(accent,12);setTextColor(bg);isEnabled=!lyricsBusy&&!stemBusy})
+            body.addView(btn(when{autoSubtitleGate.isRequested(subtitleRequestKey(t))->"Готовим субтитры…";lyricsBusy&&!autoSubtitleGate.canRequest(subtitleRequestKey(t))->"Ищем текст…";else->"Добавить субтитры"}){findLyricsForTrack(t)}.apply{background=rounded(accent,12);setTextColor(bg);isEnabled=!stemBusy&&(!lyricsBusy||autoSubtitleGate.canRequest(subtitleRequestKey(t)))})
             body.addView(btn("Вставить текст / LRC"){editLyrics(t)})
         }else if(!stemBusy&&!lyricsBusy)''')
 edit(p,'val row=row();val title=track?.let{LyricsMatch.query(it.title,it.artist).title.ifBlank{it.title}}.orEmpty();row.addView(label(title,14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},weight())',r'''val row=row();val meta=track?.let{LyricsMatch.query(it.title,it.artist)}
@@ -539,3 +539,8 @@ print("PASS: verified Russian CTC in-app download and request-bound continuation
 # failures of the alternate source; cancellation still aborts the whole operation.
 g=gradle.read_text();assert g.count("-QA119")==1;gradle.write_text(g.replace("-QA119","-QA120"))
 print("PASS: CTC alternate-pass recovery without losing previous measured words")
+
+# QA121: a tap during passive lookup promotes the same request, without a second HTTP search.
+shutil.copyfile(Path(__file__).parent/'SubtitleRequestGate.kt',src/'SubtitleRequestGate.kt')
+g=gradle.read_text();assert g.count("-QA120")==1;gradle.write_text(g.replace("-QA120","-QA121"))
+print("PASS: one-touch handoff of the existing catalogue search")
