@@ -16,7 +16,9 @@ internal object AudioPassPolicy {
     fun blend(old:Float,next:Float,weight:Float):Float {
         val x=if(old.isFinite())old else 0f
         val y=if(next.isFinite())next else 0f
-        return x+(y-x)*weight.coerceIn(0f,1f)
+        val w=if(weight.isNaN())0f else weight.coerceIn(0f,1f)
+        val result=x+(y-x)*w
+        return if(result.isFinite())result else (x.toDouble()+(y.toDouble()-x.toDouble())*w).toFloat()
     }
 
     /** PCM boundary: silence invalid DSP output instead of throwing on NaN. */

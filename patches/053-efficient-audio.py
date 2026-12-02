@@ -1054,3 +1054,6 @@ g=gradle.read_text();assert g.count("-QA136")==1;gradle.write_text(g.replace("-Q
 
 # QA138: single-pass artist alias counts and interruptible grouping.
 g=gradle.read_text();assert g.count("-QA137")==1;gradle.write_text(g.replace("-QA137","-QA138"))
+
+# QA139: finite PCM blending and strict heard-intro pair ownership.
+g=gradle.read_text();assert g.count("-QA138")==1;gradle.write_text(g.replace("-QA138","-QA139"))

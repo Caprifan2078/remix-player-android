@@ -21,12 +21,13 @@ internal class HeardIntro {
     private var position=0L
     fun clear(){from="";to="";position=0}
     fun note(outgoing:String,incoming:String,ms:Long,gain:Float,playing:Boolean){
-        if(outgoing.isBlank()||incoming.isBlank()||outgoing==incoming||!playing||!gain.isFinite()||gain<=.05f||ms<=0)return
+        if(outgoing.isBlank()||incoming.isBlank()||outgoing==incoming)return
         if(from!=outgoing||to!=incoming){from=outgoing;to=incoming;position=0}
+        if(!playing||!gain.isFinite()||gain<=.05f||ms<=0)return
         position=maxOf(position,ms)
     }
     fun take(outgoing:String,incoming:String,current:Long):Long?{
-        val target=position.takeIf{from==outgoing&&to==incoming&&current>=0&&it>current+40}
+        val target=position.takeIf{from==outgoing&&to==incoming&&current>=0&&it>current&&it-current>40}
         clear()
         return target
     }
