@@ -39,7 +39,9 @@ internal object LyricRequestPlan {
                 val rows=all.toList()
                 if(stop(rows)||all.size>=60)return Batch(rows,failure!=null||all.size>=60)
             }catch(e:IOException){
-                if(Thread.currentThread().isInterrupted)throw InterruptedException("Поиск отменён")
+                // A cancelled HTTP request may surface as an IOException. Recheck the
+                // shared cancellation/deadline state before any partial results escape.
+                try{budget.remaining()}catch(expired:Deadline){failure=expired;break}
                 failure=e;consecutive++
                 if(terminal(e)||consecutive>=2)break
             }

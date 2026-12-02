@@ -294,7 +294,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                     if(visible&&uiStarted&&screen=="Текст"&&lyricSearchCurrent(t,rev)){
                         result.onSuccess{found->
                             val rows=found.rows
-                            if(rows.isEmpty())lyricFallback(t,rev,title,artist,found.incomplete)
+                            if(rows.isEmpty())sheet("Текст не найден","Попробуйте другое название или исполнителя.",listOf("Изменить запрос" to {manualLyricsSearch(t)}))
                             else{
                                 val q=LyricsMatch.query(title,artist)
                                 val index=if(found.incomplete||expectedSeconds==null||q.artist.isBlank())null else LyricsMatch.choose(q,expectedSeconds,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)})

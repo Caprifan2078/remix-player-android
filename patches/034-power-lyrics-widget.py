@@ -66,15 +66,21 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
             taggedMp3Picker.launch(t.title.take(80).replace(Regex("[^\\p{L}\\p{N} ._-]"),"_")+".mp3")
         }.show()
     }
-    private val autoLyricAttempted=linkedSetOf<String>()
+    private val autoLyricAttempted=linkedMapOf<String,Long>()
     private fun autoLyricsEnabled()=getSharedPreferences("play_options",MODE_PRIVATE).getBoolean("auto_lyrics",true)
     private fun toggleAutoLyrics(){
         if(autoLyricsEnabled()){getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",false).apply();render();return}
         android.app.AlertDialog.Builder(this).setTitle("Автопоиск текста").setMessage("При открытии пустого текста Remix Player один раз проверит каталог LRCLIB по названию, исполнителю и длительности. Точный текст будет сохранён, остальные совпадения будут предложены внутри плеера. Аудио не отправляется; в фоне поиск не запускается.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",true).apply();autoLyricAttempted.clear();render()}.show()
     }
     private fun maybeAutoLyrics(t:Track){
-        if(!autoLyricsEnabled()||lyricsBusy||stemBusy||!uiStarted||rawLyrics(t).isNotBlank()||!autoLyricAttempted.add(t.uri))return
-        if(autoLyricAttempted.size>128)autoLyricAttempted.remove(autoLyricAttempted.first())
+        if(!autoLyricsEnabled()||lyricsBusy||stemBusy||!uiStarted||rawLyrics(t).isNotBlank())return
+        // Do not permanently mark a track while Media3 is still resolving duration.
+        val now=android.os.SystemClock.elapsedRealtime()
+        val attemptKey=t.uri+"|"+t.title+"|"+t.artist
+        if(lyricSearchTargetMs()<=0)return
+        if((autoLyricAttempted[attemptKey]?:0L)>now)return
+        autoLyricAttempted[attemptKey]=now+300_000L
+        if(autoLyricAttempted.size>128)autoLyricAttempted.remove(autoLyricAttempted.keys.first())
         val original=libraryIndex.get(t.group)?:t;val revision=lyricRevision(t);val sourceBefore=original.lyrics
         val seconds=if(MixerSession.active)MixerSession.request?.frames?.div(44100L) else controller?.duration?.takeIf{it>0}?.let{(it*(t.tempoRatio?:1.0)/1000).toLong()}
         val title=original.title;val artist=original.artist;val sourceId=original.uri;val targetId=t.uri;val ratio=t.tempoRatio
@@ -82,6 +88,8 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
         io.execute{val result=runCatching{LyricsLookup.automatic(title,artist,seconds)}
             runOnUiThread{if(!isDestroyed){
                 lyricsBusy=false;val found=result.getOrNull();val target=libraryIndex.get(targetId)
+                // Transient failures may be retried after a short cooldown; never spin on render().
+                if(found==null||found.incomplete)autoLyricAttempted[attemptKey]=android.os.SystemClock.elapsedRealtime()+30_000L
                 if(autoLyricsEnabled()&&found!=null&&target!=null&&lyricSearchCurrent(target,revision)&&rawLyrics(target).isBlank()){
                     val match=found.match
                     val ms=lyricSearchTargetMs()
