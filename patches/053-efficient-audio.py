@@ -365,3 +365,58 @@ g,n=re.subn(r'(versionName\s*=\s*")([^"]+)(")',lambda m:m.group(1)+m.group(2).sp
 assert n==1, "versionName anchor"
 gradle.write_text(g)
 print("PASS: direct local lyric file import, catalogue plain text retention, visible QA113 versionName")
+
+# QA114: coherent appearance tokens for the full in-app chrome, not only widgets.
+shutil.copyfile(Path(__file__).parent/'AppPalette.kt',src/'AppPalette.kt')
+p=src/'MainActivity.kt'
+edit(p,'private val bg=Color.rgb(12,14,20); private val surface=Color.rgb(29,33,45); private val accent=Color.rgb(192,176,255); private val muted=Color.rgb(174,181,200)',r'''private var uiPalette=AppPalette.default
+    private val bg get()=uiPalette.bg
+    private val surface get()=uiPalette.surface
+    private val accent get()=uiPalette.accent
+    private val muted get()=uiPalette.muted''')
+edit(p,'lyricFollow=getSharedPreferences("lyrics_ui",MODE_PRIVATE).getBoolean("follow",true);','uiPalette=AppPalette.find(getSharedPreferences("appearance",MODE_PRIVATE).getString("theme",null));lyricFollow=getSharedPreferences("lyrics_ui",MODE_PRIVATE).getBoolean("follow",true);')
+edit(p,'rounded(0x22C0B0FF,12)','rounded(uiPalette.selection,12)')
+edit(p,'ForegroundColorSpan(0xff9a99aa.toInt())','ForegroundColorSpan(uiPalette.future)')
+edit(p,'label(wordLines[idx].text,28,0xff858594.toInt(),true).apply{','label(wordLines[idx].text,28,uiPalette.inactive,true).apply{letterSpacing=-0.018f;')
+edit(p,'v.setTextColor(muted)}\n            lyricViews.getOrNull(i)','v.setTextColor(uiPalette.inactive)}\n            lyricViews.getOrNull(i)')
+edit(p,'private fun lyrics(){heading("Текст песни");','private fun lyrics(){body.addView(label("Текст песни",18,muted,true).apply{setPadding(dp(6),dp(2),dp(6),dp(2))});')
+edit(p,'&&!name.startsWith("Найти текст песни")&&actions.none{it.first==name}',r'''&&!name.startsWith("Найти текст песни")&&name!="Импортировать LRC / TXT"&&name!="Синхронизировать строки вручную"&&actions.none{it.first==name}''')
+edit(p,'cues.any{WordLyrics.parse(it).words.isNotEmpty()}->"Караоке · по словам";else->"По строкам"',r'''cues.all{WordLyrics.parse(it).words.isNotEmpty()}->"Караоке · по словам";cues.any{WordLyrics.parse(it).words.isNotEmpty()}->"Караоке · частично по словам";else->"По строкам"''')
+edit(p,'if(!::transportControls.isInitialized)return','''if(!::transportControls.isInitialized)return
+        if(transportMode<0&&::seek.isInitialized){
+            seek.progressTintList=android.content.res.ColorStateList.valueOf(accent)
+            seek.thumbTintList=android.content.res.ColorStateList.valueOf(accent)
+        }''')
+edit(p,'    private fun widgetStyles(){',r'''    private fun appearanceStyles(){
+        if(stemBusy||lyricsBusy||translationBusy||scanBusy||analysisBusy||MixerSession.active){
+            toast("Завершите текущую обработку перед сменой темы");return
+        }
+        val dialog=android.app.Dialog(this);val panel=lyricSearchPanel()
+        val header=row();header.addView(label("Оформление",22,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
+        panel.addView(label("Тема приложения. Виджеты настраиваются отдельно.",13,muted))
+        for(palette in AppPalette.all){
+            val tile=column().apply{background=rounded(palette.surface,16);setPadding(dp(12),dp(8),dp(12),dp(8))}
+            val name=row()
+            name.addView(label(palette.name,17,Color.WHITE,true),weight())
+            if(palette.id==uiPalette.id)name.addView(label("Выбрана",12,palette.accent))
+            tile.addView(name)
+            val sample=row().apply{background=rounded(palette.bg,12);setPadding(dp(12),dp(6),dp(12),dp(6))}
+            val sampleWords=column();sampleWords.addView(label("Тихий вечер",18,palette.accent,true));sampleWords.addView(label("Следующая строка",14,palette.future));sample.addView(sampleWords,weight())
+            val swatch=View(this).apply{background=rounded(palette.accent,24)}
+            sample.addView(swatch,LinearLayout.LayoutParams(dp(32),dp(32)))
+            tile.addView(sample);tile.addView(label(palette.detail,12,palette.muted))
+            tile.addView(btn(if(palette.id==uiPalette.id)"Текущая тема" else "Выбрать: "+palette.name){
+                if(stemBusy||lyricsBusy||translationBusy||scanBusy||analysisBusy||MixerSession.active){dialog.dismiss();toast("Сначала завершите обработку");return@btn}
+                if(palette.id!=uiPalette.id){
+                    if(!getSharedPreferences("appearance",MODE_PRIVATE).edit().putString("theme",palette.id).commit()){toast("Не удалось сохранить тему");return@btn}
+                    dialog.dismiss();recreate()
+                }
+            }.apply{isEnabled=palette.id!=uiPalette.id;setTextColor(if(isEnabled)palette.bg else palette.muted);background=rounded(if(isEnabled)palette.accent else palette.bg,12)})
+            panel.addView(tile,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+        }
+        showLyricPanel(dialog,panel)
+    }
+    private fun widgetStyles(){''')
+edit(p,'panel.addView(btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_versions)})','panel.addView(btn("Оформление приложения"){closeDrawer();appearanceStyles()}.apply{decorateNav(this,R.drawable.remix_settings)})\n        panel.addView(btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_versions)})')
+g=gradle.read_text();assert g.count("-QA113")==1;gradle.write_text(g.replace("-QA113","-QA114"))
+print("PASS: five contrast-audited application palettes, saved selection, lyric typography and duplicate import removal")
