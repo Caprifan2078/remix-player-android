@@ -385,6 +385,13 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/SubtitleRequestGate.kt patches/SubtitleRequestGateTest.kt -include-runtime -d "$tmp/subtitle-request.jar"
           java -jar "$tmp/subtitle-request.jar"
+      - name: Version lyric cache and safe original-text reuse
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          src="source/$PROJECT/app/src/main/java/app/remix/player"
+          kotlinc patches/LyricVersionCache.kt patches/LyricVersionCacheTest.kt "$src/AudioCore.kt" "$src/TimeStretch.kt" "$src/StemCore.kt" "$src/LyricDocument.kt" "$src/WordLyrics.kt" -include-runtime -d "$tmp/version-lyrics.jar"
+          java -jar "$tmp/version-lyrics.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)

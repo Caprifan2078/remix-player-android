@@ -544,3 +544,39 @@ print("PASS: CTC alternate-pass recovery without losing previous measured words"
 shutil.copyfile(Path(__file__).parent/'SubtitleRequestGate.kt',src/'SubtitleRequestGate.kt')
 g=gradle.read_text();assert g.count("-QA120")==1;gradle.write_text(g.replace("-QA120","-QA121"))
 print("PASS: one-touch handoff of the existing catalogue search")
+
+# QA122: bounded indexed lyric documents and explicit original-text reuse.
+shutil.copyfile(Path(__file__).parent/'LyricVersionCache.kt',src/'LyricVersionCache.kt')
+p=src/'MainActivity.kt'
+edit(p,'private fun rawLyrics(t:Track)=t.lyrics.ifBlank{if(t.tempoRatio!=null)tracks.find{it.uri==t.group}?.lyrics?.let{TimeStretch.lyrics(it,t.tempoRatio)}.orEmpty()else ""}',r'''private val lyricVersionCache=LyricVersionCache()
+    private fun effectiveLyrics(t:Track):LyricVersionCache.Document =
+        lyricVersionCache.resolve(t.uri,t.group,t.tempoRatio,t.lyrics,if(t.uri==t.group||t.lyrics.isNotBlank())"" else libraryIndex.get(t.group)?.lyrics.orEmpty())
+    private fun rawLyrics(t:Track)=effectiveLyrics(t).raw
+    private fun reuseOriginalWords(t:Track){
+        if(stemBusy||lyricsBusy||MixerSession.active)return
+        val live=libraryIndex.get(t.uri)?:return
+        val revision=lyricRevision(live)
+        if(!lyricSearchCurrent(live,revision)||rawLyrics(live).isNotBlank())return
+        val words=lyricVersionCache.originalWords(live.uri,live.group,live.lyrics,libraryIndex.get(live.group)?.lyrics.orEmpty())?:return
+        saveLyricTiming(live,revision,"",words)
+        handler.post{
+            val target=libraryIndex.get(live.uri)
+            if(target!=null&&target.lyrics==words&&uiStarted&&screen=="Текст"&&lyricSearchCurrent(target,lyricRevision(target)))autoSyncKnownLyrics(target)
+        }
+    }''')
+edit(p,'private fun lyricRevision(t:Track)=LyricDocument.revision(t.group,t.tempoRatio,rawLyrics(t))','private fun lyricRevision(t:Track)=effectiveLyrics(t).revision')
+edit(p,'body.addView(btn("Вставить текст / LRC"){editLyrics(t)})',r'''if(t.uri!=t.group&&lyricVersionCache.originalWords(t.uri,t.group,t.lyrics,libraryIndex.get(t.group)?.lyrics.orEmpty())!=null)
+                body.addView(btn("Взять слова оригинала"){reuseOriginalWords(t)}.apply{isEnabled=!stemBusy&&!lyricsBusy&&!MixerSession.active})
+            body.addView(btn("Вставить текст / LRC"){editLyrics(t)})''')
+edit(p,'Обычный текст · без синхронизации. Чтобы включить подсветку, разметьте строки вручную.','Слова сохранены. Для подсветки нажмите автоматическую синхронизацию.')
+edit(p,'setTextChanged(now,title);setTextChanged(play,if(playing)"Ⅱ" else "▶")','if(screen=="Плеер")setTextChanged(now,title);setTextChanged(play,if(playing)"Ⅱ" else "▶")')
+edit(p,'val span=android.text.SpannableString(line.text)\n            WordLyrics.highlight',r'''val span=android.text.SpannableString(line.text)
+            if(w<0&&line.words.isNotEmpty())span.setSpan(android.text.style.ForegroundColorSpan(uiPalette.future),0,span.length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            WordLyrics.highlight''')
+edit(p,'if(lastNavStyle==screen)return;lastNavStyle=screen\n        navButtons.forEach{(name,button)->\n            val color=if(name==screen)accent else muted',r'''val section=when(screen){"Жанры","Микшер"->"Студия";"Плеер","Очередь","Настройки","История","Эквалайзер"->"Музыка";else->screen}
+        if(lastNavStyle==section)return;lastNavStyle=section
+        navButtons.forEach{(name,button)->
+            val color=if(name==section)accent else muted''')
+edit(p,'if(name==screen)rounded(uiPalette.selection,12)else null','if(name==section)rounded(uiPalette.selection,12)else null')
+g=gradle.read_text();assert g.count("-QA121")==1;gradle.write_text(g.replace("-QA121","-QA122"))
+print("PASS: indexed version lyrics, bounded revision cache, explicit original words, pre-word styling and stable nav")
