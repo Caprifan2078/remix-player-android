@@ -1,5 +1,6 @@
 package app.remix.player
 fun main(){
+    bilingualOriginalDiscovery()
     fun r(title:String,artist:String,sec:Long=200,synced:Boolean=true)=LyricsMatch.Candidate(title,artist,sec,synced)
     val q=LyricsMatch.query("t.A.T.u. - Нас не догонят [muzfone.com].mp3","Неизвестный исполнитель")
     check(q.title=="Нас не догонят"&&q.artist=="t.A.T.u."){q}
@@ -162,4 +163,28 @@ fun main(){
     check(LyricsMatch.manualStop(strict,180,listOf(r("Song","Artist",181))))
     check(LyricsMatch.manualStop(strict,180,listOf(r("Song","Artist",177),r("Song","Artist",180))))
     println("PASS: filenames, bilingual aliases, transliteration, alternate search and safe recording matching")
+}
+
+private fun bilingualOriginalDiscovery(){
+    fun decoded(q:LyricsMatch.Query,manual:Boolean=false)=LyricsMatch.discoveryPaths(q,manual).map{java.net.URLDecoder.decode(it,"UTF-8")}
+    val cases=listOf(
+        LyricsMatch.Query("Кукушка (remix)","Кино") to "search?track_name=kukushka&artist_name=kino",
+        LyricsMatch.Query("Нон стоп(K3MP3R remix)","Пошлая Молли") to "search?track_name=non stop&artist_name=poshlaya molli",
+        LyricsMatch.Query("Нас не догонят (sped up)","Тату") to "search?track_name=nas ne dogonyat&artist_name=t.A.T.u.",
+        LyricsMatch.Query("Kukushka (remix)","Kino") to "search?track_name=кукушка&artist_name=кино"
+    )
+    for((q,wanted) in cases){
+        val p=decoded(q)
+        check(p.any{it.equals(wanted,true)}){"Missing bilingual original: $wanted; actual=$p"}
+        check(p.first().startsWith("search?track_name="))
+        check(p.size<=6&&p.size==p.distinct().size)
+    }
+    val tags=listOf(" (remix)"," (sped up)"," - nightcore"," Hardstyle remix Sped up")
+    repeat(2000){n->
+        val q=LyricsMatch.Query("Кукушка $n"+tags[n%tags.size],"Кино")
+        val p=decoded(q)
+        check(p.size<=6&&p.size==p.distinct().size)
+        check(p.any{it=="search?track_name=kukushka $n&artist_name=kino"}){p}
+    }
+    println("PASS: bilingual original discovery for RU/EN remixes; 2000 bounded plans")
 }
