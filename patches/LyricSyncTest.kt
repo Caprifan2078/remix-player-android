@@ -37,6 +37,18 @@ fun main(){
         check(l.build()=="["+LyricSync.stamp(n.toLong())+"]one two three\n["+LyricSync.stamp(n+100L)+"]four five")
         check(!l.mark(n+200L)&&l.undo()==n+100L&&l.build()==null)
     }
+    val imported="[00:01.00]Привет, мир!\n[00:04.00]Снова музыка"
+    check(LyricSync.decodeTextFile(imported.replace("\n","\r\n").toByteArray())==imported)
+    check(LyricSync.decodeTextFile(byteArrayOf(0xef.toByte(),0xbb.toByte(),0xbf.toByte())+imported.toByteArray())==imported)
+    check(LyricSync.decodeTextFile(byteArrayOf(0xff.toByte(),0xfe.toByte())+imported.toByteArray(Charsets.UTF_16LE))==imported)
+    check(LyricSync.decodeTextFile(byteArrayOf(0xfe.toByte(),0xff.toByte())+imported.toByteArray(Charsets.UTF_16BE))==imported)
+    check(LyricSync.decodeTextFile(imported.toByteArray(java.nio.charset.Charset.forName("windows-1251")))==imported)
+    check(LyricSync.decodeTextFile(byteArrayOf(0,1,2,65))==null)
+    check(LyricSync.decodeTextFile("%PDF-1.6 fake".toByteArray())==null)
+    check(LyricSync.decodeTextFile("<html>lyrics</html>".toByteArray())==null)
+    check(LyricSync.decodeTextFile(ByteArray(600001))==null)
+    check(LyricSync.decodeTextFile("a\n".repeat(1001).toByteArray())==null)
+    println("PASS: UTF-8, BOM UTF-16, CP1251 Russian LRC and unsafe/oversized import rejection")
     println("PASS: 2000 measured manual line sessions, undo and incomplete draft protection")
     println("PASS: timestamp shifts, 1000 manual edit sequences, exact unique measured-word alignment, reject ambiguity and preserve unmatched lines")
 }

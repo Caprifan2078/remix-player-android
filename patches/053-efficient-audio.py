@@ -303,3 +303,65 @@ edit(p,'val row=row();val title=track?.let{LyricsMatch.query(it.title,it.artist)
         }
         row.addView(names,weight())''')
 print("PASS: measured karaoke word contrast, viewport-aware following, direct text entry and explicit timing mode")
+
+# QA113: local lyrics import, visible QA revision, and direct access without
+# duplicating network search controls.
+p=src/'MainActivity.kt'
+edit(p,'    private fun collapseLyricsTools(){',r'''    private data class LyricFileRequest(val uri:String,val revision:Any?,val before:String)
+    private var lyricFileRequest:LyricFileRequest?=null
+    private val lyricFilePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val request=lyricFileRequest;lyricFileRequest=null
+        val t=request?.let{libraryIndex.get(it.uri)}
+        if(uri!=null&&request!=null&&t!=null&&!lyricsBusy&&!stemBusy&&lyricSearchCurrent(t,request.revision)&&rawLyrics(t)==request.before){
+            lyricsBusy=true
+            io.execute{
+                val result=runCatching{
+                    val bytes=contentResolver.openInputStream(uri)?.use{input->
+                        val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
+                        while(true){
+                            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+                            val n=input.read(buffer);if(n<0)break;if(n==0)continue
+                            if(out.size()+n>600000)error("Файл слишком большой")
+                            out.write(buffer,0,n)
+                        }
+                        out.toByteArray()
+                    }?:error("Файл недоступен")
+                    LyricSync.decodeTextFile(bytes)?:error("Нужен корректный текстовый файл LRC или TXT")
+                }
+                runOnUiThread{
+                    lyricsBusy=false
+                    if(!isDestroyed&&lyricSearchCurrent(t,request.revision)&&rawLyrics(t)==request.before){
+                        result.onSuccess{raw->
+                            val cues=Lrc.parse(raw)
+                            val plain=cues.take(6).joinToString("\n"){WordLyrics.parse(it).text}.ifBlank{raw.lineSequence().take(6).joinToString("\n")}
+                            val actions=mutableListOf<Pair<String,()->Unit>>("Сохранить текст" to {saveLyricTiming(t,request.revision,request.before,raw)})
+                            if(cues.isEmpty())actions.add(0,"Сохранить и синхронизировать" to {
+                                saveLyricTiming(t,request.revision,request.before,raw)
+                                val live=libraryIndex.get(t.uri)
+                                if(live!=null&&live.lyrics==raw&&lyricSearchCurrent(live,lyricRevision(live)))autoSyncKnownLyrics(live)
+                            })
+                            sheet(if(cues.isEmpty())"Импорт TXT" else "Импорт LRC",plain.take(900)+"\n\n"+(if(request.before.isNotBlank())"Заменить текущий текст только после подтверждения." else "Сохранить для текущей песни?"),actions)
+                        }.onFailure{toast(it.message?.take(160)?:"Не удалось прочитать текст")}
+                    }else if(!isDestroyed)toast("Композиция или текст изменились")
+                    if(!isDestroyed&&screen=="Текст")render()
+                }
+            }
+        }else if(uri!=null)toast("Импорт отменён: песня изменилась или занята обработка")
+    }
+    private fun importLyricFile(t:Track){
+        if(lyricsBusy||stemBusy)return
+        lyricFileRequest=LyricFileRequest(t.uri,lyricRevision(t),rawLyrics(t))
+        lyricFilePicker.launch(arrayOf("text/*","application/octet-stream","application/x-lrc"))
+    }
+    private fun collapseLyricsTools(){''')
+edit(p,'actions.add(0,"Найти по названию и исполнителю…" to {manualLyricsSearch(track)})','actions.add(0,"Найти по названию и исполнителю…" to {manualLyricsSearch(track)})\n            actions.add(1,"Импортировать LRC / TXT" to {importLyricFile(track)})')
+edit(p,'body.addView(btn("Вставить текст / LRC"){editLyrics(t)})','body.addView(btn("Вставить текст / LRC"){editLyrics(t)})\n            body.addView(btn("Импортировать файл"){importLyricFile(t)})')
+# The source package keeps its original version code to avoid arbitrary update
+# ordering. A human-visible revision suffix differentiates the test APK.
+gradle=root/'app/build.gradle.kts'
+import re
+g=gradle.read_text()
+g,n=re.subn(r'(versionName\s*=\s*")([^"]+)(")',lambda m:m.group(1)+m.group(2).split("-QA")[0]+"-QA113"+m.group(3),g,count=1)
+assert n==1, "versionName anchor"
+gradle.write_text(g)
+print("PASS: direct local lyric file import, catalogue plain text retention, visible QA113 versionName")

@@ -25,6 +25,8 @@ internal object LyricRequestPlan {
         var consecutive=if(priorFailure==null)0 else 1
         val unique=paths.distinct().take(6)
         if(priorFailure!=null&&terminal(priorFailure)){
+            // Even a terminal result from the exact-query stage must honour cancellation.
+            try{budget.remaining()}catch(expired:Deadline){if(all.isEmpty())throw expired;return Batch(all.toList(),true)}
             if(all.isEmpty())throw priorFailure
             return Batch(all.toList(),true)
         }
