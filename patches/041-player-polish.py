@@ -81,7 +81,7 @@ replace('        mainNav.visibility=if(player)View.GONE else View.VISIBLE','''  
 replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Long=if(MixerSession.active)(MixerSession.request?.frames?:0L)*1000L/44100L else (controller?.duration?:0L).coerceAtLeast(0)
     private fun lyricSearchCurrent(t:Track,revision:Any?):Boolean{
         val live=libraryIndex.get(t.uri)?:return false
-        return !isDestroyed&&uiStarted&&screen=="Текст"&&lyricRevision(live)==revision&&(libraryIndex.get(MixerSession.request?.source)?:current())?.uri==t.uri
+        return !isDestroyed&&lyricRevision(live)==revision&&(libraryIndex.get(MixerSession.request?.source)?:current())?.uri==t.uri
     }
     private fun lyricTimingHint(advice:LyricsMatch.TimingAdvice):String=when(advice.kind){
         LyricsMatch.TimingKind.PLAIN->"Обычный текст"
@@ -176,8 +176,10 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                     if(candidate.size!=result.lines||candidateWords<currentWords||(result.wordLevel&&candidateWords!=result.words)){
                         toast("Новые метки не улучшают текущий текст")
                     }else{
-                        val quality=if(result.wordLevel)"Слова: "+result.words else "Строки: "+result.lines+" · отдельных меток слов пока нет"
-                        sheet("Синхронизация готова",quality+". Исходные слова сохранены. Проверьте результат при прослушивании.",listOf("Применить синхронизацию" to {if(lyricSearchTargetMs()==duration)saveLyricTiming(live,revision,before,result.raw)else toast("Композиция изменилась")}))
+                        // User explicitly requested synchronization. Commit measured
+                        // alignment once, with the original revision guard, rather
+                        // than making them confirm the same operation a second time.
+                        saveLyricTiming(live,revision,before,result.raw)
                     }
                 }
             }
@@ -289,7 +291,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                 if(!isDestroyed){
                     lyricsBusy=false
                     val visible=loading.isShowing;loading.dismiss()
-                    if(visible&&lyricSearchCurrent(t,rev)){
+                    if(visible&&uiStarted&&screen=="Текст"&&lyricSearchCurrent(t,rev)){
                         result.onSuccess{found->
                             val rows=found.rows
                             if(rows.isEmpty())sheet("Текст не найден","Попробуйте другое название или исполнителя.",listOf("Изменить запрос" to {manualLyricsSearch(t)}))
@@ -388,6 +390,16 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
             if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before||lyricSearchTargetMs()!=duration){toast("Композиция или текст изменились")}
             else if(aligned!=null&&before.isBlank()&&Lrc.parse(aligned.raw).size==aligned.lines){saveLyricTiming(t,revision,before,aligned.raw)}
             else if(Lrc.parse(raw).isEmpty())toast("Не удалось распознать слова")
+            else if(screen!="Текст"||!uiStarted){
+                // Navigating to the player to change an effect must not throw
+                // away an expensive completed transcript. Preserve it as a draft.
+                val live=libraryIndex.get(t.uri)
+                if(live!=null&&before.isBlank()){
+                    val old=live.lyrics;live.lyrics=raw
+                    if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить черновик")}
+                    else toast("Черновик субтитров сохранён; проверьте слова")
+                }else toast("Распознавание завершено; существующий текст сохранён")
+            }
             else{
                 val preview=Lrc.parse(raw).take(8).joinToString("\n"){WordLyrics.parse(it).text}
                 sheet("Черновик субтитров",preview+"\n\nТайминги получены из аудио. Проверьте слова при прослушивании.",listOf("Сохранить субтитры" to {saveLyricTiming(t,revision,before,raw)}))
@@ -521,7 +533,7 @@ replace('setTextChanged(time,"${fmt(pos)} / ${fmt(dur)}")','run{setTextChanged(t
 replace('setTextChanged(time,"${fmt(preview)} / ${fmt(duration)}")','run{setTextChanged(time,fmt(preview));setTextChanged(timeEnd,fmt(duration))}')
 # QA44 recovery: reuse the preview callback already wired by patch 038.
 replace('WaveReader.read(app,Uri.parse(uri)){values,ready->','WaveDiskCache.readOrDecode(app,Uri.parse(uri)){values,ready->')
-replace('if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}','if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}')
+# QA98: obsolete identity replacement removed; wave retry owns this block.
 # Preserve the original manual recognition flow and add an explicitly requested
 # one-shot stronger Russian model. Do not overwrite the existing installed weights.
 start=s.index('    private fun recognizeWhisper(');end=s.index('\n    private fun ',start+10)

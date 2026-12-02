@@ -47,6 +47,15 @@ fun autoAlignmentTest(){
         check(result!=null&&!result.wordLevel&&result.words==0&&result.lines==2)
         check(result.raw=="["+LyricSync.stamp(start)+"]"+gapLine+"\n["+LyricSync.stamp(start+5000L)+"]"+other)
     }
+    val fast="раз два три четыре пять шесть семь восемь девять десять одиннадцать двенадцать"
+    val fastWords=fast.split(' ')
+    val missing=fastWords.filterIndexed{i,_->i!=3&&i!=7}
+    val measured=missing.mapIndexed{i,x->w(1000L+i*105,x)}
+    val fastResult=AutoLyricAlignment.align(listOf(fast),measured,5000)?:error("Fast line with two interior drops should align")
+    check(!fastResult.wordLevel&&fastResult.raw=="[00:01.000]$fast")
+    check(AutoLyricAlignment.align(listOf(fast),measured.mapIndexed{i,x->if(i==0)x.copy(text="ошибка")else x},5000)==null)
+    check(AutoLyricAlignment.align(listOf(fast),measured+measured.map{it.copy(ms=it.ms+3000)},8000)==null)
+    println("PASS: fast long lines tolerate two internal omissions; no fabricated word timestamps")
     println("PASS: 2000 mixed gap cases, exact timing and ambiguity rejection")
     println("PASS: exact measured alignment, Russian spelling, repeats, ambiguity rejection, missing words, duration bounds and 1000 scaled timelines")
 }

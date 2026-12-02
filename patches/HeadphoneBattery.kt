@@ -37,6 +37,21 @@ internal object HeadphoneBattery {
             it.type==AudioDeviceInfo.TYPE_BLUETOOTH_A2DP||(Build.VERSION.SDK_INT>=28&&it.type==AudioDeviceInfo.TYPE_HEARING_AID)||(Build.VERSION.SDK_INT>=31&&it.type==AudioDeviceInfo.TYPE_BLE_HEADSET)
         }
     }.getOrDefault(emptyList())
+    private var routeSignature:String?=null
+    /** Poll only in foreground. Forget an old reading and cancel its GATT
+     * request when outputs change or permission disappears. */
+    fun refreshRoute(context:Context):Boolean{
+        val permitted=permitted(context)
+        val signature=routes(context).map{it.type.toString()+":"+it.id+":"+it.productName}.sorted().joinToString("|")
+        val key=permitted.toString()+":"+signature
+        if(routeSignature==key)return false
+        routeSignature=key
+        cancelRead()
+        expiry?.let{main.removeCallbacks(it)};expiry=null
+        reading=null
+        PulseWidget.refresh(context.applicationContext)
+        return true
+    }
     fun hasBluetoothOutput(context:Context)=routes(context).isNotEmpty()
     /** Only choose a uniquely matched available Bluetooth audio route.
      * Multiple candidates remain user-selectable; never display another device's charge. */
@@ -123,8 +138,8 @@ internal object HeadphoneBattery {
             }
             override fun onServicesDiscovered(gatt:BluetoothGatt,status:Int)=active(gatt){
                 if(status!=BluetoothGatt.GATT_SUCCESS){finish(null);return@active}
-                val chars=gatt.services.filter{it.uuid==service}.mapNotNull{it.getCharacteristic(level)}
-                    .filter{it.properties and BluetoothGattCharacteristic.PROPERTY_READ!=0}
+                val chars=gatt.services.filter{it.uuid==service}.flatMap{it.characteristics}
+                    .filter{it.uuid==level&&it.properties and BluetoothGattCharacteristic.PROPERTY_READ!=0}
                 if(chars.isEmpty()||chars.size>8){finish(null);return@active}
                 pending.addAll(chars);next(gatt)
             }

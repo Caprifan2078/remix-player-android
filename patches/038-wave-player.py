@@ -13,6 +13,9 @@ replace('    private fun nowPlaying(){',r'''    private val waveCache=android.ut
     private var waveJob:java.util.concurrent.Future<*>?=null
     private var waveKey:String?=null
     private var waveEpoch=0L
+    private var waveRetryUri:String?=null
+    private var waveFailures=0
+    private var waveRetryAt=0L
     private lateinit var quickEffectsRow:LinearLayout
     private val quickEffectButtons=linkedMapOf<Preset,Button>()
     private var quickEffectState:Preset?=null
@@ -54,7 +57,8 @@ replace('    private fun nowPlaying(){',r'''    private val waveCache=android.ut
         updateQuickEffects()
         if(!::seek.isInitialized)return
         val t=if(uiStarted&&screen=="Плеер"&&!MixerSession.active&&!stemBusy)current()else null
-        if(t==null){waveDecodeGate.reset();if(waveKey!=null)cancelWave();return}
+        if(t==null){waveDecodeGate.reset();waveRetryUri=null;waveFailures=0;waveRetryAt=0L;if(waveKey!=null)cancelWave();return}
+        if(waveRetryUri!=t.uri){waveRetryUri=t.uri;waveFailures=0;waveRetryAt=0L}
         val p=controller?:return
         if(waveKey==t.uri){
             if(waveJob!=null&&p.playbackState==Player.STATE_BUFFERING){cancelWave();waveDecodeGate.reset()}
@@ -63,6 +67,7 @@ replace('    private fun nowPlaying(){',r'''    private val waveCache=android.ut
         if(waveKey!=null)cancelWave()
         val bar=seek as WaveSeekBar
         waveCache.get(t.uri)?.let{waveKey=t.uri;bar.setWaveform(it);return}
+        if(waveFailures>=2||android.os.SystemClock.elapsedRealtime()<waveRetryAt)return
         val ready=p.currentMediaItem?.mediaId==t.uri&&p.playbackState==Player.STATE_READY
         if(!waveDecodeGate.allow(t.uri,ready,p.playWhenReady,p.isPlaying,android.os.SystemClock.elapsedRealtime()))return
         cancelWave();waveKey=t.uri
@@ -78,7 +83,8 @@ replace('    private fun nowPlaying(){',r'''    private val waveCache=android.ut
             }}.getOrNull()
             if(!Thread.currentThread().isInterrupted)runOnUiThread{
                 if(stillVisible()){
-                    if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}
+                    if(result!=null){waveCache.put(uri,result);bar.setWaveform(result);waveFailures=0;waveRetryAt=0L}
+                    else{waveFailures++;waveRetryAt=android.os.SystemClock.elapsedRealtime()+5000L;if(waveFailures<2){waveKey=null;waveDecodeGate.reset()}}
                     waveJob=null
                 }
             }

@@ -178,16 +178,20 @@ edit(p,'    fun tick(requested:Long,eligible:Boolean,smart:Boolean=false):Boolea
         }''')
 # If the incoming decoder is audibly behind the preview, avoid mixing two copies
 # of the same intro at different positions.
+edit(p,'val g=OverlapCore.gains(now-blendSince,120);p.volume=g.outgoing;main.volume=g.incoming','val g=OverlapCore.gains(now-blendSince,80);p.volume=g.outgoing;main.volume=g.incoming')
 edit(p,'if(now-blendSince>=120){abort(false);return false}','if(now-blendSince>=80){abort(false);return false}')
 # Auto-request Nearby Devices once when Bluetooth is available, not for speaker-only users.
 p=src/'MainActivity.kt'
 edit(p,'    private var pendingAudioOutput=false',r'''    private var batteryAsked=false
     private var nextBatteryCheck=0L
+    private var nextBatteryRead=0L
     private fun maybeReadActiveBattery(force:Boolean=false):Boolean{
         if(isDestroyed||!uiStarted)return false
         val now=android.os.SystemClock.elapsedRealtime()
         if(!force&&now<nextBatteryCheck)return false
         nextBatteryCheck=now+5000
+        val changed=HeadphoneBattery.refreshRoute(this)
+        if(changed){nextBatteryRead=0L;refreshOutputChips()}
         if(!HeadphoneBattery.hasBluetoothOutput(this))return false
         if(!HeadphoneBattery.permitted(this)){
             if(!batteryAsked&&Build.VERSION.SDK_INT>=31){
@@ -195,8 +199,9 @@ edit(p,'    private var pendingAudioOutput=false',r'''    private var batteryAsk
             }
             return false
         }
+        if(!force&&now<nextBatteryRead)return false
         val device=HeadphoneBattery.activeDevice(this)?:return false
-        nextBatteryCheck=now+120000
+        nextBatteryRead=now+120000
         HeadphoneBattery.read(this,device){if(!isDestroyed)refreshOutputChips()}
         return true
     }
@@ -232,5 +237,34 @@ edit(p,'    private fun quickPresetSheet(){',r'''    private fun presetDescripti
 p=src/'PlaybackService.kt'
 edit(p,'.setAudioProcessors(arrayOf(RemixProcessor())).build()',r'''.setAudioProcessors(arrayOf(RemixProcessor()))
                 .setAudioTrackBufferSizeProvider(androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
-                    .setMinPcmBufferDurationUs(120_000).setMaxPcmBufferDurationUs(240_000).build()).build()''')
+                    .setMinPcmBufferDurationUs(200_000).setMaxPcmBufferDurationUs(500_000).build()).build()''')
 print("PASS: artist playlists, real preset descriptions, bounded PCM output buffering")
+
+# QA97: category identity survives a preferred display spelling changing on import.
+p=src/'MainActivity.kt'
+edit(p,'(category==null||categoryValue(it)==category)','(category==null||if(categoryMode==3)LyricsMatch.artistPlaylistKey(categoryValue(it))==LyricsMatch.artistPlaylistKey(category.orEmpty()) else categoryValue(it)==category)')
+print("PASS: stable selected artist identity, strict artist keys and output-route battery invalidation")
+
+# QA100: remove duplicate online identification from failed text lookup.
+# The same action remains in the lyrics tools and Online screen; no implicit audio upload.
+p=src/'MainActivity.kt'
+edit(p,'                "Определить песню по звуку (AudD)" to {identifyOnline()},\n','')
+# Keep the mini-player in sync with the real service preset even when a
+# notification or home widget initiated the change.
+# The compact player already reads the real effect in patch 049.
+# Add the same live read to the expanded player; do not rebuild its artwork.
+edit(p,'    private fun updateTransportLayout(){','    private var nowEffectLabel:TextView?=null\n    private fun updateTransportLayout(){')
+edit(p,'        libraryPlaybackRefresh?.invoke()','        libraryPlaybackRefresh?.invoke()\n        if(screen=="Плеер")nowEffectLabel?.let{setTextChanged(it,Presets.active.name)}')
+edit(p,'        names.addView(label(t.artist,14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})',r'''        names.addView(label(t.artist,14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+        val activeEffect=label(Presets.active.name,12,accent).apply{maxLines=1;contentDescription="Текущий эффект"}
+        nowEffectLabel=activeEffect
+        names.addView(activeEffect)''')
+# A background draft must never pop a search dialog over the effects screen.
+edit(p,'}else if(found.suggestions.isNotEmpty()){','}else if(found.suggestions.isNotEmpty()&&uiStarted&&screen=="Текст"){')
+print("PASS: single lyrics lookup entry, track-bound transcription completion and live mini-player effect label")
+
+# QA101: give audio playback more scheduling headroom while Whisper runs.
+# The audio engine and inference remain independent; do not pause or seek music.
+p=src/'WhisperLocal.kt'
+edit(p,'whisperWorkerCount(c),beam,','whisperWorkerCount(c).coerceAtMost(if(c.getSystemService(android.media.AudioManager::class.java)?.isMusicActive==true)2 else 4),beam,')
+print("PASS: conservative PCM buffering and bounded Whisper CPU contention")

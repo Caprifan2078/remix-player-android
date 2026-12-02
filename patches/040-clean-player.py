@@ -192,7 +192,7 @@ replace('    private fun lyrics(){',r'''    private fun collapseLyricsTools(){
         val tools=column()
         while(body.childCount>1){val view=body.getChildAt(1);body.removeViewAt(1);tools.addView(view)}
         val actions=mutableListOf<Pair<String,()->Unit>>()
-        for(i in 0 until tools.childCount){val v=tools.getChildAt(i);if(v is Button)actions.add(v.text.toString() to {v.performClick();Unit})}
+        for(i in 0 until tools.childCount){val v=tools.getChildAt(i);if(v is Button&&v.text.toString()!="Найти синхронный текст (онлайн)")actions.add(v.text.toString() to {v.performClick();Unit})}
         val track=libraryIndex.get(MixerSession.request?.source)?:current()
         if(track!=null){
             actions.add(0,"Найти по названию и исполнителю…" to {manualLyricsSearch(track)})
