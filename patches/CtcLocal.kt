@@ -37,6 +37,9 @@ internal object CtcLocal {
         val out=ArrayList<Int>()
         for(ch in text){
             if(m.lang=="ru"&&ch=='-'){out.add(5);continue}
+            // Curly apostrophes occur in English lyric files. Retain the
+            // original displayed text while mapping the acoustic token.
+            if(m.lang=="en"&&(ch=='’'||ch=='‘')){out.add(m.chars.indexOf('\'')+5);continue}
             val i=m.chars.indexOf(ch)
             if(i>=0)out.add(i+if(m.lang=="ru")6 else 5)
             else if(ch.isLetterOrDigit())return null
@@ -57,9 +60,16 @@ internal object CtcLocal {
             require(abs(actual-duration)<=1000){"Длительность PCM не совпадает"}
             val env=OrtEnvironment.getEnvironment()
             OrtSession.SessionOptions().use{opts->
-                opts.setIntraOpNumThreads(2);opts.setInterOpNumThreads(1)
+                opts.setIntraOpNumThreads(2);opts.setInterOpNumThreads(1);opts.setCPUArenaAllocator(false);opts.setMemoryPatternOptimization(false)
                 env.createSession(model.absolutePath,opts).use{session->
-                    require(session.inputNames.all{it=="input_values"||it=="attention_mask"}&&"input_values" in session.inputNames)
+                    require(session.inputNames.all{it=="input_values"||it=="attention_mask"}&&"input_values" in session.inputNames&&"logits" in session.outputNames)
+                    val inputInfo=session.inputInfo.getValue("input_values").info as TensorInfo
+                    val outputInfo=session.outputInfo.getValue("logits").info as TensorInfo
+                    require(inputInfo.type==OnnxJavaType.FLOAT&&inputInfo.shape.size==2&&outputInfo.type==OnnxJavaType.FLOAT&&outputInfo.shape.size==3){"Несовместимый граф CTC"}
+                    if("attention_mask" in session.inputNames){
+                        val maskInfo=session.inputInfo.getValue("attention_mask").info as TensorInfo
+                        require(maskInfo.type==OnnxJavaType.INT64&&maskInfo.shape.size==2){"Несовместимая маска CTC"}
+                    }
                     RandomAccessFile(source,"r").use{pcm->
                         for((i,cue) in cues.withIndex()){
                             if(Thread.currentThread().isInterrupted)throw InterruptedException()
@@ -83,7 +93,7 @@ internal object CtcLocal {
                                 fun run(mask:OnnxTensor?):CtcAcousticAlignment.Result?{
                                     val feeds=mutableMapOf("input_values" to audio);if(mask!=null)feeds["attention_mask"]=mask
                                     return session.run(feeds).use{out->
-                                        val tensor=out[0] as OnnxTensor
+                                        val tensor=out.get("logits").orElseThrow{IllegalStateException("Нет акустических оценок")} as OnnxTensor
                                         val frames=1+(size-400)/320;val vocab=if(m.lang=="ru")39 else 32
                                         if(!tensor.info.shape.contentEquals(longArrayOf(1,frames.toLong(),vocab.toLong())))return@use null
                                         val b=tensor.floatBuffer

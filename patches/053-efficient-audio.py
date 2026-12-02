@@ -449,7 +449,7 @@ edit(p,'body.addView(scroll,LinearLayout.LayoutParams(-1,dp((resources.configura
                 val lp=scroll.layoutParams
                 if(lp.height!=remaining){lp.height=remaining;scroll.layoutParams=lp}
             }
-        };''')
+        }''')
 edit(p,'else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;','else if(screen=="Текст"&&lyricFocus){lyricFocus=false;render()}else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;')
 # A restored activity must not reopen an old notification/mixer route.
 edit(p,'if(intent.getBooleanExtra("open_mixer",false)||MixerSession.active)screen="Микшер";','if((state==null&&intent.getBooleanExtra("open_mixer",false))||MixerSession.active)screen="Микшер";')
@@ -487,7 +487,16 @@ edit(p,'    private fun collapseLyricsTools(){',r'''    private var ctcImportMod
         }
         val stem=runCatching{getSharedPreferences("stem_cache",MODE_PRIVATE).getString(t.uri,null)?.let{StemEngine.load(this,it)}}.getOrNull()
         stemWork("CTC · уточнение слов…",{
-            CtcLocal.refine(this,model,Uri.parse(t.uri),stem,before,duration){updateWork(it)}
+            val uri=Uri.parse(t.uri)
+            val first=CtcLocal.refine(this,model,uri,stem,before,duration){updateWork((if(stem==null)"Микс · " else "Вокал · ")+it)}
+            // Do not redo accepted lines. If cached vocal audio is weak, refine
+            // only remaining line windows against the original audio.
+            if(stem!=null&&!Thread.currentThread().isInterrupted){
+                val remaining=first?.raw?:before
+                val second=if(Lrc.parse(remaining).any{WordLyrics.parse(it).words.isEmpty()})
+                    CtcLocal.refine(this,model,uri,null,remaining,duration){updateWork("Микс · "+it)} else null
+                when{first==null->second;second==null->first;else->LyricSync.Enriched(second.raw,first.lines+second.lines,first.words+second.words)}
+            }else first
         }){result->
             if(!lyricSearchCurrent(t,rev)||rawLyrics(t)!=before||lyricSearchTargetMs()!=duration)toast("Композиция или текст изменились")
             else if(result==null)toast("CTC не нашла надёжных совпадений; текст сохранён без изменений")
@@ -499,3 +508,9 @@ edit(p,'    private fun collapseLyricsTools(){',r'''    private var ctcImportMod
 edit(p,'actions.add(1,"Синхронизировать автоматически" to {autoSyncKnownLyrics(track)})','actions.add(1,"Синхронизировать автоматически" to {autoSyncKnownLyrics(track)})\n                if(Lrc.parse(rawLyrics(track)).size>=2)actions.add("CTC · уточнить слова (эксперимент)" to {ctcExperiment(track)})')
 g=gradle.read_text();assert g.count("-QA115")==1;gradle.write_text(g.replace("-QA115","-QA117"))
 print("PASS: opt-in on-device CTC line refinement with pinned models and confirmation")
+
+# QA118: retain the original separator after the generated focus block.
+# Catch this class of overlay regression before Gradle begins.
+assert "        };;wordLines=" not in p.read_text(), "duplicate focus separator"
+g=gradle.read_text();assert g.count("-QA117")==1;gradle.write_text(g.replace("-QA117","-QA118"))
+print("PASS: focus syntax repair and CTC dual-source refinement with graph validation")
