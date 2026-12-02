@@ -466,6 +466,12 @@ jobs:
           java -jar "$tmp/search-gate.jar"
           kotlinc patches/LibrarySearch.kt patches/LyricsMatch.kt patches/LibraryCancellationTest.kt -include-runtime -d "$tmp/search-cancel.jar"
           java -jar "$tmp/search-cancel.jar"
+      - name: Indexed measured lyric anchors and long-transcript regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/LyricSync.kt patches/AutoLyricAlignment.kt patches/OldAutoLyricAlignment.kt patches/IndexedAlignmentTest.kt -include-runtime -d "$tmp/indexed-alignment.jar"
+          java -Xmx1g -jar "$tmp/indexed-alignment.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)

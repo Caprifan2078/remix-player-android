@@ -1039,3 +1039,6 @@ edit(p,r'''        fill={
 edit(p,'override fun onDestroy(){storageStatsTask?.cancel(true);','override fun onDestroy(){cancelLibrarySearch();librarySearchIo.shutdownNow();storageStatsTask?.cancel(true);')
 g=gradle.read_text();assert g.count("-QA132")==1;gradle.write_text(g.replace("-QA132","-QA133"))
 print("PASS: cancellable background search, snapshot aliases and stale-result rejection")
+
+# QA134: index measured word anchors before all alignment passes.
+g=gradle.read_text();assert g.count("-QA133")==1;gradle.write_text(g.replace("-QA133","-QA134"))
