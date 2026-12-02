@@ -418,6 +418,12 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/CtcAcousticAlignment.kt patches/OldCtcAcousticAlignment.kt patches/CtcEquivalence.kt -include-runtime -d "$tmp/ctc-eq.jar"
           java -Xmx1g -jar "$tmp/ctc-eq.jar"
+      - name: Whisper audio-source failure recovery
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/NeuralAudioPass.kt patches/NeuralAudioPassTest.kt -include-runtime -d "$tmp/neural-pass.jar"
+          java -jar "$tmp/neural-pass.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)

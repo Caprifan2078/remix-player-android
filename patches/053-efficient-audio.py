@@ -705,3 +705,61 @@ print("PASS: verified resampler optimization, bounded shared coefficient tables 
 # QA126: use only feasible CTC paths and reuse acoustic normalization.
 g=gradle.read_text();assert g.count("-QA125")==1;gradle.write_text(g.replace("-QA125","-QA126"))
 print("PASS: optimized CTC path search, same output and conservative rejection")
+
+# QA127: recover from failed isolated-vocal inference and retain a completed
+# transcript if the optional second pass fails. No change to measured timings.
+shutil.copyfile(Path(__file__).parent/'NeuralAudioPass.kt',src/'NeuralAudioPass.kt')
+p=src/'MainActivity.kt'
+edit(p,r'''                val first=if(stem!=null)align(stem)else align(null)
+                if(stem!=null&&first?.wordLevel!=true&&!Thread.currentThread().isInterrupted){
+                    val second=align(null)
+                    if(second?.wordLevel==true||first==null)second
+                    else if(second!=null&&Lrc.parse(second.raw).sumOf{WordLyrics.parse(it).words.size}>Lrc.parse(first.raw).sumOf{WordLyrics.parse(it).words.size})second
+                    else first
+                }else first''',r'''                NeuralAudioPass.run(
+                    primary={align(stem)},
+                    alternate=if(stem!=null)({align(null)})else null,
+                    sufficient={it.wordLevel},
+                    choose={first,second->
+                        if(second.wordLevel||Lrc.parse(second.raw).sumOf{WordLyrics.parse(it).words.size}>Lrc.parse(first.raw).sumOf{WordLyrics.parse(it).words.size})second else first
+                    },
+                    onFailure={event->updateWork(if(event==NeuralAudioPass.Event.FIRST_FAILED)"Вокал недоступен · пробуем оригинал" else "Повторный проход недоступен · сохраняем найденные метки")}
+                )''')
+edit(p,r'''            val first=transcribe(stem)
+            val firstAlignment=align(first)
+            // Prefer cached isolated vocals. Retry the full mix only if it may
+            // improve measured alignment or the isolated input returned no words.
+            val firstHasWords=Lrc.parse(first).any{WordLyrics.parse(it).text.isNotBlank()}
+            if(stem==null||firstAlignment?.wordLevel==true||(known==null&&firstHasWords)){
+                first to firstAlignment
+            }else{
+                val second=transcribe(null)
+                val secondAlignment=align(second)
+                when{
+                    secondAlignment?.wordLevel==true->second to secondAlignment
+                    firstAlignment!=null->first to firstAlignment
+                    secondAlignment!=null->second to secondAlignment
+                    firstHasWords->first to null
+                    else->second to null
+                }
+            }''',r'''            fun candidate(input:StemEngine.Bundle?):Pair<String,AutoLyricAlignment.Result?>{
+                val raw=transcribe(input);return raw to align(raw)
+            }
+            fun hasWords(value:Pair<String,AutoLyricAlignment.Result?>)=Lrc.parse(value.first).any{WordLyrics.parse(it).text.isNotBlank()}
+            requireNotNull(NeuralAudioPass.run(
+                primary={candidate(stem)},
+                alternate=if(stem!=null)({candidate(null)})else null,
+                sufficient={it.second?.wordLevel==true||known==null&&hasWords(it)},
+                choose={first,second->
+                    when{
+                        second.second?.wordLevel==true->second
+                        first.second!=null->first
+                        second.second!=null->second
+                        hasWords(first)->first
+                        else->second
+                    }
+                },
+                onFailure={event->updateWork(if(event==NeuralAudioPass.Event.FIRST_FAILED)"Вокал недоступен · пробуем оригинал" else "Повторный проход недоступен · сохраняем черновик")}
+            ))''')
+g=gradle.read_text();assert g.count("-QA126")==1;gradle.write_text(g.replace("-QA126","-QA127"))
+print("PASS: Whisper alternate audio recovery in known-lyrics sync and recognition")
