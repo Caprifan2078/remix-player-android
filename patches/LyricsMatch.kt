@@ -17,11 +17,11 @@ internal object LyricsMatch {
         t=t.replace(Regex("^\\d{1,3}[ ._-]+(?=\\p{L})"),"").trim()
         // The observed filename has a two-digit track index glued to t.A.T.u.
         // Recognize this specific unambiguous artist alias, not arbitrary glued words.
-        val tatu=Regex("(?i)^(?:\\d{2})?(?:t\\.?a\\.?t\\.?u\\.?|тату)\\s+(.+)$").matchEntire(t)
+        val tatu=Regex("(?iu)^(?:\\d{2})?(?:t\\.?a\\.?t\\.?u\\.?|тату)\\s+(.+)$").matchEntire(t)
         if(a.isBlank()&&tatu!=null&&!t.contains(Regex("\\s+[-–—]\\s+"))){a="t.A.T.u.";t=tatu.groupValues[1]}
         // Common downloader filenames omit the artist/title delimiter.
         // Match a complete known artist prefix, not an arbitrary first word.
-        val knownPrefix=Regex("(?i)^(две\\s+тысячи\\s+ярдов|пошлая\\s+молли)\\s+(.+)$").matchEntire(t)
+        val knownPrefix=Regex("(?iu)^(две\\s+тысячи\\s+ярдов|пошлая\\s+молли)\\s+(.+)$").matchEntire(t)
         if(a.isBlank()&&knownPrefix!=null&&!t.contains(Regex("\\s+[-–—]\\s+"))){a=knownPrefix.groupValues[1];t=knownPrefix.groupValues[2]}
         if(a.isNotBlank()&&t.startsWith(a+" ",ignoreCase=true)&&!t.contains(Regex("\\s+[-–—]\\s+")))t=t.substring(a.length).trim()
         val parts=t.split(Regex("\\s+[-–—]\\s+"),limit=2)
@@ -94,7 +94,7 @@ internal object LyricsMatch {
     private val versionTag=Regex("(?i)\\s*(?:[\\[(]\\s*(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?\\s*[\\])]|\\s+[·–—-]\\s+(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?|\\s+(?:sped[ -]?up|speed[ -]?up|slowed\\s*\\+\\s*reverb|nightcore))\\s*$")
     // Only trailing, explicitly version-marked brackets are removed for discovery.
     // Keep a named remix in the strict recording identity.
-    private val namedVersion=Regex("(?i)\\s*[\\[(][^\\[\\]()]{0,100}(?<![\\p{L}\\p{N}])(?:remix|mix|edit|bootleg|nightcore|slowed|sped[ -]?up|ремикс|микс)(?![\\p{L}\\p{N}])[^\\[\\]()]{0,100}[\\])]\\s*$")
+    private val namedVersion=Regex("(?iu)\\s*[\\[(][^\\[\\]()]{0,100}(?<![\\p{L}\\p{N}])(?:remix|mix|edit|bootleg|nightcore|slowed|sped[ -]?up|ремикс|микс)(?![\\p{L}\\p{N}])[^\\[\\]()]{0,100}[\\])]\\s*$")
     fun originalQuery(q:Query):Query{
         var title=q.title
         // Search the original separately for stacked filename tags. Strict

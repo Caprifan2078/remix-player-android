@@ -122,6 +122,13 @@ fun main(){
     check(LyricsMatch.originalQuery(hard).title.equals("Верните в моду любовь",true))
     check(decoded(LyricsMatch.discoveryPaths(hard,true)).any{it.contains("track_name=Верните в моду любовь&artist_name=Две тысячи ярдов")})
     check(LyricsMatch.choose(hard,99,listOf(r("Верните в моду любовь","Две тысячи ярдов",99)))==null)
+    repeat(1000){n->
+        val name=if(n%2==0)"ДВЕ_ТЫСЯЧИ_ЯРДОВ_Верните_в_моду_любовь_Hardstyle_remix_Sped_up" else "две_тысячи_ярдов_Верните_в_моду_любовь_Hardstyle_remix_Sped_up"
+        val q=LyricsMatch.query(name,"Неизвестный исполнитель")
+        check(q.artist.equals("Две тысячи ярдов",true))
+        check(LyricsMatch.originalQuery(q).title=="Верните в моду любовь")
+    }
+    check(LyricsMatch.query("ПОШЛАЯ_МОЛЛИ_Песня","Unknown artist").artist.equals("Пошлая Молли",true))
     println("PASS: actual QA99 video filename, stacked remix tags and strict recording identity")
     println("PASS: exact Samsung screenshot filenames and safe cover discovery")
     println("PASS: filenames, bilingual aliases, transliteration, alternate search and safe recording matching")
