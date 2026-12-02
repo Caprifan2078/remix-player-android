@@ -1045,3 +1045,6 @@ g=gradle.read_text();assert g.count("-QA133")==1;gradle.write_text(g.replace("-Q
 
 # QA135: selective per-group remix index; covered by LibrarySearchLazyTest.
 g=gradle.read_text();assert g.count("-QA134")==1;gradle.write_text(g.replace("-QA134","-QA135"))
+
+# QA136: bilingual original discovery inside the existing six-request limit.
+g=gradle.read_text();assert g.count("-QA135")==1;gradle.write_text(g.replace("-QA135","-QA136"))
