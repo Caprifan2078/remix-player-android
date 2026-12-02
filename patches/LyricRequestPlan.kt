@@ -23,13 +23,16 @@ internal object LyricRequestPlan {
         val all=LinkedHashSet<T>();all.addAll(seed.take(60))
         var failure=priorFailure
         var consecutive=if(priorFailure==null)0 else 1
-        val unique=paths.distinct().take(6)
-        if(priorFailure!=null&&terminal(priorFailure)){
-            // Even a terminal result from the exact-query stage must honour cancellation.
-            try{budget.remaining()}catch(expired:Deadline){if(all.isEmpty())throw expired;return Batch(all.toList(),true)}
-            if(all.isEmpty())throw priorFailure
-            return Batch(all.toList(),true)
+        val distinctPaths=paths.distinct()
+        val unique=distinctPaths.take(6)
+        // Every exit, including a seed-only search and a stop callback, must
+        // honour cancellation. Expiry preserves valid partial rows, not certainty.
+        fun finish(incomplete:Boolean):Batch<T>{
+            try{budget.remaining()}catch(expired:Deadline){failure=expired}
+            failure?.let{if(all.isEmpty())throw it}
+            return Batch(all.toList(),incomplete||failure!=null||all.size>=60)
         }
+        if(all.size>=60||priorFailure!=null&&terminal(priorFailure))return finish(true)
         for(path in unique){
             try{
                 budget.remaining()
@@ -39,7 +42,7 @@ internal object LyricRequestPlan {
                 for(row in page){if(all.size>=60)break;all.add(row)}
                 consecutive=0
                 val rows=all.toList()
-                if(stop(rows)||all.size>=60)return Batch(rows,failure!=null||all.size>=60)
+                if(stop(rows)||all.size>=60)return finish(false)
             }catch(e:IOException){
                 // A cancelled HTTP request may surface as an IOException. Recheck the
                 // shared cancellation/deadline state before any partial results escape.
@@ -48,7 +51,6 @@ internal object LyricRequestPlan {
                 if(terminal(e)||consecutive>=2)break
             }
         }
-        if(all.isEmpty()&&failure!=null)throw failure
-        return Batch(all.toList(),failure!=null)
+        return finish(distinctPaths.size>unique.size)
     }
 }
