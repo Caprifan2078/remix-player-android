@@ -143,7 +143,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         val before=rawLyrics(live);val revision=lyricRevision(live)
         if(before.isBlank()){findLyricsForTrack(live);return}
         if(!WhisperLocal.available||WhisperLocal.installed(this)==null){
-            sheet("Нужна модель Whisper","Автоматическая синхронизация выполняется на телефоне. Установите одну модель распознавания; аудио не отправляется в интернет.",listOf("Выбрать модель" to {whisperModelDialog()}));return
+            prepareSubtitleModel(live,revision,before){track->autoSyncKnownLyrics(track)};return
         }
         val parsed=Lrc.parse(before)
         val lines=if(parsed.isNotEmpty())parsed.map{WordLyrics.parse(it).text}else before.lines().filter{it.isNotBlank()}
@@ -279,6 +279,34 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         panel.addView(label("Закрытие редактора не изменяет исходный текст. Для повторной отметки используйте отмену.",12,muted))
         refresh();showLyricPanel(dialog,panel)
     }
+    /** One explicit download confirmation; continue the original request when
+     * the model is ready, rather than asking the user to start it again. */
+    private fun prepareSubtitleModel(t:Track,revision:Any?,before:String,ready:(Track)->Unit){
+        if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before||stemBusy||lyricsBusy||MixerSession.active)return
+        if(!WhisperLocal.available){toast("Распознавание недоступно на этом устройстве");return}
+        val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        fun memory()=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
+        val mem=memory()
+        val best=WhisperModelSpec.recommendRussian(mem.availMem,mem.lowMemory,filesDir.usableSpace,null)
+        val actions=mutableListOf<Pair<String,()->Unit>>()
+        if(best!=null)actions.add(("Скачать и продолжить · "+best.size/1_000_000+" МБ") to download@{
+            if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before||stemBusy||lyricsBusy||MixerSession.active)return@download
+            val fresh=memory()
+            if(WhisperModelSpec.fit(best,fresh.availMem,fresh.lowMemory,filesDir.usableSpace,null)!=WhisperModelSpec.Fit.READY){
+                toast("Недостаточно свободной памяти или места");return@download
+            }
+            stemWork("Подготовка субтитров · модель…",{WhisperLocal.download(this,best){updateWork("Загрузка модели: $it%")}}){_->
+                handler.post{
+                    val live=libraryIndex.get(t.uri)
+                    if(live!=null&&lyricSearchCurrent(live,revision)&&rawLyrics(live)==before&&!MixerSession.active&&!isDestroyed)ready(live)
+                    else toast("Модель готова. Композиция изменилась.")
+                }
+            }
+        })
+        actions.add("Выбрать другую модель" to {whisperModelDialog()})
+        if(before.isNotBlank())actions.add("Оставить текст без синхронизации" to {})
+        sheet("Подготовить ИИ для субтитров",if(best==null)"Недостаточно ресурсов для рекомендованной модели. Можно оставить слова или выбрать другую модель вручную." else "Рекомендуемая модель: "+best.title+". Скачивается один раз; аудио остаётся на телефоне. После загрузки обработка продолжится автоматически. Точность пения не гарантирована.",actions)
+    }
     private fun findLyricsForTrack(t:Track){
         val original=libraryIndex.get(t.group)?:t
         val cleaned=LyricsMatch.query(original.title,original.artist)
@@ -329,7 +357,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                                         // or failed alignment must not discard a successful text search.
                                         saveLyricTiming(t,rev,before,words)
                                         val live=libraryIndex.get(t.uri)
-                                        if(live!=null&&live.lyrics==words&&canRecognizeMissingLyrics(live,lyricRevision(live)))autoSyncKnownLyrics(live)
+                                        if(live!=null&&live.lyrics==words&&lyricSearchCurrent(live,lyricRevision(live)))autoSyncKnownLyrics(live)
                                     }else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
                                 }else showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)
                             }
@@ -341,7 +369,9 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
     }
     private fun lyricFallback(t:Track,revision:Any?,title:String,artist:String,incomplete:Boolean){
         if(!lyricSearchCurrent(t,revision))return
-        if(!incomplete&&rawLyrics(t).isBlank()&&canRecognizeMissingLyrics(t,revision)){recognizeMissingLyrics(t,revision);return}
+        if(!incomplete&&rawLyrics(t).isBlank()&&!MixerSession.active&&lyricSearchTargetMs()>0){
+            recognizeMissingLyrics(t,revision);return
+        }
         sheet(if(incomplete)"Поиск не завершён" else "Синхронный текст не найден",
             "Проверены название, исполнитель и варианты записи. Можно получить черновик субтитров непосредственно из этого аудиофайла; текст не будет придуман по названию.",
             listOf("Распознать аудио на телефоне" to {recognizeMissingLyrics(t,revision)},
@@ -353,25 +383,12 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
     private fun recognizeMissingLyrics(t:Track,revision:Any?,knownText:String?=null){
         if(stemBusy||lyricsBusy||!lyricSearchCurrent(t,revision)||MixerSession.active)return
         if(!WhisperLocal.available||WhisperLocal.installed(this)==null){
-            val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-            val memory=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
-            val best=WhisperModelSpec.recommendRussian(memory.availMem,memory.lowMemory,filesDir.usableSpace,null)
-            val actions=mutableListOf<Pair<String,()->Unit>>()
-            if(WhisperLocal.available&&best!=null)actions.add(("Скачать "+best.title+" и распознать") to {
-                if(lyricSearchCurrent(t,revision)&&!stemBusy){
-                    val fresh=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
-                    if(WhisperModelSpec.fit(best,fresh.availMem,fresh.lowMemory,filesDir.usableSpace,null)!=WhisperModelSpec.Fit.READY)toast("Недостаточно ресурсов")
-                    else stemWork("Загрузка модели…",{WhisperLocal.download(this,best){updateWork("Whisper: $it%")}}){_->
-                        if(lyricSearchCurrent(t,revision))handler.post{recognizeMissingLyrics(t,revision,knownText)}
-                    }
-                }
-            })
-            actions.add("Выбрать другую модель" to {whisperModelDialog()})
-            sheet("Нужна модель распознавания","Аудио остаётся на телефоне. Размер загрузки указан в названии модели; точность пения не гарантирована.",actions);return
+            prepareSubtitleModel(t,revision,rawLyrics(t)){track->recognizeMissingLyrics(track,lyricRevision(track),knownText)};return
         }
         val before=rawLyrics(t)
         val language=if(t.title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
         val duration=lyricSearchTargetMs()
+        if(duration<=0||controller?.currentMediaItem?.mediaId!=t.uri){toast("Дождитесь загрузки текущей композиции");return}
         val known=knownText.orEmpty().lines().filter{it.isNotBlank()}.takeIf{it.size<=1000&&it.sumOf{line->line.length.toLong()}<=150000&&it.isNotEmpty()}
         stemWork("Распознаём текст текущего аудиофайла…",{
             val uri=Uri.parse(t.uri)

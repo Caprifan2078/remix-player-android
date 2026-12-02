@@ -290,7 +290,7 @@ edit(p,'span.setSpan(android.text.style.ForegroundColorSpan(Color.WHITE),h.activ
 edit(p,'lyricScroll?.smoothScrollTo(0,(v.top-dp(110)).coerceAtLeast(0))','lyricScroll?.let{target->target.smoothScrollTo(0,(v.top-(target.height-v.height).coerceAtLeast(0)/2).coerceAtLeast(0))}')
 edit(p,'target.smoothScrollTo(0,(v.top-dp(110)).coerceAtLeast(0))','target.smoothScrollTo(0,(v.top-(target.height-v.height).coerceAtLeast(0)/2).coerceAtLeast(0))')
 edit(p,'if(raw.isBlank())body.addView(btn("Найти текст песни"){findLyricsForTrack(t)})else if(!stemBusy&&!lyricsBusy)',r'''if(raw.isBlank()){
-            body.addView(btn(if(lyricsBusy)"Ищем текст…" else "Найти текст песни"){findLyricsForTrack(t)}.apply{background=rounded(accent,12);setTextColor(bg);isEnabled=!lyricsBusy&&!stemBusy})
+            body.addView(btn(if(lyricsBusy)"Ищем текст…" else "Добавить субтитры"){findLyricsForTrack(t)}.apply{background=rounded(accent,12);setTextColor(bg);isEnabled=!lyricsBusy&&!stemBusy})
             body.addView(btn("Вставить текст / LRC"){editLyrics(t)})
         }else if(!stemBusy&&!lyricsBusy)''')
 edit(p,'val row=row();val title=track?.let{LyricsMatch.query(it.title,it.artist).title.ifBlank{it.title}}.orEmpty();row.addView(label(title,14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},weight())',r'''val row=row();val meta=track?.let{LyricsMatch.query(it.title,it.artist)}
@@ -454,3 +454,10 @@ edit(p,'else if(screen!="Музыка"){screen="Музыка";render()}else{isEn
 # A restored activity must not reopen an old notification/mixer route.
 edit(p,'if(intent.getBooleanExtra("open_mixer",false)||MixerSession.active)screen="Микшер";','if((state==null&&intent.getBooleanExtra("open_mixer",false))||MixerSession.active)screen="Микшер";')
 print("PASS: focus mode keeps transport, compact theme chooser and restored navigation")
+
+# QA115: keep all old search anchors used by earlier overlays, but present a
+# single explicit entry in the final UI.
+p=src/'MainActivity.kt'
+edit(p,'name!="Импортировать LRC / TXT"','name!="Добавить субтитры"&&name!="Импортировать LRC / TXT"')
+g=gradle.read_text();assert g.count("-QA114")==1;gradle.write_text(g.replace("-QA114","-QA115"))
+print("PASS: one confirmation for recommended model, automatic continuation and unified subtitles entry")
