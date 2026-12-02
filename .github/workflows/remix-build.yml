@@ -355,6 +355,12 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/AppPalette.kt patches/AppPaletteTest.kt -include-runtime -d "$tmp/palette.jar"
           java -jar "$tmp/palette.jar"
+      - name: CTC model download boundary regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/CtcDownloadPolicy.kt patches/CtcDownloadPolicyTest.kt -include-runtime -d "$tmp/download.jar"
+          java -jar "$tmp/download.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)

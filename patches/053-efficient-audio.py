@@ -463,12 +463,12 @@ g=gradle.read_text();assert g.count("-QA114")==1;gradle.write_text(g.replace("-Q
 print("PASS: one confirmation for recommended model, automatic continuation and unified subtitles entry")
 
 # QA117: isolated, opt-in CTC experiment, preserves all existing line timings.
-for name in ['CtcAcousticAlignment.kt','CtcLocal.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+for name in ['CtcAcousticAlignment.kt','CtcLocal.kt','CtcDownloadPolicy.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
 p=src/'MainActivity.kt'
 edit(p,'    private fun collapseLyricsTools(){',r'''    private var ctcImportModel:CtcLocal.Model?=null
     private val ctcImportPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val model=ctcImportModel;ctcImportModel=null
-        if(uri!=null&&model!=null&&!stemBusy&&!lyricsBusy){
+        if(uri!=null&&model?.lang=="ru"&&!stemBusy&&!lyricsBusy){
             stemWork("Импорт модели CTC…",{CtcLocal.install(this,model,uri){updateWork(it)}}){_->toast("CTC готова. Откройте инструмент уточнения текста.")}
         }
     }
@@ -479,9 +479,21 @@ edit(p,'    private fun collapseLyricsTools(){',r'''    private var ctcImportMod
         if(cues.size<2){toast("Сначала нужны метки строк LRC");return}
         val lines=cues.map{WordLyrics.parse(it).text}
         val model=if(LyricsMatch.referenceLanguage(lines)=="ru")CtcLocal.ru else CtcLocal.en
+        if(model.lang!="ru"){toast("Английская CTC ещё не проверена");return}
         if(!CtcLocal.file(this,model).isFile){
-            sheet("CTC · эксперимент","Модель "+model.lang+" устанавливается отдельно. Скачайте проверенный ONNX-файл и импортируйте его. Аудио не отправляется. Пока уточняются только существующие метки строк.",listOf(
-                "Открыть файл модели" to {startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(model.url)))},
+            if(model.lang!="ru"){toast("Английская CTC пока проходит проверку лицензии и качества");return}
+            sheet("CTC · эксперимент","Русская модель устанавливается один раз (до 330 МБ). После загрузки уточнение продолжится автоматически. Аудио остаётся на телефоне. Пока уточняются только существующие метки строк.",listOf(
+                "Скачать и уточнить" to {
+                    if(lyricSearchCurrent(t,rev)&&rawLyrics(t)==before&&lyricSearchTargetMs()==duration&&!stemBusy&&!lyricsBusy&&!MixerSession.active){
+                        stemWork("Загрузка модели CTC…",{CtcLocal.downloadRussian(this){updateWork(it)}}){_->
+                            handler.post{
+                                val live=libraryIndex.get(t.uri)
+                                if(live!=null&&lyricSearchCurrent(live,rev)&&rawLyrics(live)==before&&lyricSearchTargetMs()==duration&&!MixerSession.active&&!isDestroyed)ctcExperiment(live)
+                                else toast("CTC установлена. Композиция изменилась.")
+                            }
+                        }
+                    }
+                },
                 "Импортировать ONNX" to {ctcImportModel=model;ctcImportPicker.launch(arrayOf("application/octet-stream","*/*"))}
             ));return
         }
@@ -514,3 +526,8 @@ print("PASS: opt-in on-device CTC line refinement with pinned models and confirm
 assert "        };;wordLines=" not in p.read_text(), "duplicate focus separator"
 g=gradle.read_text();assert g.count("-QA117")==1;gradle.write_text(g.replace("-QA117","-QA118"))
 print("PASS: focus syntax repair and CTC dual-source refinement with graph validation")
+
+# QA119: confirmed Russian weights can be downloaded directly; unverified EN
+# licensing remains a blocker. Adaptive downmix protects stereo vocals.
+g=gradle.read_text();assert g.count("-QA118")==1;gradle.write_text(g.replace("-QA118","-QA119"))
+print("PASS: verified Russian CTC in-app download and request-bound continuation")

@@ -32,6 +32,53 @@ internal object CtcLocal {
             java.nio.file.Files.move(tmp.toPath(),file(c,m).toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         }finally{tmp.delete()}
     }
+    /** Download only the Russian artifact whose exact hash and license were checked
+     * in QA116. Atomic replacement leaves the old model intact on any failure. */
+    fun downloadRussian(c:Context,status:(String)->Unit){
+        val m=ru;memory(c,m)
+        require(c.filesDir.usableSpace>m.maxBytes+32L*1024*1024){"Недостаточно места"}
+        val tmp=File.createTempFile("ctc-",".part",c.filesDir)
+        try{
+            ModelDnsRetry.run{
+                var uri=java.net.URI(m.url);var complete=false
+                for(hop in 0..5){
+                    check(!Thread.currentThread().isInterrupted)
+                    require(CtcDownloadPolicy.allowed(uri))
+                    val conn=uri.toURL().openConnection() as java.net.HttpURLConnection
+                    try{
+                        conn.instanceFollowRedirects=false;conn.connectTimeout=15000;conn.readTimeout=15000
+                        conn.setRequestProperty("Accept-Encoding","identity")
+                        val code=conn.responseCode
+                        if(code in listOf(301,302,303,307,308)){
+                            require(hop<5);uri=CtcDownloadPolicy.redirect(uri,conn.getHeaderField("Location")?:error("Нет адреса перенаправления"));continue
+                        }
+                        require(code==200){"HTTP $code"}
+                        val len=conn.contentLengthLong
+                        require(len<=m.maxBytes)
+                        var total=0L;var last=-1
+                        conn.inputStream.buffered().use{input->tmp.outputStream().buffered().use{out->
+                            val buf=ByteArray(65536)
+                            while(true){
+                                if(Thread.currentThread().isInterrupted)throw InterruptedException()
+                                val n=input.read(buf);if(n<0)break;if(n==0)continue
+                                total+=n;require(total<=m.maxBytes&&c.filesDir.usableSpace>32L*1024*1024){"Лимит загрузки или места"}
+                                out.write(buf,0,n)
+                                if(len>0){val progress=(total*99/len).toInt().coerceIn(0,99);if(progress!=last){last=progress;status("CTC · "+progress+"%")}}
+                            }
+                        }}
+                        require(CtcDownloadPolicy.sizeAllowed(total,len,m.maxBytes)){"Неполная загрузка"}
+                        complete=true;break
+                    }finally{conn.disconnect()}
+                }
+                check(complete){"Слишком много перенаправлений"}
+            }
+            status("Проверка SHA-256…")
+            require(VerifiedDownload.matches(tmp,m.sha)){"Неверная контрольная сумма CTC"}
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            java.nio.file.Files.move(tmp.toPath(),file(c,m).toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            status("CTC · 100%")
+        }finally{tmp.delete()}
+    }
     private fun ids(word:String,m:Model):IntArray?{
         val text=if(m.lang=="ru")word.lowercase(Locale.ROOT) else word.uppercase(Locale.ROOT)
         val out=ArrayList<Int>()
@@ -83,7 +130,7 @@ internal object CtcLocal {
                             val bytes=ByteArray(((endFrame-beginFrame)*4).toInt())
                             pcm.seek(beginFrame*4);pcm.readFully(bytes)
                             val values=FloatArray((bytes.size/4*16000L/44100+64).toInt());var size=0
-                            SubtitleCore.mono16k(ByteArrayInputStream(bytes),adaptive=false){sample->if(size<values.size)values[size++]=sample/32768f}
+                            SubtitleCore.mono16k(ByteArrayInputStream(bytes),adaptive=true){sample->if(size<values.size)values[size++]=sample/32768f}
                             if(size<400)continue
                             val input=values.copyOf(size);val mean=input.average();val variance=input.sumOf{(it-mean)*(it-mean)}/size
                             if(variance<1e-8)continue
