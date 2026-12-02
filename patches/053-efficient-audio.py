@@ -642,3 +642,62 @@ edit(p,'                body.addView(view)\n            }\n            return\n 
         for(i in views.lastIndex downTo backup)''')
 g=gradle.read_text();assert g.count("-QA123")==1;gradle.write_text(g.replace("-QA123","-QA124"))
 print("PASS: async storage scan, distinct battery readings and advanced model tools fold")
+
+# QA125: identical floating-point filter output; share bounded immutable tables
+# and avoid remainder in the inner tap loop. Fail closed if the audited base changes.
+import hashlib
+p=src/'StemCore.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="864c3d58be1388631ff2256d53434010e4ed955bfc76e5e3e0c652d82c1672e3", "resampler baseline changed"
+(root/'tests/OldStemCore.kt').write_text(p.read_text().replace("object StemCore","object OldStemCore",1))
+edit(p,r'''        private val coefficients=if(rate==targetRate)emptyArray() else Array(phases){p->
+            val frac=p.toDouble()/phases;val cutoff=.94*min(1.0,targetRate.toDouble()/rate)
+            val c=DoubleArray(taps){j->val x=j-radius+1-frac;val a=PI*x/radius
+                val window=if(abs(x)>=radius)0.0 else .42+.5*cos(a)+.08*cos(2*a)
+                val sinc=if(abs(x)<1e-12)cutoff else sin(PI*cutoff*x)/(PI*x)
+                sinc*window
+            };val total=c.sum();FloatArray(taps){(c[it]/total).toFloat()}
+        }
+''',r'''        private val coefficients=if(rate==targetRate)emptyArray() else resampleCoefficients(rate,targetRate,radius,taps,phases)
+''')
+edit(p,'    /** Bounded-memory, polyphase windowed-sinc converter. Exact bypass at 44.1 kHz. */',r'''    // Tables are immutable after construction; independent resamplers share only
+    // coefficients, never sample history. Bound retained floats to 2 MiB.
+    private data class CoeffKey(val rate:Int,val target:Int)
+    private val coeffCache=LinkedHashMap<CoeffKey,Array<FloatArray>>(4,0.75f,true)
+    private var coeffBytes=0L
+    private const val COEFF_LIMIT=2L*1024*1024
+    private fun resampleCoefficients(rate:Int,targetRate:Int,radius:Int,taps:Int,phases:Int):Array<FloatArray>{
+        val key=CoeffKey(rate,targetRate)
+        synchronized(coeffCache){coeffCache[key]?.let{return it}}
+        val computed=Array(phases){p->
+            val frac=p.toDouble()/phases;val cutoff=.94*min(1.0,targetRate.toDouble()/rate)
+            val c=DoubleArray(taps){j->val x=j-radius+1-frac;val a=PI*x/radius
+                val window=if(abs(x)>=radius)0.0 else .42+.5*cos(a)+.08*cos(2*a)
+                val sinc=if(abs(x)<1e-12)cutoff else sin(PI*cutoff*x)/(PI*x)
+                sinc*window
+            };val total=c.sum();FloatArray(taps){(c[it]/total).toFloat()}
+        }
+        val bytes=phases.toLong()*taps*4
+        if(bytes>COEFF_LIMIT)return computed
+        synchronized(coeffCache){
+            coeffCache[key]?.let{return it}
+            while(coeffCache.isNotEmpty()&&(coeffBytes+bytes>COEFF_LIMIT||coeffCache.size>=8)){
+                val oldest=coeffCache.entries.iterator();val entry=oldest.next()
+                coeffBytes-=entry.value.sumOf{it.size.toLong()*4};oldest.remove()
+            }
+            coeffCache[key]=computed;coeffBytes+=bytes
+        }
+        return computed
+    }
+    /** Bounded-memory, polyphase windowed-sinc converter. Exact bypass at 44.1 kHz. */''')
+edit(p,r'''            for(j in c.indices){val k=center-radius+1+j;val w=c[j].toDouble();when{ k<0->{l+=firstL*w;r+=firstR*w};k>=frames->{l+=lastL*w;r+=lastR*w};else->{check(k>=frames-capacity);val i=(k%capacity).toInt();l+=left[i]*w;r+=right[i]*w}}}''',r'''            // The ring is consecutive. Compute its starting slot once rather than
+            // perform a 64-bit remainder for every filter tap. Preserve sum order.
+            val start=center-radius+1
+            var slot=(start.coerceAtLeast(0)%capacity).toInt()
+            for(j in c.indices){val k=start+j;val w=c[j].toDouble();when{
+                k<0->{l+=firstL*w;r+=firstR*w}
+                k>=frames->{l+=lastL*w;r+=lastR*w}
+                else->{check(k>=frames-capacity);l+=left[slot]*w;r+=right[slot]*w;if(++slot==capacity)slot=0}
+            }}''')
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="ad4d6d47c302a26f0c7bb85d586b81ca46b0cdea1f083e9e3af843c6700d4e83", "resampler output differs from tested file"
+g=gradle.read_text();assert g.count("-QA124")==1;gradle.write_text(g.replace("-QA124","-QA125"))
+print("PASS: verified resampler optimization, bounded shared coefficient tables and exact base/output SHA-256")

@@ -406,6 +406,12 @@ jobs:
           java -jar "$tmp/storage.jar"
           kotlinc patches/BatteryComponents.kt patches/BatteryChipTest.kt -include-runtime -d "$tmp/battery.jar"
           java -jar "$tmp/battery.jar"
+      - name: Bit-exact resampler and CPU benchmark
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/StemCore.kt" "source/$PROJECT/tests/OldStemCore.kt" patches/ResamplerRegression.kt -include-runtime -d "$tmp/resampler.jar"
+          java -jar "$tmp/resampler.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)
