@@ -617,6 +617,13 @@ class MixerLyricsUiAcceptanceTest {
                 clickSheetText("Выбрать: Океан")
                 await("Theme selection or activity recreation failed"){activity()!=null&&activity()!==menu&&prefs.getString("theme",null)=="ocean"}
                 await("Theme recreation lost track"){p.currentMediaItem?.mediaId==mediaId&&p.currentPosition in 1800..3200}
+                await("Recreated theme header and transport not laid out"){
+                    val a=activity()
+                    a!=null&&a!==menu&&a.window.decorView.let{root->
+                        views(root).any{it.isShown&&it.width>0&&it.height>0&&it.contentDescription=="Меню навигации"}&&
+                        views(root).any{it.isShown&&it.width>0&&it.height>0&&it.contentDescription=="Перемотка мини-плеера"}
+                    }
+                }
                 main{
                     assertFalse("Changing appearance started playback",p.playWhenReady)
                     val a=activity()?:error("Recreated activity missing")

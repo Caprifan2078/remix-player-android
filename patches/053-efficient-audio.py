@@ -942,3 +942,103 @@ print("PASS: indexed library ordering, current metadata reuse, CTC input scratch
 
 # QA132: defer the expensive metadata search index until a real query.
 g=gradle.read_text();assert g.count("-QA131")==1;gradle.write_text(g.replace("-QA131","-QA132"))
+
+# QA133: cancellable background library search; immutable metadata fields and
+# captured root membership, no Android view or mutable artist cache on worker.
+shutil.copyfile(Path(__file__).parent/'LatestSearchGate.kt',src/'LatestSearchGate.kt')
+p=src/'MainActivity.kt'
+edit(p,r'''private fun searchMatches()=(searchIndex?:LibrarySearch(tracks,Track::uri,Track::group){LyricsMatch.query(it.title,it.artist).let{q->listOf(it.title,it.artist,it.album,it.folder,q.title,q.artist,LyricsMatch.artistPlaylistKey(q.artist),artistPlaylistLabel(it))}}.also{searchIndex=it}).find(query);''',r'''private fun searchIndexForLibrary():LibrarySearch<Track>{
+        searchIndex?.let{return it}
+        val snapshot=tracks.toList()
+        val originals=snapshot.filter{it.uri==it.group}
+        val aliases by lazy{LyricsMatch.artistPlaylistLabels(originals.map{
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            LyricsMatch.query(it.title,it.artist).artist
+        })}
+        return LibrarySearch(snapshot,Track::uri,Track::group){t->
+            val q=LyricsMatch.query(t.title,t.artist)
+            val key=LyricsMatch.artistPlaylistKey(q.artist)
+            listOf(t.title,t.artist,t.album,t.folder,q.title,q.artist,key,aliases[key]?:"Без исполнителя")
+        }.also{searchIndex=it}
+    }
+    private fun searchMatches():Map<String,LibrarySearch.Match<Track>>{
+        val index=searchIndexForLibrary()
+        return if(LibrarySearch.normalize(query).isEmpty())index.browse()else index.find(query)
+    };''')
+edit(p,'    private var libraryPane:LinearLayout?=null',r'''    private val librarySearchIo=java.util.concurrent.ThreadPoolExecutor(1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue<Runnable>())
+    private val librarySearchGate=LatestSearchGate()
+    private var librarySearchTask:java.util.concurrent.Future<*>?=null
+    private fun cancelLibrarySearch(){
+        librarySearchGate.invalidate();librarySearchTask?.cancel(true);librarySearchTask=null;librarySearchIo.purge()
+    }
+    private var libraryPane:LinearLayout?=null''')
+edit(p,'        searchRow.addView(search,weight());searchRow.addView(iconButton(R.drawable.remix_filter,"Фильтры и инструменты"){libraryMenu()});pane.addView(searchRow)',r'''        val searchTools=iconButton(R.drawable.remix_filter,"Фильтры и инструменты"){libraryMenu()}
+        searchRow.addView(search,weight());searchRow.addView(searchTools);pane.addView(searchRow)''')
+edit(p,r'''        fill={
+            val key=listOf(query,onlyFavorites.toString(),selectedPlaylist.orEmpty(),categoryMode.toString(),category.orEmpty(),sortMode.toString()).joinToString("\u0000")
+            val same=key==libraryKey
+            val pos=if(same&&list.childCount>0)list.firstVisiblePosition else if(same)libraryPosition else 0
+            val offset=if(same&&list.childCount>0)list.getChildAt(0).top else if(same)libraryOffset else 0
+            libraryKey=key
+            matches=searchMatches();songs=visibleSongs(matches)
+            count.text=(selectedPlaylist?:category?:"Все песни")+" · "+songs.size
+            emptyLabel.text=if(tracks.isEmpty())"Нет композиций. Добавьте музыку." else "Нет совпадений с текущими фильтрами."
+            reset.visibility=if(tracks.isEmpty())View.GONE else View.VISIBLE
+            adapter.notifyDataSetChanged()
+            if(songs.isNotEmpty())list.setSelectionFromTop(pos.coerceIn(0,songs.lastIndex),offset)
+        }
+        val pending=Runnable{if(search.isAttachedToWindow&&screen=="Музыка")fill()}
+        search.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{override fun onViewAttachedToWindow(v:View){};override fun onViewDetachedFromWindow(v:View){handler.removeCallbacks(pending)}})
+        search.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){query=s.toString();handler.removeCallbacks(pending);handler.postDelayed(pending,180)};override fun afterTextChanged(s:Editable?){}})
+        fill()''',r'''        fun showSearching(){
+            songs=emptyList();matches=emptyMap();adapter.notifyDataSetChanged()
+            count.text="Поиск…";emptyLabel.text="Ищем в библиотеке…";reset.visibility=View.GONE
+            searchTools.isEnabled=false
+        }
+        fill={
+            cancelLibrarySearch()
+            val requested=query
+            val key=listOf(requested,onlyFavorites.toString(),selectedPlaylist.orEmpty(),categoryMode.toString(),category.orEmpty(),sortMode.toString()).joinToString("\u0000")
+            val same=key==libraryKey
+            val pos=if(same&&list.childCount>0)list.firstVisiblePosition else if(same)libraryPosition else 0
+            val offset=if(same&&list.childCount>0)list.getChildAt(0).top else if(same)libraryOffset else 0
+            val index=searchIndexForLibrary()
+            fun apply(result:Map<String,LibrarySearch.Match<Track>>){
+                libraryKey=key;matches=result;songs=visibleSongs(matches)
+                count.text=(selectedPlaylist?:category?:"Все песни")+" · "+songs.size
+                emptyLabel.text=if(tracks.isEmpty())"Нет композиций. Добавьте музыку." else "Нет совпадений с текущими фильтрами."
+                reset.visibility=if(tracks.isEmpty())View.GONE else View.VISIBLE
+                searchTools.isEnabled=true
+                adapter.notifyDataSetChanged()
+                if(songs.isNotEmpty())list.setSelectionFromTop(pos.coerceIn(0,songs.lastIndex),offset)
+            }
+            if(LibrarySearch.normalize(requested).isEmpty())apply(index.browse())
+            else{
+                showSearching()
+                val ticket=librarySearchGate.begin(index,requested)
+                librarySearchTask=librarySearchIo.submit{
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                    val result=try{Result.success(index.find(requested))}catch(e:InterruptedException){return@submit}catch(e:Exception){Result.failure(e)}
+                    handler.post completion@{
+                        if(!librarySearchGate.finish(ticket))return@completion
+                        librarySearchTask=null
+                        if(isDestroyed||libraryPane!==pane||screen!="Музыка"||query!=ticket.query)return@completion
+                        if(searchIndex!==ticket.owner){fill();return@completion}
+                        result.fold(onSuccess={apply(it)},onFailure={
+                            count.text="Поиск не завершён";emptyLabel.text="Не удалось выполнить поиск. Измените запрос или сбросьте фильтры."
+                            reset.visibility=View.VISIBLE;searchTools.isEnabled=true
+                        })
+                    }
+                }
+            }
+        }
+        val pending=Runnable{if(search.isAttachedToWindow&&screen=="Музыка")fill()}
+        search.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{override fun onViewAttachedToWindow(v:View){};override fun onViewDetachedFromWindow(v:View){handler.removeCallbacks(pending);cancelLibrarySearch()}})
+        search.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){query=s.toString();handler.removeCallbacks(pending);cancelLibrarySearch();showSearching();handler.postDelayed(pending,180)};override fun afterTextChanged(s:Editable?){}})
+        fill()''')
+edit(p,'override fun onDestroy(){storageStatsTask?.cancel(true);','override fun onDestroy(){cancelLibrarySearch();librarySearchIo.shutdownNow();storageStatsTask?.cancel(true);')
+g=gradle.read_text();assert g.count("-QA132")==1;gradle.write_text(g.replace("-QA132","-QA133"))
+print("PASS: cancellable background search, snapshot aliases and stale-result rejection")
+
+# QA134: index measured word anchors before all alignment passes.
+g=gradle.read_text();assert g.count("-QA133")==1;gradle.write_text(g.replace("-QA133","-QA134"))

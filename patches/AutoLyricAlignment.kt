@@ -11,8 +11,23 @@ internal object AutoLyricAlignment {
     private val nonletters=Regex("[^\\p{L}\\p{N}]+")
     data class Result(val raw:String,val words:Int,val lines:Int,val wordLevel:Boolean)
     private fun key(s:String)=nonletters.replace(Normalizer.normalize(s,Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('ё','е'),"")
-    fun align(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long):Result? =
-        match(reference,heard,duration,false)?:match(reference,heard,duration,true)?:match(reference,heard,duration,true,true)?:match(reference,heard,duration,true,true,true)
+    private data class Prepared(val rows:List<String>,val keys:List<List<String>>,val observed:List<String>,val starts:Map<String,List<Int>>,val total:Int,val tied:Boolean,val legacyCost:Long)
+    fun align(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long):Result? {
+        if(duration !in 1..MAX_MS||reference.size !in 1..1000||heard.size !in 1..20000||reference.sumOf{it.length.toLong()}>150000||heard.sumOf{it.text.length.toLong()}>500000)return null
+        if(heard.any{it.ms !in 0..duration}||heard.zipWithNext().any{(a,b)->a.ms>b.ms})return null
+        val rows=reference.filter{it.isNotBlank()}
+        val keys=rows.map{row->tokens.findAll(row).map{key(it.value)}.filter{it.isNotEmpty()}.toList()}
+        val total=keys.sumOf{it.size}
+        if(total !in 5..8000||keys.any{it.isEmpty()||it.size>200})return null
+        val wantedStarts=keys.map{it.first()}.toHashSet()
+        val positions=HashMap<String,MutableList<Int>>()
+        val observed=heard.mapIndexed{i,w->
+            if(i%256==0&&Thread.currentThread().isInterrupted)throw InterruptedException()
+            key(w.text).also{if(it in wantedStarts)positions.getOrPut(it){ArrayList()}.add(i)}
+        }
+        val prepared=Prepared(rows,keys,observed,positions,total,heard.zipWithNext().any{(a,b)->a.ms==b.ms},total*1L*heard.size)
+        return (if(prepared.tied)null else match(prepared,heard,duration,false))?:match(prepared,heard,duration,true)?:match(prepared,heard,duration,true,true)?:match(prepared,heard,duration,true,true,true)
+    }
     data class MeasuredPhrase(val ms:Long,val text:String)
     /** Fallback when ASR reports real segment onsets but no word timestamps.
      * Match only complete phrases, optionally joined from at most four consecutive
@@ -77,15 +92,11 @@ internal object AutoLyricAlignment {
         }
         return prev[m]<=2
     }
-    private fun match(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long,approximate:Boolean,allowGap:Boolean=false,longLine:Boolean=false):Result? {
-        if(duration !in 1..MAX_MS||reference.size !in 1..1000||heard.size !in 1..20000||reference.sumOf{it.length.toLong()}>150000)return null
-        if(heard.any{it.ms !in 0..duration}||heard.zipWithNext().any{(a,b)->if(approximate)a.ms>b.ms else a.ms>=b.ms})return null
-        val rows=reference.filter{it.isNotBlank()}
-        val words=rows.map{row->tokens.findAll(row).filter{key(it.value).isNotEmpty()}.toList()}
-        val keys=words.map{row->row.map{key(it.value)}}
-        val total=keys.sumOf{it.size}
-        if(total<5||total>8000||keys.any{it.isEmpty()||it.size>200||it.any(String::isEmpty)}||total*1L*heard.size>12_000_000L)return null
-        val observed=heard.map{key(it.text)}
+    private fun match(input:Prepared,heard:List<LyricSync.MeasuredWord>,duration:Long,approximate:Boolean,allowGap:Boolean=false,longLine:Boolean=false):Result? {
+        val rows=input.rows;val keys=input.keys;val observed=input.observed;val total=input.total
+        // For long transcripts the old dense cost estimate rejected even a unique
+        // exact match. Permit sparse indexed candidates, but cap the extra work.
+        var extraBudget=12_000_000L
         // Bound memory to the actual exact matches, not a dense word-by-word matrix.
         data class Candidate(val start:Int,val end:Int,val count:Int,val previous:Candidate?)
         var previous=emptyList<Candidate>()
@@ -96,15 +107,21 @@ internal object AutoLyricAlignment {
             var p=0;var paths=0;var unique:Candidate?=null
             val spans=if(longLine&&wanted.size>=10)intArrayOf(wanted.size-2,wanted.size-1,wanted.size,wanted.size+1,wanted.size+2)
                 else if(allowGap&&wanted.size>=6)intArrayOf(wanted.size-1,wanted.size,wanted.size+1)else intArrayOf(wanted.size)
-            for(start in 0..(heard.size-spans[0])){
-                if(start%256==0&&Thread.currentThread().isInterrupted)throw InterruptedException()
+            val starts=input.starts[wanted[0]].orEmpty()
+            if(input.legacyCost>12_000_000L){
+                // Conservative upper bound for comparisons and the tiny edit band.
+                extraBudget-=starts.size.toLong()*wanted.size*spans.size*(if(longLine)6 else 2)
+                if(extraBudget<0)return null
+            }
+            for((candidate,start) in starts.withIndex()){
+                if(candidate%128==0&&Thread.currentThread().isInterrupted)throw InterruptedException()
+                if(start>heard.size-spans[0])break
                 while(p<previous.size&&previous[p].end<start){
                     val entry=previous[p++]
                     unique=if(paths==0&&entry.count==1)entry else null
                     paths=minOf(2,paths+entry.count)
                 }
                 if(i>0&&paths==0)continue
-                if(observed[start]!=wanted[0])continue
                 for(span in spans){
                     val end=start+span-1
                     if(end>=heard.size)continue

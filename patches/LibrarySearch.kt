@@ -8,9 +8,9 @@ class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->Str
     // Snapshot relationships immediately; expensive text normalization is deferred
     // until the first nonempty search. Empty libraries and browsing never need it.
     private val versionItems=items.filter{group(it) in roots&&id(it)!=group(it)}.groupBy(group)
-    private val rootText by lazy { roots.mapValues{(_,item)->normalize(fields(item).joinToString(" "))} }
-    private val rootFold by lazy { rootText.mapValues{(_,text)->LyricsMatch.searchKey(text)} }
-    private val versionRows by lazy { versionItems.mapValues{(key,versions)->versions.map{Row(it,rootText.getValue(key)+" "+normalize(fields(it).joinToString(" ")))}} }
+    private val rootText by lazy { roots.mapValues{(_,item)->checkCancelled();normalize(fields(item).joinToString(" "))} }
+    private val rootFold by lazy { rootText.mapValues{(_,text)->checkCancelled();LyricsMatch.searchKey(text)} }
+    private val versionRows by lazy { versionItems.mapValues{(key,versions)->versions.map{checkCancelled();Row(it,rootText.getValue(key)+" "+normalize(fields(it).joinToString(" ")))}} }
     private val allVersions=versionItems
     data class Match<T>(val original:T,val originalMatches:Boolean,val versions:List<T>)
     private var previousTerms:List<String>?=null
@@ -18,7 +18,12 @@ class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->Str
     private var lastQuery:String?=null
     private var lastResult:Map<String,Match<T>> = emptyMap()
     private var previousResult:Map<String,Match<T>> = emptyMap()
+    private fun checkCancelled(){if(Thread.currentThread().isInterrupted)throw InterruptedException()}
+    private val browsing by lazy { roots.mapValues{(_,root)->Match(root,true,emptyList())} }
+    /** Empty browsing never takes the inference/index lock. */
+    fun browse():Map<String,Match<T>> = browsing
     @Synchronized fun find(query:String):Map<String,Match<T>>{
+        checkCancelled()
         if(query==lastQuery)return lastResult
         val requested=terms(query)
         var result=findTerms(requested)
@@ -38,7 +43,7 @@ class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->Str
         val old=previousTerms
         if(old==terms)return previousResult
         if(terms.isEmpty()){
-            previousTerms=terms;previousFolded=emptyList();previousResult=roots.mapValues{(_,root)->Match(root,true,emptyList())};return previousResult
+            previousTerms=terms;previousFolded=emptyList();previousResult=browse();return previousResult
         }
         val folded=terms.map(LyricsMatch::searchKey)
         fun matches(text:String,canonical:String)=terms.indices.all{i->text.contains(terms[i])||(folded[i].isNotBlank()&&canonical.contains(folded[i]))}
@@ -51,18 +56,20 @@ class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->Str
         val keys=if(narrowing)previousResult.keys else roots.keys
         val out=linkedMapOf<String,Match<T>>()
         for(key in keys){
+            checkCancelled()
             val root=roots.getValue(key)
             val originalMatches=matches(rootText.getValue(key),rootFold.getValue(key))
             val versions=if(originalMatches)allVersions[key].orEmpty()else{
                 var matched:MutableList<T>?=null
                 for(row in versionRows[key].orEmpty()){
+                    checkCancelled()
                     if(matches(row.text,row.folded)){if(matched==null)matched=ArrayList();matched.add(row.item)}
                 }
                 matched?:emptyList()
             }
             if(originalMatches||versions.isNotEmpty())out[key]=Match(root,originalMatches,versions)
         }
-        previousTerms=terms;previousFolded=folded;previousResult=out;return out
+        checkCancelled();previousTerms=terms;previousFolded=folded;previousResult=out;return out
     }
     companion object{
         private val marks=Regex("\\p{M}+")
