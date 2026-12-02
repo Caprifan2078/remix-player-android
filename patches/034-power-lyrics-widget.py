@@ -67,7 +67,7 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
         }.show()
     }
     private val autoLyricAttempted=linkedSetOf<String>()
-    private fun autoLyricsEnabled()=getSharedPreferences("play_options",MODE_PRIVATE).getBoolean("auto_lyrics",false)
+    private fun autoLyricsEnabled()=getSharedPreferences("play_options",MODE_PRIVATE).getBoolean("auto_lyrics",true)
     private fun toggleAutoLyrics(){
         if(autoLyricsEnabled()){getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",false).apply();render();return}
         android.app.AlertDialog.Builder(this).setTitle("Автопоиск текста").setMessage("При открытии пустого текста Remix Player один раз проверит каталог LRCLIB по названию, исполнителю и длительности. Точный текст будет сохранён, остальные совпадения будут предложены внутри плеера. Аудио не отправляется; в фоне поиск не запускается.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",true).apply();autoLyricAttempted.clear();render()}.show()

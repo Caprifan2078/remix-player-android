@@ -244,3 +244,14 @@ print("PASS: artist playlists, real preset descriptions, bounded PCM output buff
 p=src/'MainActivity.kt'
 edit(p,'(category==null||categoryValue(it)==category)','(category==null||if(categoryMode==3)LyricsMatch.artistPlaylistKey(categoryValue(it))==LyricsMatch.artistPlaylistKey(category.orEmpty()) else categoryValue(it)==category)')
 print("PASS: stable selected artist identity, strict artist keys and output-route battery invalidation")
+
+# QA100: remove duplicate online identification from failed text lookup.
+# The same action remains in the lyrics tools and Online screen; no implicit audio upload.
+p=src/'MainActivity.kt'
+edit(p,'                "Определить песню по звуку (AudD)" to {identifyOnline()},\n','')
+# Keep the mini-player in sync with the real service preset even when a
+# notification or home widget initiated the change.
+edit(p,'            val artist=meta?.artist.orEmpty()','            val artist=listOf(meta?.artist.orEmpty(),Presets.active.name.takeUnless{it=="Оригинал"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")')
+# A background draft must never pop a search dialog over the effects screen.
+edit(p,'}else if(found.suggestions.isNotEmpty()){','}else if(found.suggestions.isNotEmpty()&&uiStarted&&screen=="Текст"){')
+print("PASS: single lyrics lookup entry, track-bound transcription completion and live mini-player effect label")

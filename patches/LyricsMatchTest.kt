@@ -117,6 +117,12 @@ fun main(){
     check(grouped.getValue("badcurt")=="Bad Curt")
     check(grouped==LyricsMatch.artistPlaylistLabels(artistNames.reversed()))
     println("PASS: stable artist playlists, actual badCurt/Bad Curt spelling, transliteration, no prefix merge")
+    val hard=LyricsMatch.query("Две_тысячи_ярдов_Верните_в_моду_любовь_Hardstyle_remix_Sped_up","Неизвестный исполнитель")
+    check(hard.artist.equals("Две тысячи ярдов",true))
+    check(LyricsMatch.originalQuery(hard).title.equals("Верните в моду любовь",true))
+    check(decoded(LyricsMatch.discoveryPaths(hard,true)).any{it.contains("track_name=Верните в моду любовь&artist_name=Две тысячи ярдов")})
+    check(LyricsMatch.choose(hard,99,listOf(r("Верните в моду любовь","Две тысячи ярдов",99)))==null)
+    println("PASS: actual QA99 video filename, stacked remix tags and strict recording identity")
     println("PASS: exact Samsung screenshot filenames and safe cover discovery")
     println("PASS: filenames, bilingual aliases, transliteration, alternate search and safe recording matching")
 }

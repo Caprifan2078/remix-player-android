@@ -81,7 +81,7 @@ replace('        mainNav.visibility=if(player)View.GONE else View.VISIBLE','''  
 replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Long=if(MixerSession.active)(MixerSession.request?.frames?:0L)*1000L/44100L else (controller?.duration?:0L).coerceAtLeast(0)
     private fun lyricSearchCurrent(t:Track,revision:Any?):Boolean{
         val live=libraryIndex.get(t.uri)?:return false
-        return !isDestroyed&&uiStarted&&screen=="Текст"&&lyricRevision(live)==revision&&(libraryIndex.get(MixerSession.request?.source)?:current())?.uri==t.uri
+        return !isDestroyed&&lyricRevision(live)==revision&&(libraryIndex.get(MixerSession.request?.source)?:current())?.uri==t.uri
     }
     private fun lyricTimingHint(advice:LyricsMatch.TimingAdvice):String=when(advice.kind){
         LyricsMatch.TimingKind.PLAIN->"Обычный текст"
@@ -388,6 +388,16 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
             if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before||lyricSearchTargetMs()!=duration){toast("Композиция или текст изменились")}
             else if(aligned!=null&&before.isBlank()&&Lrc.parse(aligned.raw).size==aligned.lines){saveLyricTiming(t,revision,before,aligned.raw)}
             else if(Lrc.parse(raw).isEmpty())toast("Не удалось распознать слова")
+            else if(screen!="Текст"||!uiStarted){
+                // Navigating to the player to change an effect must not throw
+                // away an expensive completed transcript. Preserve it as a draft.
+                val live=libraryIndex.get(t.uri)
+                if(live!=null&&before.isBlank()){
+                    val old=live.lyrics;live.lyrics=raw
+                    if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить черновик")}
+                    else toast("Черновик субтитров сохранён; проверьте слова")
+                }else toast("Распознавание завершено; существующий текст сохранён")
+            }
             else{
                 val preview=Lrc.parse(raw).take(8).joinToString("\n"){WordLyrics.parse(it).text}
                 sheet("Черновик субтитров",preview+"\n\nТайминги получены из аудио. Проверьте слова при прослушивании.",listOf("Сохранить субтитры" to {saveLyricTiming(t,revision,before,raw)}))
