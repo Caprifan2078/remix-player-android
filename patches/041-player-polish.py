@@ -308,6 +308,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
         sheet("Подготовить ИИ для субтитров",if(best==null)"Недостаточно ресурсов для рекомендованной модели. Можно оставить слова или выбрать другую модель вручную." else "Рекомендуемая модель: "+best.title+". Скачивается один раз; аудио остаётся на телефоне. После загрузки обработка продолжится автоматически. Точность пения не гарантирована.",actions)
     }
     private fun findLyricsForTrack(t:Track){
+        if(lyricsBusy&&autoSubtitleGate.request(subtitleRequestKey(t))){render();return}
         val original=libraryIndex.get(t.group)?:t
         val cleaned=LyricsMatch.query(original.title,original.artist)
         if(cleaned.title.isBlank())manualLyricsSearch(t) else startLyricSearch(t,cleaned.title,cleaned.artist)

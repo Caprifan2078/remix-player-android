@@ -67,6 +67,8 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
         }.show()
     }
     private val autoLyricAttempted=linkedMapOf<String,Long>()
+    private val autoSubtitleGate=SubtitleRequestGate()
+    private fun subtitleRequestKey(t:Track)=SubtitleRequestGate.Key(t.uri,lyricRevision(t),lyricSearchTargetMs())
     private fun autoLyricsEnabled()=getSharedPreferences("play_options",MODE_PRIVATE).getBoolean("auto_lyrics",true)
     private fun toggleAutoLyrics(){
         if(autoLyricsEnabled()){getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",false).apply();render();return}
@@ -84,13 +86,16 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
         val original=libraryIndex.get(t.group)?:t;val revision=lyricRevision(t);val sourceBefore=original.lyrics
         val seconds=controller?.duration?.takeIf{it>0}?.let{kotlin.math.round(it*(t.tempoRatio?:1.0)/1000).toLong()}
         val title=original.title;val artist=original.artist;val sourceId=original.uri;val targetId=t.uri;val ratio=t.tempoRatio
+        val ticket=autoSubtitleGate.begin(subtitleRequestKey(t))
         lyricsBusy=true
         io.execute{val result=runCatching{LyricsLookup.automatic(title,artist,seconds)}
             runOnUiThread{if(!isDestroyed){
                 lyricsBusy=false;val found=result.getOrNull();val target=libraryIndex.get(targetId)
+                val explicit=autoSubtitleGate.finish(ticket)&&uiStarted&&screen=="Текст"
+                var afterRender:(()->Unit)?=null
                 // Transient failures may be retried after a short cooldown; never spin on render().
                 if(found==null||found.incomplete)autoLyricAttempted[attemptKey]=android.os.SystemClock.elapsedRealtime()+30_000L
-                if(autoLyricsEnabled()&&!MixerSession.active&&found!=null&&target!=null&&lyricSearchCurrent(target,revision)&&rawLyrics(target).isBlank()){
+                if((autoLyricsEnabled()||explicit)&&!MixerSession.active&&found!=null&&target!=null&&lyricSearchCurrent(target,revision)&&rawLyrics(target).isBlank()&&subtitleRequestKey(target)==ticket.key){
                     val match=found.match
                     val ms=lyricSearchTargetMs()
                     val raw=match?.synced
@@ -110,10 +115,15 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
                             // automatically just because the user opened the lyrics page.
                             val old=target.lyrics;target.lyrics=words
                             if(!saveLibrary(true)){target.lyrics=old;reindex();toast("Не удалось сохранить найденный текст")}
-                        }else showLyricSearchResults(target,revision,title,artist,rows,found.incomplete)
-                    }
-                }
+                            else if(explicit)afterRender={
+                                val live=libraryIndex.get(targetId)
+                                if(live!=null&&live.lyrics==words&&uiStarted&&screen=="Текст"&&lyricSearchCurrent(live,lyricRevision(live)))autoSyncKnownLyrics(live)
+                            }
+                        }else if(explicit)afterRender={if(lyricSearchCurrent(target,revision)&&rawLyrics(target).isBlank())showLyricSearchResults(target,revision,title,artist,rows,found.incomplete)}
+                    }else if(explicit)afterRender={lyricFallback(target,revision,title,artist,found.incomplete)}
+                }else if(explicit&&target!=null&&subtitleRequestKey(target)==ticket.key&&lyricSearchCurrent(target,revision)&&rawLyrics(target).isBlank())afterRender={lyricFallback(target,revision,title,artist,true)}
                 if(screen=="Текст")render()
+                afterRender?.let{action->handler.post{if(!isDestroyed&&uiStarted&&screen=="Текст")action()}}
             }}
         }
     }

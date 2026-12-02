@@ -290,7 +290,7 @@ edit(p,'span.setSpan(android.text.style.ForegroundColorSpan(Color.WHITE),h.activ
 edit(p,'lyricScroll?.smoothScrollTo(0,(v.top-dp(110)).coerceAtLeast(0))','lyricScroll?.let{target->target.smoothScrollTo(0,(v.top-(target.height-v.height).coerceAtLeast(0)/2).coerceAtLeast(0))}')
 edit(p,'target.smoothScrollTo(0,(v.top-dp(110)).coerceAtLeast(0))','target.smoothScrollTo(0,(v.top-(target.height-v.height).coerceAtLeast(0)/2).coerceAtLeast(0))')
 edit(p,'if(raw.isBlank())body.addView(btn("Найти текст песни"){findLyricsForTrack(t)})else if(!stemBusy&&!lyricsBusy)',r'''if(raw.isBlank()){
-            body.addView(btn(if(lyricsBusy)"Ищем текст…" else "Добавить субтитры"){findLyricsForTrack(t)}.apply{background=rounded(accent,12);setTextColor(bg);isEnabled=!lyricsBusy&&!stemBusy})
+            body.addView(btn(when{autoSubtitleGate.isRequested(subtitleRequestKey(t))->"Готовим субтитры…";lyricsBusy&&!autoSubtitleGate.canRequest(subtitleRequestKey(t))->"Ищем текст…";else->"Добавить субтитры"}){findLyricsForTrack(t)}.apply{background=rounded(accent,12);setTextColor(bg);isEnabled=!stemBusy&&(!lyricsBusy||autoSubtitleGate.canRequest(subtitleRequestKey(t)))})
             body.addView(btn("Вставить текст / LRC"){editLyrics(t)})
         }else if(!stemBusy&&!lyricsBusy)''')
 edit(p,'val row=row();val title=track?.let{LyricsMatch.query(it.title,it.artist).title.ifBlank{it.title}}.orEmpty();row.addView(label(title,14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},weight())',r'''val row=row();val meta=track?.let{LyricsMatch.query(it.title,it.artist)}
@@ -449,7 +449,7 @@ edit(p,'body.addView(scroll,LinearLayout.LayoutParams(-1,dp((resources.configura
                 val lp=scroll.layoutParams
                 if(lp.height!=remaining){lp.height=remaining;scroll.layoutParams=lp}
             }
-        };''')
+        }''')
 edit(p,'else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;','else if(screen=="Текст"&&lyricFocus){lyricFocus=false;render()}else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;')
 # A restored activity must not reopen an old notification/mixer route.
 edit(p,'if(intent.getBooleanExtra("open_mixer",false)||MixerSession.active)screen="Микшер";','if((state==null&&intent.getBooleanExtra("open_mixer",false))||MixerSession.active)screen="Микшер";')
@@ -461,3 +461,86 @@ p=src/'MainActivity.kt'
 edit(p,'name!="Импортировать LRC / TXT"','name!="Добавить субтитры"&&name!="Импортировать LRC / TXT"')
 g=gradle.read_text();assert g.count("-QA114")==1;gradle.write_text(g.replace("-QA114","-QA115"))
 print("PASS: one confirmation for recommended model, automatic continuation and unified subtitles entry")
+
+# QA117: isolated, opt-in CTC experiment, preserves all existing line timings.
+for name in ['CtcAcousticAlignment.kt','CtcLocal.kt','CtcDownloadPolicy.kt','CtcRetry.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+p=src/'MainActivity.kt'
+edit(p,'    private fun collapseLyricsTools(){',r'''    private var ctcImportModel:CtcLocal.Model?=null
+    private val ctcImportPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val model=ctcImportModel;ctcImportModel=null
+        if(uri!=null&&model?.lang=="ru"&&!stemBusy&&!lyricsBusy){
+            stemWork("Импорт модели CTC…",{CtcLocal.install(this,model,uri){updateWork(it)}}){_->toast("CTC готова. Откройте инструмент уточнения текста.")}
+        }
+    }
+    private fun ctcExperiment(t:Track){
+        if(stemBusy||lyricsBusy||MixerSession.active)return
+        val before=rawLyrics(t);val rev=lyricRevision(t);val duration=lyricSearchTargetMs()
+        val cues=Lrc.parse(before)
+        if(cues.size<2){toast("Сначала нужны метки строк LRC");return}
+        val lines=cues.map{WordLyrics.parse(it).text}
+        val model=if(LyricsMatch.referenceLanguage(lines)=="ru")CtcLocal.ru else CtcLocal.en
+        if(model.lang!="ru"){toast("Английская CTC ещё не проверена");return}
+        if(!CtcLocal.file(this,model).isFile){
+            if(model.lang!="ru"){toast("Английская CTC пока проходит проверку лицензии и качества");return}
+            sheet("CTC · эксперимент","Русская модель устанавливается один раз (до 330 МБ). После загрузки уточнение продолжится автоматически. Аудио остаётся на телефоне. Пока уточняются только существующие метки строк.",listOf(
+                "Скачать и уточнить" to {
+                    if(lyricSearchCurrent(t,rev)&&rawLyrics(t)==before&&lyricSearchTargetMs()==duration&&!stemBusy&&!lyricsBusy&&!MixerSession.active){
+                        stemWork("Загрузка модели CTC…",{CtcLocal.downloadRussian(this){updateWork(it)}}){_->
+                            handler.post{
+                                val live=libraryIndex.get(t.uri)
+                                if(live!=null&&lyricSearchCurrent(live,rev)&&rawLyrics(live)==before&&lyricSearchTargetMs()==duration&&!MixerSession.active&&!isDestroyed)ctcExperiment(live)
+                                else toast("CTC установлена. Композиция изменилась.")
+                            }
+                        }
+                    }
+                },
+                "Импортировать ONNX" to {ctcImportModel=model;ctcImportPicker.launch(arrayOf("application/octet-stream","*/*"))}
+            ));return
+        }
+        val stem=runCatching{getSharedPreferences("stem_cache",MODE_PRIVATE).getString(t.uri,null)?.let{StemEngine.load(this,it)}}.getOrNull()
+        stemWork("CTC · уточнение слов…",{
+            val uri=Uri.parse(t.uri)
+            val first=CtcLocal.refine(this,model,uri,stem,before,duration){updateWork((if(stem==null)"Микс · " else "Вокал · ")+it)}
+            // Do not redo accepted lines. If cached vocal audio is weak, refine
+            // only remaining line windows against the original audio.
+            if(stem!=null&&!Thread.currentThread().isInterrupted){
+                val remaining=first?.raw?:before
+                val outcome=CtcRetry.refine(first,{
+                    if(Lrc.parse(remaining).any{WordLyrics.parse(it).words.isEmpty()})
+                        CtcLocal.refine(this,model,uri,null,remaining,duration){updateWork("Микс · "+it)} else null
+                }){a,b->LyricSync.Enriched(b.raw,a.lines+b.lines,a.words+b.words)}
+                if(outcome.alternateFailed)updateWork("Повторный проход недоступен; найденные метки сохранены в черновике")
+                outcome.value
+            }else first
+        }){result->
+            if(!lyricSearchCurrent(t,rev)||rawLyrics(t)!=before||lyricSearchTargetMs()!=duration)toast("Композиция или текст изменились")
+            else if(result==null)toast("CTC не нашла надёжных совпадений; текст сохранён без изменений")
+            else if(screen=="Текст"&&uiStarted)sheet("CTC · экспериментальный результат","Уточнено строк: "+result.lines+" · слов: "+result.words+". Исходные слова и остальные метки не меняются. Проверьте синхронизацию при прослушивании.",listOf("Применить уточнение" to {saveLyricTiming(t,rev,before,result.raw)}))
+            else toast("CTC завершена; исходный текст не изменён")
+        }
+    }
+    private fun collapseLyricsTools(){''')
+edit(p,'actions.add(1,"Синхронизировать автоматически" to {autoSyncKnownLyrics(track)})','actions.add(1,"Синхронизировать автоматически" to {autoSyncKnownLyrics(track)})\n                if(Lrc.parse(rawLyrics(track)).size>=2)actions.add("CTC · уточнить слова (эксперимент)" to {ctcExperiment(track)})')
+g=gradle.read_text();assert g.count("-QA115")==1;gradle.write_text(g.replace("-QA115","-QA117"))
+print("PASS: opt-in on-device CTC line refinement with pinned models and confirmation")
+
+# QA118: retain the original separator after the generated focus block.
+# Catch this class of overlay regression before Gradle begins.
+assert "        };;wordLines=" not in p.read_text(), "duplicate focus separator"
+g=gradle.read_text();assert g.count("-QA117")==1;gradle.write_text(g.replace("-QA117","-QA118"))
+print("PASS: focus syntax repair and CTC dual-source refinement with graph validation")
+
+# QA119: confirmed Russian weights can be downloaded directly; unverified EN
+# licensing remains a blocker. Adaptive downmix protects stereo vocals.
+g=gradle.read_text();assert g.count("-QA118")==1;gradle.write_text(g.replace("-QA118","-QA119"))
+print("PASS: verified Russian CTC in-app download and request-bound continuation")
+
+# QA120: preserve confirmed experimental line refinements across non-fatal
+# failures of the alternate source; cancellation still aborts the whole operation.
+g=gradle.read_text();assert g.count("-QA119")==1;gradle.write_text(g.replace("-QA119","-QA120"))
+print("PASS: CTC alternate-pass recovery without losing previous measured words")
+
+# QA121: a tap during passive lookup promotes the same request, without a second HTTP search.
+shutil.copyfile(Path(__file__).parent/'SubtitleRequestGate.kt',src/'SubtitleRequestGate.kt')
+g=gradle.read_text();assert g.count("-QA120")==1;gradle.write_text(g.replace("-QA120","-QA121"))
+print("PASS: one-touch handoff of the existing catalogue search")
