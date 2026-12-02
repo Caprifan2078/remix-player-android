@@ -43,8 +43,7 @@ object LyricsLookup {
     private fun collect(q:LyricsMatch.Query,durationSeconds:Long?,manual:Boolean,budget:LyricRequestPlan.Budget,seed:List<Result> = emptyList(),priorFailure:IOException?=null):SearchResult{
         if(q.title.isBlank())return SearchResult(emptyList(),false)
         val batch=LyricRequestPlan.collect(searchPaths(q,manual),budget,seed,priorFailure,load=::load){rows->
-            if(manual)LyricsMatch.manualStop(q,durationSeconds,candidates(rows))
-            else LyricsMatch.choose(q,durationSeconds,candidates(rows))!=null
+            LyricsMatch.manualStop(q,durationSeconds,candidates(rows))
         }
         return SearchResult(batch.rows,batch.incomplete)
     }
@@ -84,7 +83,7 @@ object LyricsLookup {
                 if(exact!=null){
                     val r=row(JSONObject(exact))
                     if(r!=null){
-                        if(LyricsMatch.choose(q,durationSeconds,candidates(listOf(r)))==0)return AutomaticResult(r,listOf(r))
+                        if(LyricsMatch.manualStop(q,durationSeconds,candidates(listOf(r))))return AutomaticResult(r,listOf(r))
                         seed=listOf(r)
                     }
                 }
@@ -92,7 +91,7 @@ object LyricsLookup {
              catch(e:IOException){failure=e}
         }
         val found=collect(q,durationSeconds,false,budget,seed,failure)
-        val index=if(found.incomplete)null else LyricsMatch.choose(q,durationSeconds,candidates(found.rows))
+        val index=if(found.incomplete||!LyricsMatch.manualStop(q,durationSeconds,candidates(found.rows)))null else LyricsMatch.choose(q,durationSeconds,candidates(found.rows))
         return AutomaticResult(index?.let{found.rows[it]},found.rows,found.incomplete)
     }
     fun fetch(title:String,artist:String,durationSeconds:Long?):String?=automatic(title,artist,durationSeconds).match?.synced

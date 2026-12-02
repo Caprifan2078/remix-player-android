@@ -156,5 +156,10 @@ fun main(){
     check(LyricsMatch.query("ПОШЛАЯ_МОЛЛИ_Песня","Unknown artist").artist.equals("Пошлая Молли",true))
     println("PASS: actual QA99 video filename, stacked remix tags and strict recording identity")
     println("PASS: exact Samsung screenshot filenames and safe cover discovery")
+    val strict=LyricsMatch.Query("Song","Artist")
+    check(!LyricsMatch.manualStop(strict,180,listOf(r("Song","Artist",177))))
+    check(!LyricsMatch.manualStop(strict,180,listOf(r("Song","Artist",182))))
+    check(LyricsMatch.manualStop(strict,180,listOf(r("Song","Artist",181))))
+    check(LyricsMatch.manualStop(strict,180,listOf(r("Song","Artist",177),r("Song","Artist",180))))
     println("PASS: filenames, bilingual aliases, transliteration, alternate search and safe recording matching")
 }

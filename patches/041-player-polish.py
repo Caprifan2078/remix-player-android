@@ -162,7 +162,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                             if(w.start>=0&&w.end in w.start..line.text.length)line.text.substring(w.start,w.end).takeIf{it.isNotBlank()}?.let{LyricSync.MeasuredWord(w.ms,it)}else null
                         }
                     }
-                    return AutoLyricAlignment.align(lines,words,duration)
+                    return AutoLyricAlignment.align(lines,words,duration)?:AutoLyricAlignment.alignPhrases(lines,Lrc.parse(heard).map{cue->AutoLyricAlignment.MeasuredPhrase(cue.ms,WordLyrics.parse(cue).text)},duration)
                 }
                 val first=if(stem!=null)align(stem)else align(null)
                 if(stem!=null&&first?.wordLevel!=true&&!Thread.currentThread().isInterrupted){
@@ -374,7 +374,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                     if(w.start>=0&&w.end in w.start..line.text.length)line.text.substring(w.start,w.end).takeIf{it.isNotBlank()}?.let{LyricSync.MeasuredWord(w.ms,it)}else null
                 }
             }
-                return known?.let{AutoLyricAlignment.align(it,measured,duration)}
+                return known?.let{AutoLyricAlignment.align(it,measured,duration)?:AutoLyricAlignment.alignPhrases(it,Lrc.parse(raw).map{cue->AutoLyricAlignment.MeasuredPhrase(cue.ms,WordLyrics.parse(cue).text)},duration)}
             }
             val first=transcribe(stem)
             val firstAlignment=align(first)
