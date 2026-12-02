@@ -2,6 +2,7 @@ package app.remix.player
 
 import kotlin.math.abs
 fun main(){
+    handoffAndPcmBoundaries()
     check(!AudioPassPolicy.needsEffects(0f,0f,-0f,0f,0f))
     for(i in 0..4){
         val a=FloatArray(5);a[i]=.01f
@@ -47,4 +48,30 @@ fun main(){
     }
     check(AudioPassPolicy.blend(Float.NaN,Float.POSITIVE_INFINITY,.5f)==0f)
     println("PASS: effect bypass, exact offline identity and 100000 linked peak-margin cases")
+}
+
+private fun handoffAndPcmBoundaries(){
+    val h=HeardIntro()
+    h.note("a","b",4000,.8f,true);h.note("a","c",0,0f,false);check(h.take("a","b",0)==null)
+    h.note("a","b",1000,.8f,true);check(h.take("a","b",Long.MAX_VALUE)==null)
+    check(AudioPassPolicy.blend(.5f,-.5f,Float.NaN)==.5f)
+    check(AudioPassPolicy.blend(Float.MAX_VALUE,-Float.MAX_VALUE,.5f)==0f)
+    repeat(10000){i->
+        val p=1000L+i
+        h.note("a","b",p,.2f,true);h.note("a","b",p-100,0f,false);check(h.take("a","b",p-41)==p);check(h.take("a","b",0)==null)
+        h.note("a","b",p,.2f,true);h.note("a","c",0,0f,false);check(h.take("a","b",0)==null)
+        h.note("a","b",p,.2f,true);check(h.take("a","b",p-40)==null)
+    }
+    val rng=kotlin.random.Random(139)
+    repeat(100000){
+        val a=Float.fromBits(rng.nextInt());val b=Float.fromBits(rng.nextInt());val w=Float.fromBits(rng.nextInt())
+        val x=if(a.isFinite())a else 0f;val y=if(b.isFinite())b else 0f
+        val v=AudioPassPolicy.blend(a,b,w);check(v.isFinite())
+        val k=if(w.isNaN())0f else w.coerceIn(0f,1f)
+        val expect=(x.toDouble()+(y.toDouble()-x.toDouble())*k).toFloat()
+        check(abs(v.toDouble()-expect.toDouble())<=maxOf(abs(x.toDouble()),abs(y.toDouble()))*2e-7+1e-40)
+    }
+    val pcm=kotlin.random.Random(140)
+    repeat(100000){val a=pcm.nextFloat()*2-1;val b=pcm.nextFloat()*2-1;val w=pcm.nextFloat();check(AudioPassPolicy.blend(a,b,w).toBits()==(a+(b-a)*w).toBits())}
+    println("PASS: handoff ownership/overflow, 10000 handoff cycles, 100000 finite fuzz cases, 100000 bit-identical normal mixes")
 }
