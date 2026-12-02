@@ -67,6 +67,24 @@ fun autoAlignmentTest(){
         val moved=tie.map{it.copy(ms=it.ms+n)}
         check(AutoLyricAlignment.align(lyrics,moved,20000)?.wordLevel==false)
     }
+    // Real segment onsets are useful even when the recognizer omitted every word mark.
+    val phrases=listOf(
+        AutoLyricAlignment.MeasuredPhrase(500,"intro"),
+        AutoLyricAlignment.MeasuredPhrase(1800,"снова мы"),
+        AutoLyricAlignment.MeasuredPhrase(2600,"вдвоем"),
+        AutoLyricAlignment.MeasuredPhrase(4700,"и снова слышим музыку"))
+    val segmentMatch=AutoLyricAlignment.alignPhrases(lyrics,phrases,10000)?:error("Segment-only fallback lost real line onsets")
+    check(!segmentMatch.wordLevel&&segmentMatch.words==0&&segmentMatch.raw=="[00:01.800]Снова, мы вдвоём!\n[00:04.700]И снова слышим музыку")
+    check(AutoLyricAlignment.alignPhrases(lyrics,phrases.drop(2),10000)==null)
+    check(AutoLyricAlignment.alignPhrases(lyrics,phrases+phrases.map{it.copy(ms=it.ms+10000)},20000)==null)
+    check(AutoLyricAlignment.alignPhrases(lyrics,listOf(AutoLyricAlignment.MeasuredPhrase(1000,"снова мы вдвоем и снова слышим музыку")),10000)==null)
+    check(AutoLyricAlignment.alignPhrases(lyrics,phrases.map{it.copy(ms=1000)},10000)==null)
+    repeat(2000){n->
+        val moved=phrases.map{it.copy(ms=it.ms+n)}
+        val got=AutoLyricAlignment.alignPhrases(lyrics,moved,20000)
+        check(got?.wordLevel==false&&got.raw.startsWith("["+LyricSync.stamp(1800L+n)+"]"))
+    }
+    println("PASS: 2000 segment-only line timings, split phrases, ambiguous chorus and no invented word timestamps")
     println("PASS: 2000 quantized fast-vocal timelines, punctuation, and ambiguous tied-line rejection")
     println("PASS: fast long lines tolerate two internal omissions; no fabricated word timestamps")
     println("PASS: 2000 mixed gap cases, exact timing and ambiguity rejection")

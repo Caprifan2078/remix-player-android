@@ -73,7 +73,7 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
         android.app.AlertDialog.Builder(this).setTitle("Автопоиск текста").setMessage("При открытии пустого текста Remix Player один раз проверит каталог LRCLIB по названию, исполнителю и длительности. Точный текст будет сохранён, остальные совпадения будут предложены внутри плеера. Аудио не отправляется; в фоне поиск не запускается.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->getSharedPreferences("play_options",MODE_PRIVATE).edit().putBoolean("auto_lyrics",true).apply();autoLyricAttempted.clear();render()}.show()
     }
     private fun maybeAutoLyrics(t:Track){
-        if(!autoLyricsEnabled()||lyricsBusy||stemBusy||!uiStarted||rawLyrics(t).isNotBlank())return
+        if(!autoLyricsEnabled()||lyricsBusy||stemBusy||MixerSession.active||!uiStarted||rawLyrics(t).isNotBlank())return
         // Do not permanently mark a track while Media3 is still resolving duration.
         val now=android.os.SystemClock.elapsedRealtime()
         val attemptKey=t.uri+"|"+t.title+"|"+t.artist
@@ -82,7 +82,7 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
         autoLyricAttempted[attemptKey]=now+300_000L
         if(autoLyricAttempted.size>128)autoLyricAttempted.remove(autoLyricAttempted.keys.first())
         val original=libraryIndex.get(t.group)?:t;val revision=lyricRevision(t);val sourceBefore=original.lyrics
-        val seconds=if(MixerSession.active)MixerSession.request?.frames?.div(44100L) else controller?.duration?.takeIf{it>0}?.let{(it*(t.tempoRatio?:1.0)/1000).toLong()}
+        val seconds=controller?.duration?.takeIf{it>0}?.let{kotlin.math.round(it*(t.tempoRatio?:1.0)/1000).toLong()}
         val title=original.title;val artist=original.artist;val sourceId=original.uri;val targetId=t.uri;val ratio=t.tempoRatio
         lyricsBusy=true
         io.execute{val result=runCatching{LyricsLookup.automatic(title,artist,seconds)}
@@ -90,15 +90,17 @@ replace(p,'    private fun editLyrics(t:Track){',r'''    private data class Tagg
                 lyricsBusy=false;val found=result.getOrNull();val target=libraryIndex.get(targetId)
                 // Transient failures may be retried after a short cooldown; never spin on render().
                 if(found==null||found.incomplete)autoLyricAttempted[attemptKey]=android.os.SystemClock.elapsedRealtime()+30_000L
-                if(autoLyricsEnabled()&&found!=null&&target!=null&&lyricSearchCurrent(target,revision)&&rawLyrics(target).isBlank()){
+                if(autoLyricsEnabled()&&!MixerSession.active&&found!=null&&target!=null&&lyricSearchCurrent(target,revision)&&rawLyrics(target).isBlank()){
                     val match=found.match
                     val ms=lyricSearchTargetMs()
                     val raw=match?.synced
                     val advice=match?.let{LyricsMatch.timingAdvice(it.seconds,ms,raw!=null,ratio)}
                     if(raw!=null&&advice!=null&&LyricsMatch.query(title,artist).artist.isNotBlank()&&(advice.kind==LyricsMatch.TimingKind.SAME_LENGTH||advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)){
+                        val oldTarget=target.lyrics
                         target.lyrics=if(advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)TimeStretch.lyrics(raw,advice.ratio!!)else raw
-                        val origin=libraryIndex.get(sourceId);if(origin!=null&&origin.uri!=target.uri&&origin.lyrics==sourceBefore&&origin.lyrics.isBlank())origin.lyrics=raw
-                        save()
+                        val origin=libraryIndex.get(sourceId)?.takeIf{it.uri!=target.uri&&it.lyrics==sourceBefore&&it.lyrics.isBlank()&&advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED}
+                        if(origin!=null)origin.lyrics=raw
+                        if(!saveLibrary(true)){target.lyrics=oldTarget;if(origin!=null)origin.lyrics=sourceBefore;reindex();toast("Не удалось сохранить найденный текст")}
                     }else if(found.suggestions.isNotEmpty()){
                         showLyricSearchResults(target,revision,title,artist,found.suggestions,found.incomplete)
                     }
