@@ -796,3 +796,106 @@ edit(p,'chosen.remove(old);chosen.add(c)','remove(old);add(c)')
 edit(p,'else if(duplicates.isEmpty()&&(c.owned||chosen.none{overlap(c.segment,it.segment)>0}))chosen.add(c)','else if(duplicates.isEmpty()&&(c.owned||chosen.none{overlap(c.segment,it.segment)>0}))add(c)')
 g=gradle.read_text();assert g.count("-QA127")==1;gradle.write_text(g.replace("-QA127","-QA128"))
 print("PASS: indexed Whisper overlap merging with identical duplicate policy")
+
+# QA129: choose the existing model, a confirmed upgrade, or an explicitly
+# accepted weak-model draft. Keep the currently running QA128 branch intact.
+shutil.copyfile(Path(__file__).parent/'SubtitleModelPolicy.kt',src/'SubtitleModelPolicy.kt')
+p=src/'MainActivity.kt'
+edit(p,'    private fun autoSyncKnownLyrics(t:Track){',r'''    private fun autoSyncKnownLyrics(t:Track){
+        if(stemBusy||lyricsBusy||MixerSession.active)return
+        val live=libraryIndex.get(t.uri)?:return
+        val before=rawLyrics(live);val rev=lyricRevision(live)
+        if(before.isBlank()){findLyricsForTrack(live);return}
+        prepareSubtitleModel(live,rev,before){track->runAutoSyncKnownLyrics(track)}
+    }
+    private fun runAutoSyncKnownLyrics(t:Track){''')
+edit(p,r'''        if(!WhisperLocal.available||WhisperLocal.installed(this)==null){
+            prepareSubtitleModel(live,revision,before){track->autoSyncKnownLyrics(track)};return
+        }''',r'''        if(!WhisperLocal.available||WhisperLocal.installed(this)==null){toast("Модель недоступна");return}''')
+edit(p,r'''    private fun recognizeMissingLyrics(t:Track,revision:Any?,knownText:String?=null){
+        if(stemBusy||lyricsBusy||!lyricSearchCurrent(t,revision)||MixerSession.active)return
+        if(!WhisperLocal.available||WhisperLocal.installed(this)==null){
+            prepareSubtitleModel(t,revision,rawLyrics(t)){track->recognizeMissingLyrics(track,lyricRevision(track),knownText)};return
+        }''',r'''    private fun recognizeMissingLyrics(t:Track,revision:Any?,knownText:String?=null){
+        if(stemBusy||lyricsBusy||!lyricSearchCurrent(t,revision)||MixerSession.active)return
+        prepareSubtitleModel(t,revision,rawLyrics(t)){track->runRecognizeMissingLyrics(track,lyricRevision(track),knownText)}
+    }
+    private fun runRecognizeMissingLyrics(t:Track,revision:Any?,knownText:String?){
+        if(stemBusy||lyricsBusy||!lyricSearchCurrent(t,revision)||MixerSession.active)return
+        if(!WhisperLocal.available||WhisperLocal.installed(this)==null){toast("Модель недоступна");return}''')
+edit(p,r'''        if(!WhisperLocal.available){toast("Распознавание недоступно на этом устройстве");return}
+        val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        fun memory()=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
+        val mem=memory()
+        val best=WhisperModelSpec.recommendRussian(mem.availMem,mem.lowMemory,filesDir.usableSpace,null)
+        val actions=mutableListOf<Pair<String,()->Unit>>()''',r'''        if(!WhisperLocal.available){toast("Распознавание недоступно на этом устройстве");return}
+        val duration=lyricSearchTargetMs()
+        if(duration<=0||controller?.currentMediaItem?.mediaId!=t.uri){toast("Дождитесь загрузки текущей композиции");return}
+        fun valid()=lyricSearchCurrent(t,revision)&&rawLyrics(t)==before&&lyricSearchTargetMs()==duration&&!stemBusy&&!lyricsBusy&&!MixerSession.active
+        val am=getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        fun memory()=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
+        val mem=memory();val active=WhisperLocal.installed(this)
+        val choice=SubtitleModelPolicy.choose(active,mem.availMem,mem.lowMemory,filesDir.usableSpace)
+        if(choice.useInstalled){ready(t);return}
+        val best=choice.replacement
+        val actions=mutableListOf<Pair<String,()->Unit>>()''')
+edit(p,'if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before||stemBusy||lyricsBusy||MixerSession.active)return@download','if(!valid())return@download')
+edit(p,'if(live!=null&&lyricSearchCurrent(live,revision)&&rawLyrics(live)==before&&!MixerSession.active&&!isDestroyed)ready(live)','if(live!=null&&valid()&&WhisperLocal.installed(this)?.id==best.id)ready(live)')
+edit(p,r'''        actions.add("Выбрать другую модель" to {whisperModelDialog()})
+        if(before.isNotBlank())actions.add("Оставить текст без синхронизации" to {})
+        sheet("Подготовить ИИ для субтитров",if(best==null)"Недостаточно ресурсов для рекомендованной модели. Можно оставить слова или выбрать другую модель вручную." else "Рекомендуемая модель: "+best.title+". Скачивается один раз; аудио остаётся на телефоне. После загрузки обработка продолжится автоматически. Точность пения не гарантирована.",actions)''',r'''        if(choice.allowDraft&&active!=null)actions.add("Использовать текущую модель · черновик" to {
+            val fresh=memory()
+            if(valid()&&WhisperLocal.installed(this)?.id==active.id&&SubtitleModelPolicy.choose(active,fresh.availMem,fresh.lowMemory,filesDir.usableSpace).allowDraft)ready(t)
+            else toast("Композиция, модель или ресурсы изменились")
+        })
+        actions.add("Выбрать другую модель" to {whisperModelDialog()})
+        if(before.isNotBlank()){
+            actions.add("Разметить строки вручную" to {if(valid())manualWordTiming(t,true)})
+            actions.add("Оставить текст без синхронизации" to {})
+        }
+        val hint=if(choice.allowDraft)"Установленная "+active?.id+" недостаточно точна на русском. " else if(active!=null)"Установленной модели сейчас не хватает свободной памяти. " else ""
+        val message=if(best==null)"Нет подходящей модели с подтверждённым базовым порогом русского. Можно выбрать другой вариант." else "Рекомендуемая модель: "+best.title+". Скачивается один раз, после загрузки обработка продолжится автоматически."
+        sheet("Подготовить ИИ для субтитров",hint+message+"\nАудио остаётся на устройстве. Точность пения не гарантирована.",actions)''')
+g=gradle.read_text();assert g.count("-QA128")==1;gradle.write_text(g.replace("-QA128","-QA129"))
+print("PASS: automatic subtitle model resource preflight and explicit weak-model choice")
+
+# QA130: CTC starts only when eligible windows exist; recover from unavailable
+# isolated audio while retaining measured words from any successful pass.
+p=src/'MainActivity.kt'
+edit(p,r'''        val before=rawLyrics(t);val rev=lyricRevision(t);val duration=lyricSearchTargetMs()
+        val cues=Lrc.parse(before)
+        if(cues.size<2){toast("Сначала нужны метки строк LRC");return}
+        val lines=cues.map{WordLyrics.parse(it).text}
+        val model=if(LyricsMatch.referenceLanguage(lines)=="ru")CtcLocal.ru else CtcLocal.en
+        if(model.lang!="ru"){toast("Английская CTC ещё не проверена");return}
+        if(!CtcLocal.file(this,model).isFile){
+            if(model.lang!="ru"){toast("Английская CTC пока проходит проверку лицензии и качества");return}''',r'''        val before=rawLyrics(t);val rev=lyricRevision(t);val duration=lyricSearchTargetMs()
+        if(!lyricSearchCurrent(t,rev)||controller?.currentMediaItem?.mediaId!=t.uri||duration<=0){toast("Дождитесь загрузки текущей композиции");return}
+        val cues=Lrc.parse(before)
+        if(cues.size<2){toast("Сначала нужны метки строк LRC");return}
+        val lines=cues.map{WordLyrics.parse(it).text}
+        val model=if(LyricsMatch.referenceLanguage(lines)=="ru")CtcLocal.ru else CtcLocal.en
+        if(model.lang!="ru"){toast("Английская CTC ещё не проверена");return}
+        if(!CtcLocal.hasWindows(before,duration,model)){toast("Нет подходящих строк без меток слов. Текущий текст сохранён.");return}
+        if(!CtcLocal.file(this,model).isFile){''')
+edit(p,r'''            val first=CtcLocal.refine(this,model,uri,stem,before,duration){updateWork((if(stem==null)"Микс · " else "Вокал · ")+it)}
+            // Do not redo accepted lines. If cached vocal audio is weak, refine
+            // only remaining line windows against the original audio.
+            if(stem!=null&&!Thread.currentThread().isInterrupted){
+                val remaining=first?.raw?:before
+                val outcome=CtcRetry.refine(first,{
+                    if(Lrc.parse(remaining).any{WordLyrics.parse(it).words.isEmpty()})
+                        CtcLocal.refine(this,model,uri,null,remaining,duration){updateWork("Микс · "+it)} else null
+                }){a,b->LyricSync.Enriched(b.raw,a.lines+b.lines,a.words+b.words)}
+                if(outcome.alternateFailed)updateWork("Повторный проход недоступен; найденные метки сохранены в черновике")
+                outcome.value
+            }else first''',r'''            var first:LyricSync.Enriched?=null
+            NeuralAudioPass.run(
+                primary={CtcLocal.refine(this,model,uri,stem,before,duration){updateWork((if(stem==null)"Микс · " else "Вокал · ")+it)}.also{first=it}},
+                alternate=if(stem!=null)({CtcLocal.refine(this,model,uri,null,first?.raw?:before,duration){updateWork("Микс · "+it)}})else null,
+                sufficient={!CtcLocal.hasWindows(it.raw,duration,model)},
+                choose={a,b->LyricSync.Enriched(b.raw,a.lines+b.lines,a.words+b.words)},
+                onFailure={event->updateWork(if(event==NeuralAudioPass.Event.FIRST_FAILED)"Вокал недоступен · пробуем оригинал" else "Повторный проход недоступен · сохраняем найденные метки")}
+            )''')
+g=gradle.read_text();assert g.count("-QA129")==1;gradle.write_text(g.replace("-QA129","-QA130"))
+print("PASS: preflight CTC windows, skip fully aligned rows and recover from failed vocal input")

@@ -93,10 +93,17 @@ internal object CtcLocal {
         }
         return out.takeIf{it.isNotEmpty()}?.toIntArray()
     }
+    private data class Planned(val window:LyricSync.RefinementWindow,val tokens:List<IntArray>)
+    private fun planned(raw:String,duration:Long,m:Model):List<Planned> =
+        LyricSync.refinementWindows(raw,duration).mapNotNull{window->
+            val tokens=window.words.mapNotNull{ids(it,m)}
+            if(tokens.size==window.words.size)Planned(window,tokens)else null
+        }
+    fun hasWindows(raw:String,duration:Long,m:Model)=planned(raw,duration,m).isNotEmpty()
     fun refine(c:Context,m:Model,uri:Uri,stem:StemEngine.Bundle?,raw:String,duration:Long,status:(String)->Unit):LyricSync.Enriched?{
+        if(Thread.currentThread().isInterrupted)throw InterruptedException()
+        if(!hasWindows(raw,duration,m))return null
         memory(c,m);val model=file(c,m);require(model.isFile&&VerifiedDownload.matches(model,m.sha)){"Импортируйте проверенную модель CTC"}
-        val cues=Lrc.parse(raw);require(cues.size in 2..250&&duration in 1..900_000L){"Нужны существующие метки строк LRC"}
-        require(cues.zipWithNext().all{(a,b)->a.ms<b.ms}){"Неоднозначные метки строк"}
         val tmp=if(stem==null)File.createTempFile("ctc-",".pcm",c.cacheDir)else null
         val measured=ArrayList<LyricSync.MeasuredWord>()
         try{
@@ -105,6 +112,8 @@ internal object CtcLocal {
             require(source.length() in 4..(900L*44100*4)&&source.length()%4==0L)
             val actual=source.length()/4*1000/44100
             require(abs(actual-duration)<=1000){"Длительность PCM не совпадает"}
+            val windows=planned(raw,actual,m)
+            if(windows.isEmpty())return null
             val env=OrtEnvironment.getEnvironment()
             OrtSession.SessionOptions().use{opts->
                 opts.setIntraOpNumThreads(2);opts.setInterOpNumThreads(1);opts.setCPUArenaAllocator(false);opts.setMemoryPatternOptimization(false)
@@ -118,14 +127,10 @@ internal object CtcLocal {
                         require(maskInfo.type==OnnxJavaType.INT64&&maskInfo.shape.size==2){"Несовместимая маска CTC"}
                     }
                     RandomAccessFile(source,"r").use{pcm->
-                        for((i,cue) in cues.withIndex()){
+                        for((i,plan) in windows.withIndex()){
                             if(Thread.currentThread().isInterrupted)throw InterruptedException()
-                            val line=WordLyrics.parse(cue);if(line.words.isNotEmpty())continue
-                            val words=Regex("\\S+").findAll(line.text).map{it.value}.filter{it.any(Char::isLetterOrDigit)}.toList()
-                            if(words.size !in 3..35)continue
-                            val tokenWords=words.mapNotNull{ids(it,m)};if(tokenWords.size!=words.size)continue
-                            val start=cue.ms;val end=minOf(cues.getOrNull(i+1)?.ms?:actual,actual,start+20_000)
-                            if(start<0||end-start !in 300..20_000L)continue
+                            val words=plan.window.words;val tokenWords=plan.tokens
+                            val start=plan.window.start;val end=plan.window.end
                             val beginFrame=start*44100/1000;val endFrame=end*44100/1000
                             val bytes=ByteArray(((endFrame-beginFrame)*4).toInt())
                             pcm.seek(beginFrame*4);pcm.readFully(bytes)
@@ -155,7 +160,7 @@ internal object CtcLocal {
                                     if(times.first()-start<=1500&&times.last()<end&&times.zipWithNext().all{(a,b)->a<b})for(k in words.indices)measured.add(LyricSync.MeasuredWord(times[k],words[k]))
                                 }
                             }
-                            status("CTC · строка "+(i+1)+"/"+cues.size)
+                            status("CTC · строка "+(i+1)+"/"+windows.size)
                         }
                     }
                 }

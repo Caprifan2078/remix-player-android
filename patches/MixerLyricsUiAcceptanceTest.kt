@@ -617,7 +617,26 @@ class MixerLyricsUiAcceptanceTest {
                 clickSheetText("Выбрать: Океан")
                 await("Theme selection or activity recreation failed"){activity()!=null&&activity()!==menu&&prefs.getString("theme",null)=="ocean"}
                 await("Theme recreation lost track"){p.currentMediaItem?.mediaId==mediaId&&p.currentPosition in 1800..3200}
-                main{assertFalse("Changing appearance started playback",p.playWhenReady);assertEquals(AppPalette.find("ocean").bg,activity()!!.window.statusBarColor)}
+                main{
+                    assertFalse("Changing appearance started playback",p.playWhenReady)
+                    val a=activity()?:error("Recreated activity missing")
+                    val content=a.findViewById<android.view.ViewGroup>(android.R.id.content)
+                    val host=content.getChildAt(0) as android.view.ViewGroup
+                    val root=host.getChildAt(0)
+                    val expected=AppPalette.find("ocean").bg
+                    // Target SDK 35 enforces transparent system bars on Android 15.
+                    // Inspect the actual surface under the system bars, not a deprecated property.
+                    val background=root.background as? android.graphics.drawable.ColorDrawable
+                    assertNotNull("Theme root must have an explicit palette background",background)
+                    assertEquals("Visible theme background did not update",expected,background!!.color)
+                    if(android.os.Build.VERSION.SDK_INT<35)assertEquals(expected,a.window.statusBarColor)
+                    if(android.os.Build.VERSION.SDK_INT>=35){
+                        val insets=root.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                        assertNotNull("Edge-to-edge insets were not dispatched",insets)
+                        assertTrue("Header overlaps status bar",root.paddingTop>=insets!!.top)
+                        assertTrue("Transport overlaps navigation bar",root.paddingBottom>=insets.bottom)
+                    }
+                }
                 click("Текст");capture("theme-ocean-karaoke")
                 click("На весь экран")
                 await("Focus mode did not hide the global header"){button("Свернуть")!=null&&activity()?.window?.decorView?.let{views(it).none{v->v.isShown&&v.contentDescription=="Меню навигации"}}==true}

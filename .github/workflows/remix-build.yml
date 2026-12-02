@@ -431,6 +431,18 @@ jobs:
           src="source/$PROJECT/app/src/main/java/app/remix/player"
           kotlinc "$src/WhisperSegments.kt" "source/$PROJECT/tests/OldWhisperSegments.kt" "$src/SubtitleCore.kt" "$src/StemCore.kt" "$src/AnalysisMono.kt" patches/WhisperMergeRegression.kt -include-runtime -d "$tmp/whisper-merge.jar"
           java -Xmx1g -jar "$tmp/whisper-merge.jar"
+      - name: Automatic subtitle model resource selection
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/WhisperModelSpec.kt" patches/SubtitleModelPolicy.kt patches/SubtitleModelPolicyTest.kt -include-runtime -d "$tmp/model-choice.jar"
+          java -jar "$tmp/model-choice.jar"
+      - name: CTC line planning and partial-result preservation
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/LyricSync.kt patches/CtcWindowPlanTest.kt -include-runtime -d "$tmp/ctc-plan.jar"
+          java -jar "$tmp/ctc-plan.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)
