@@ -176,8 +176,10 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                     if(candidate.size!=result.lines||candidateWords<currentWords||(result.wordLevel&&candidateWords!=result.words)){
                         toast("Новые метки не улучшают текущий текст")
                     }else{
-                        val quality=if(result.wordLevel)"Слова: "+result.words else "Строки: "+result.lines+" · отдельных меток слов пока нет"
-                        sheet("Синхронизация готова",quality+". Исходные слова сохранены. Проверьте результат при прослушивании.",listOf("Применить синхронизацию" to {if(lyricSearchTargetMs()==duration)saveLyricTiming(live,revision,before,result.raw)else toast("Композиция изменилась")}))
+                        // User explicitly requested synchronization. Commit measured
+                        // alignment once, with the original revision guard, rather
+                        // than making them confirm the same operation a second time.
+                        saveLyricTiming(live,revision,before,result.raw)
                     }
                 }
             }
@@ -289,7 +291,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                 if(!isDestroyed){
                     lyricsBusy=false
                     val visible=loading.isShowing;loading.dismiss()
-                    if(visible&&lyricSearchCurrent(t,rev)){
+                    if(visible&&uiStarted&&screen=="Текст"&&lyricSearchCurrent(t,rev)){
                         result.onSuccess{found->
                             val rows=found.rows
                             if(rows.isEmpty())sheet("Текст не найден","Попробуйте другое название или исполнителя.",listOf("Изменить запрос" to {manualLyricsSearch(t)}))

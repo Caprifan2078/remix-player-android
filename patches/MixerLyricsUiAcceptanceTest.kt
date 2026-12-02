@@ -526,6 +526,12 @@ class MixerLyricsUiAcceptanceTest {
                     assertTrue(after[1].displayName.toString().contains("Sped Up → Nightcore"))
                     assertNotEquals(SystemMediaControls.buttons(1f,"Оригинал")[0].iconResId,after[0].iconResId)
                 }
+                click("Музыка")
+                main{
+                    val open=views(activity()!!.window.decorView).first{it.isShown&&matchesDescription(it.contentDescription,"Открыть экран воспроизведения")}
+                    assertTrue(open.performClick())
+                }
+                await("Expanded player must show the live effect label"){texts().any{it.isShown&&it.contentDescription=="Текущий эффект"&&it.text.toString()=="Оригинал"}}
                 send(SystemMediaControls.SPEED)
                 await("System speed did not reach playback engine"){p.playbackParameters.speed==1.25f}
                 main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
@@ -533,6 +539,7 @@ class MixerLyricsUiAcceptanceTest {
                 await("System effect did not reach playback engine"){Presets.active.name=="Оригинал"&&p.playbackParameters.speed==1f}
                 send(SystemMediaControls.EFFECT)
                 await("Sped Up did not reach playback engine"){Presets.active.name=="Sped Up"&&p.playbackParameters.speed==Presets.active.speed}
+                await("Notification effect did not reach visible player"){texts().any{it.isShown&&it.contentDescription=="Текущий эффект"&&it.text.toString()=="Sped Up"}}
                 main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
             }finally{main{Presets.active=original;p.playbackParameters=androidx.media3.common.PlaybackParameters(speed,pitch)}}
         }

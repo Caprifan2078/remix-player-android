@@ -251,7 +251,14 @@ p=src/'MainActivity.kt'
 edit(p,'                "Определить песню по звуку (AudD)" to {identifyOnline()},\n','')
 # Keep the mini-player in sync with the real service preset even when a
 # notification or home widget initiated the change.
-edit(p,'            val artist=meta?.artist.orEmpty()','            val artist=listOf(meta?.artist.orEmpty(),Presets.active.name.takeUnless{it=="Оригинал"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")')
+# The compact player already reads the real effect in patch 049.
+# Add the same live read to the expanded player; do not rebuild its artwork.
+edit(p,'    private fun updateTransportLayout(){','    private var nowEffectLabel:TextView?=null\n    private fun updateTransportLayout(){')
+edit(p,'        libraryPlaybackRefresh?.invoke()','        libraryPlaybackRefresh?.invoke()\n        if(screen=="Плеер")nowEffectLabel?.let{setTextChanged(it,Presets.active.name)}')
+edit(p,'        names.addView(label(t.artist,14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})',r'''        names.addView(label(t.artist,14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+        val activeEffect=label(Presets.active.name,12,accent).apply{maxLines=1;contentDescription="Текущий эффект"}
+        nowEffectLabel=activeEffect
+        names.addView(activeEffect)''')
 # A background draft must never pop a search dialog over the effects screen.
 edit(p,'}else if(found.suggestions.isNotEmpty()){','}else if(found.suggestions.isNotEmpty()&&uiStarted&&screen=="Текст"){')
 print("PASS: single lyrics lookup entry, track-bound transcription completion and live mini-player effect label")
@@ -259,5 +266,5 @@ print("PASS: single lyrics lookup entry, track-bound transcription completion an
 # QA101: give audio playback more scheduling headroom while Whisper runs.
 # The audio engine and inference remain independent; do not pause or seek music.
 p=src/'WhisperLocal.kt'
-edit(p,'availableProcessors().coerceIn(1,4),beam,','availableProcessors().coerceIn(1,2),beam,')
+edit(p,'whisperWorkerCount(c),beam,','whisperWorkerCount(c).coerceAtMost(if(c.getSystemService(android.media.AudioManager::class.java)?.isMusicActive==true)2 else 4),beam,')
 print("PASS: conservative PCM buffering and bounded Whisper CPU contention")
