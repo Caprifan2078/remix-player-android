@@ -86,14 +86,23 @@ internal object LyricsMatch {
         }
     }
     fun artistPlaylistLabels(names:List<String>):Map<String,String>{
-        return names.filter{artistPlaylistKey(it).isNotBlank()}.groupBy(::artistPlaylistKey).mapValues{(_,aliases)->
-            // Prefer a spelling already present in the library; use stable tie breakers.
-            aliases.groupingBy{it.trim()}.eachCount().entries.sortedWith(
-                compareByDescending<Map.Entry<String,Int>>{it.value}
-                    .thenByDescending{it.key.contains(' ')}
-                    .thenByDescending{it.key.firstOrNull()?.isUpperCase()==true}
-                    .thenBy{it.key.lowercase(Locale.ROOT)}.thenBy{it.key}
-            ).first().key
+        val keys=HashMap<String,String>()
+        val counts=linkedMapOf<String,MutableMap<String,Int>>()
+        for((i,name) in names.withIndex()){
+            if(i%256==0&&Thread.currentThread().isInterrupted)throw InterruptedException()
+            val key=keys.getOrPut(name){artistPlaylistKey(name)}
+            if(key.isBlank())continue
+            val aliases=counts.getOrPut(key){HashMap()}
+            val label=name.trim()
+            aliases[label]=(aliases[label]?:0)+1
+        }
+        val order=compareByDescending<Map.Entry<String,Int>>{it.value}
+            .thenByDescending{it.key.contains(' ')}
+            .thenByDescending{it.key.firstOrNull()?.isUpperCase()==true}
+            .thenBy{it.key.lowercase(Locale.ROOT)}.thenBy{it.key}
+        return counts.mapValues{(_,aliases)->
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            aliases.entries.minWithOrNull(order)!!.key
         }
     }
     private fun artistKey(s:String):String{

@@ -1051,3 +1051,6 @@ g=gradle.read_text();assert g.count("-QA135")==1;gradle.write_text(g.replace("-Q
 
 # QA137: network search completion and cancellation boundary fixes.
 g=gradle.read_text();assert g.count("-QA136")==1;gradle.write_text(g.replace("-QA136","-QA137"))
+
+# QA138: single-pass artist alias counts and interruptible grouping.
+g=gradle.read_text();assert g.count("-QA137")==1;gradle.write_text(g.replace("-QA137","-QA138"))

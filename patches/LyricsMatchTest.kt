@@ -1,5 +1,6 @@
 package app.remix.player
 fun main(){
+    artistAliasIndexRegression()
     bilingualOriginalDiscovery()
     fun r(title:String,artist:String,sec:Long=200,synced:Boolean=true)=LyricsMatch.Candidate(title,artist,sec,synced)
     val q=LyricsMatch.query("t.A.T.u. - Нас не догонят [muzfone.com].mp3","Неизвестный исполнитель")
@@ -187,4 +188,28 @@ private fun bilingualOriginalDiscovery(){
         check(p.any{it=="search?track_name=kukushka $n&artist_name=kino"}){p}
     }
     println("PASS: bilingual original discovery for RU/EN remixes; 2000 bounded plans")
+}
+
+private fun artistAliasIndexRegression(){
+    fun old(names:List<String>):Map<String,String> =
+        names.filter{LyricsMatch.artistPlaylistKey(it).isNotBlank()}.groupBy(LyricsMatch::artistPlaylistKey).mapValues{(_,aliases)->
+            aliases.groupingBy{it.trim()}.eachCount().entries.sortedWith(
+                compareByDescending<Map.Entry<String,Int>>{it.value}
+                    .thenByDescending{it.key.contains(' ')}
+                    .thenByDescending{it.key.firstOrNull()?.isUpperCase()==true}
+                    .thenBy{it.key.lowercase(java.util.Locale.ROOT)}.thenBy{it.key}
+            ).first().key
+        }
+    val rng=kotlin.random.Random(138)
+    val names=listOf("Bad Curt","badCurt","Бэд Кёрт","BAD-CURT","Кино","Kino","Виктор Цой","Viktor Tsoy","Queen","Queens","Mika","Myka","Тату","Tatu","t.A.T.u.","  Queen  ","Unknown Artist","Без исполнителя","","音楽","Straße","İstanbul","A B","AB","a b","A-B")
+    repeat(2000){i->
+        val sample=List(rng.nextInt(0,200)){if(i%3==0)names.random(rng)+" "+rng.nextInt(8) else names.random(rng)}
+        val expected=old(sample)
+        check(expected.entries.toList()==LyricsMatch.artistPlaylistLabels(sample).entries.toList())
+        check(expected==LyricsMatch.artistPlaylistLabels(sample.reversed()))
+    }
+    val big=List(60000){names[it%names.size]}
+    check(old(big)==LyricsMatch.artistPlaylistLabels(big))
+    try{Thread.currentThread().interrupt();check(runCatching{LyricsMatch.artistPlaylistLabels(big)}.exceptionOrNull() is InterruptedException)}finally{Thread.interrupted()}
+    println("PASS: 2000 alias maps and stable ordering, 60000 repeated artists, cancellation")
 }
