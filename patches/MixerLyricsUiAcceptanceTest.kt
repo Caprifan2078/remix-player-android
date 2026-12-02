@@ -903,6 +903,9 @@ class MixerLyricsUiAcceptanceTest {
             fun tools()=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.contentDescription=="Инструменты текста"}}
             await("Lyrics tools not visible"){tools()!=null}
             main{assertTrue(tools()!!.performClick())}
+            val menu=inst.uiAutomation.rootInActiveWindow
+            val oldSearch=menu?.findAccessibilityNodeInfosByText("Найти синхронный текст (онлайн)").orEmpty()
+            assertFalse("Redundant legacy search must be absent",oldSearch.any{it.isVisibleToUser})
             clickSheetText("Найти по названию и исполнителю…")
             fun hasText(value:String,field:Boolean=false):Boolean=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(value)?.any{
                 it.isVisibleToUser&&it.text?.toString()==value&&(!field||it.className?.toString()=="android.widget.EditText")
