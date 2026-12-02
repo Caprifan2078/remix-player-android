@@ -495,7 +495,7 @@ jobs:
         run: |
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
-          kotlinc patches/AudioPassPolicy.kt patches/AudioPassPolicyTest.kt -include-runtime -d "$tmp/audio-pass.jar"
+          kotlinc patches/AudioPassPolicy.kt patches/HandoffGuard.kt patches/AudioPassPolicyTest.kt -include-runtime -d "$tmp/audio-pass.jar"
           java -jar "$tmp/audio-pass.jar"
       - name: Widget appearance and contrast regression
         run: |
