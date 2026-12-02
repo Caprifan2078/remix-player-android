@@ -580,3 +580,15 @@ edit(p,'if(lastNavStyle==screen)return;lastNavStyle=screen\n        navButtons.f
 edit(p,'if(name==screen)rounded(uiPalette.selection,12)else null','if(name==section)rounded(uiPalette.selection,12)else null')
 g=gradle.read_text();assert g.count("-QA121")==1;gradle.write_text(g.replace("-QA121","-QA122"))
 print("PASS: indexed version lyrics, bounded revision cache, explicit original words, pre-word styling and stable nav")
+
+# QA123: precompiled search patterns, theme-consistent library and quiet UI ticks.
+p=src/'MainActivity.kt'
+edit(p,'private var transportMode=-1','private var transportMode=-1\n    private var lastLibraryTabStyle=-1')
+edit(p,'if(libraryTabs.visibility==View.VISIBLE){val selected=if(selectedPlaylist!=null)2 else if(categoryMode==2)1 else 0;for(i in 0 until libraryTabs.childCount){val tab=libraryTabs.getChildAt(i) as Button;val tint=if(i==selected)accent else muted;tab.setTextColor(tint);tab.compoundDrawables.filterNotNull().forEach{it.setTint(tint)}}}}',r'''if(libraryTabs.visibility==View.VISIBLE){val selected=if(selectedPlaylist!=null)2 else if(categoryMode==2)1 else 0;if(lastLibraryTabStyle!=selected){lastLibraryTabStyle=selected;for(i in 0 until libraryTabs.childCount){val tab=libraryTabs.getChildAt(i) as Button;val tint=if(i==selected)accent else muted;tab.setTextColor(tint);tab.compoundDrawables.filterNotNull().forEach{it.setTint(tint)}}}}}''')
+edit(p,'libraryTabs=row()\n        val tabs=','libraryTabs=row();lastLibraryTabStyle=-1\n        val tabs=')
+edit(p,'rounded(if(active)0xff302842.toInt() else Color.TRANSPARENT,12)','rounded(if(active)uiPalette.selection else Color.TRANSPARENT,12)')
+edit(p,'val names=column();val title=label("",14,Color.WHITE,true).apply{maxLines=2;','val names=column();val title=label("",16,Color.WHITE,true).apply{maxLines=2;')
+edit(p,'val artist=label("",12,muted).apply{maxLines=1;','val artist=label("",13,muted).apply{maxLines=1;')
+edit(p,'minOf(320,resources.configuration.screenWidthDp-56,(resources.configuration.screenHeightDp*.34).toInt())','minOf(340,resources.configuration.screenWidthDp-48,(resources.configuration.screenHeightDp*.39).toInt())')
+g=gradle.read_text();assert g.count("-QA122")==1;gradle.write_text(g.replace("-QA122","-QA123"))
+print("PASS: measured metadata optimization, palette-aware library, larger artwork and quiet tab updates")

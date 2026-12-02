@@ -607,8 +607,11 @@ class MixerLyricsUiAcceptanceTest {
             fixture { p->
                 click("Музыка")
                 var mediaId="";main{mediaId=p.currentMediaItem!!.mediaId;p.seekTo(2400)}
-                val menu=activity()?:error("No activity")
-                main{assertTrue(views(menu.window.decorView).first{it.isShown&&it.contentDescription=="Меню навигации"}.performClick())}
+                lateinit var menu:MainActivity
+                main{
+                    menu=activity()?:error("No activity")
+                    assertTrue(views(menu.window.decorView).first{it.isShown&&it.contentDescription=="Меню навигации"}.performClick())
+                }
                 click("Оформление приложения")
                 capture("themes-chooser")
                 clickSheetText("Выбрать: Океан")
