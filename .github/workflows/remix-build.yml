@@ -458,6 +458,14 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/LyricsMatch.kt patches/LibrarySearch.kt patches/OldLibrarySearch.kt patches/LibrarySearchLazyTest.kt -include-runtime -d "$tmp/lazy-search.jar"
           java -Xmx1g -jar "$tmp/lazy-search.jar"
+      - name: Background library search cancellation and stale results
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/LatestSearchGate.kt patches/LatestSearchGateTest.kt -include-runtime -d "$tmp/search-gate.jar"
+          java -jar "$tmp/search-gate.jar"
+          kotlinc patches/LibrarySearch.kt patches/LyricsMatch.kt patches/LibraryCancellationTest.kt -include-runtime -d "$tmp/search-cancel.jar"
+          java -jar "$tmp/search-cancel.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)
