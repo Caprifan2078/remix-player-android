@@ -60,6 +60,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--model",choices=MODELS)
+    p.add_argument("--feature-dim",type=int,choices=(64,80),help="Diagnostic override; GigaAM v3 expects 64 mel bins")
     p.add_argument("--model-dir",type=pathlib.Path)
     p.add_argument("--sha256-json",type=pathlib.Path)
     p.add_argument("--fixtures",type=pathlib.Path)
@@ -74,6 +75,7 @@ def main():
     import numpy as np
     import sherpa_onnx
     enc,dec,join,kind=MODELS[args.model]
+    feature_dim=args.feature_dim or (64 if args.model.startswith("gigaam") else 80)
     names=[enc,dec,join,"tokens.txt"]
     pins=json.loads(args.sha256_json.read_text())
     verify(args.model_dir,pins,names)
@@ -82,7 +84,7 @@ def main():
         encoder=str(args.model_dir/enc), decoder=str(args.model_dir/dec),
         joiner=str(args.model_dir/join), tokens=str(args.model_dir/"tokens.txt"),
         model_type=kind, num_threads=2, provider="cpu", decoding_method="greedy_search",
-        sample_rate=16000, feature_dim=80)
+        sample_rate=16000, feature_dim=feature_dim)
     load_ms=round((time.perf_counter()-start)*1000)
     rows=[]
     for name,ref in list(CASES.items())+[("silence","")]:
@@ -111,7 +113,7 @@ def main():
             "hostPeakRssKiB":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
         rows.append(row)
         print(json.dumps(row,ensure_ascii=False),flush=True)
-    summary={"model":args.model,"runtime":"host CPU, not Android","modelHashes":{n:pins[n] for n in names},
+    summary={"model":args.model,"featureDim":feature_dim,"runtime":"host CPU, not Android","modelHashes":{n:pins[n] for n in names},
         "modelBytes":sum((args.model_dir/n).stat().st_size for n in names),"loadMs":load_ms,
         "developmentWer":sum(x["edits"] for x in rows[:2])/sum(x["words"] for x in rows[:2]),
         "independentWer":sum(x["edits"] for x in rows[2:4])/sum(x["words"] for x in rows[2:4]),
