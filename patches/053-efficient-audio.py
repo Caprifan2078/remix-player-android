@@ -858,3 +858,44 @@ edit(p,r'''        actions.add("Выбрать другую модель" to {wh
         sheet("Подготовить ИИ для субтитров",hint+message+"\nАудио остаётся на устройстве. Точность пения не гарантирована.",actions)''')
 g=gradle.read_text();assert g.count("-QA128")==1;gradle.write_text(g.replace("-QA128","-QA129"))
 print("PASS: automatic subtitle model resource preflight and explicit weak-model choice")
+
+# QA130: CTC starts only when eligible windows exist; recover from unavailable
+# isolated audio while retaining measured words from any successful pass.
+p=src/'MainActivity.kt'
+edit(p,r'''        val before=rawLyrics(t);val rev=lyricRevision(t);val duration=lyricSearchTargetMs()
+        val cues=Lrc.parse(before)
+        if(cues.size<2){toast("Сначала нужны метки строк LRC");return}
+        val lines=cues.map{WordLyrics.parse(it).text}
+        val model=if(LyricsMatch.referenceLanguage(lines)=="ru")CtcLocal.ru else CtcLocal.en
+        if(model.lang!="ru"){toast("Английская CTC ещё не проверена");return}
+        if(!CtcLocal.file(this,model).isFile){
+            if(model.lang!="ru"){toast("Английская CTC пока проходит проверку лицензии и качества");return}''',r'''        val before=rawLyrics(t);val rev=lyricRevision(t);val duration=lyricSearchTargetMs()
+        if(!lyricSearchCurrent(t,rev)||controller?.currentMediaItem?.mediaId!=t.uri||duration<=0){toast("Дождитесь загрузки текущей композиции");return}
+        val cues=Lrc.parse(before)
+        if(cues.size<2){toast("Сначала нужны метки строк LRC");return}
+        val lines=cues.map{WordLyrics.parse(it).text}
+        val model=if(LyricsMatch.referenceLanguage(lines)=="ru")CtcLocal.ru else CtcLocal.en
+        if(model.lang!="ru"){toast("Английская CTC ещё не проверена");return}
+        if(!CtcLocal.hasWindows(before,duration,model)){toast("Нет подходящих строк без меток слов. Текущий текст сохранён.");return}
+        if(!CtcLocal.file(this,model).isFile){''')
+edit(p,r'''            val first=CtcLocal.refine(this,model,uri,stem,before,duration){updateWork((if(stem==null)"Микс · " else "Вокал · ")+it)}
+            // Do not redo accepted lines. If cached vocal audio is weak, refine
+            // only remaining line windows against the original audio.
+            if(stem!=null&&!Thread.currentThread().isInterrupted){
+                val remaining=first?.raw?:before
+                val outcome=CtcRetry.refine(first,{
+                    if(Lrc.parse(remaining).any{WordLyrics.parse(it).words.isEmpty()})
+                        CtcLocal.refine(this,model,uri,null,remaining,duration){updateWork("Микс · "+it)} else null
+                }){a,b->LyricSync.Enriched(b.raw,a.lines+b.lines,a.words+b.words)}
+                if(outcome.alternateFailed)updateWork("Повторный проход недоступен; найденные метки сохранены в черновике")
+                outcome.value
+            }else first''',r'''            var first:LyricSync.Enriched?=null
+            NeuralAudioPass.run(
+                primary={CtcLocal.refine(this,model,uri,stem,before,duration){updateWork((if(stem==null)"Микс · " else "Вокал · ")+it)}.also{first=it}},
+                alternate=if(stem!=null)({CtcLocal.refine(this,model,uri,null,first?.raw?:before,duration){updateWork("Микс · "+it)}})else null,
+                sufficient={!CtcLocal.hasWindows(it.raw,duration,model)},
+                choose={a,b->LyricSync.Enriched(b.raw,a.lines+b.lines,a.words+b.words)},
+                onFailure={event->updateWork(if(event==NeuralAudioPass.Event.FIRST_FAILED)"Вокал недоступен · пробуем оригинал" else "Повторный проход недоступен · сохраняем найденные метки")}
+            )''')
+g=gradle.read_text();assert g.count("-QA129")==1;gradle.write_text(g.replace("-QA129","-QA130"))
+print("PASS: preflight CTC windows, skip fully aligned rows and recover from failed vocal input")

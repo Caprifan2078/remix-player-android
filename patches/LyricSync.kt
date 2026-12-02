@@ -94,12 +94,9 @@ internal object LyricSync {
     data class MeasuredWord(val ms:Long,val text:String)
     data class Enriched(val raw:String,val lines:Int,val words:Int)
     private fun key(text:String)=punctuation.replace(text.lowercase(Locale.ROOT).replace('ё','е'),"")
-    /** Exact, unique complete word sequences inside existing LRC line windows only.
-     * Unmatched lines and already timed lines remain byte-for-byte unchanged. */
-    fun enrich(reference:String,measured:List<MeasuredWord>):Enriched?{
-        if(reference.length>200_000||measured.size !in 1..20_000||offsetTag.findAll(reference).any{it.groupValues[1].toLongOrNull()!=0L})return null
-        val source=reference.split('\n').toMutableList()
-        data class Cue(val index:Int,val ms:Long,val text:String)
+    private data class Cue(val index:Int,val ms:Long,val text:String)
+    private fun refinementCues(reference:String,source:List<String>):List<Cue>?{
+        if(reference.length>200_000||offsetTag.findAll(reference).any{it.groupValues[1].toLongOrNull()!=0L})return null
         val cues=ArrayList<Cue>()
         for(i in source.indices){val line=source[i];val tag=lineTag.find(line)?:continue;if(tag.range.first!=0)continue
             val rest=line.substring(tag.range.last+1)
@@ -108,7 +105,29 @@ internal object LyricSync {
             if(cues.lastOrNull()?.let{it.ms>=ms}==true)return null
             cues.add(Cue(i,ms,rest))
         }
-        if(cues.isEmpty()||cues.size>1000)return null
+        return cues.takeIf{it.size in 1..1000}
+    }
+    data class RefinementWindow(val start:Long,val end:Long,val words:List<String>)
+    /** Plan only rows that can actually be enriched, before opening a heavy model. */
+    fun refinementWindows(reference:String,duration:Long):List<RefinementWindow>{
+        if(reference.length>200_000||duration !in 1..900_000L)return emptyList()
+        val cues=refinementCues(reference,reference.split('\n'))?:return emptyList()
+        if(cues.size !in 2..250)return emptyList()
+        return cues.mapIndexedNotNull{i,cue->
+            if(wordTag.containsMatchIn(cue.text))return@mapIndexedNotNull null
+            val words=tokens.findAll(cue.text).map{it.value}.filter{key(it).isNotEmpty()}.toList()
+            if(words.size !in 3..35)return@mapIndexedNotNull null
+            val end=minOf(cues.getOrNull(i+1)?.ms?:duration,duration,cue.ms+20_000)
+            if(end-cue.ms !in 300..20_000L)return@mapIndexedNotNull null
+            RefinementWindow(cue.ms,end,words)
+        }
+    }
+    /** Exact, unique complete word sequences inside existing LRC line windows only.
+     * Unmatched lines and already timed lines remain byte-for-byte unchanged. */
+    fun enrich(reference:String,measured:List<MeasuredWord>):Enriched?{
+        if(reference.length>200_000||measured.size !in 1..20_000)return null
+        val source=reference.split('\n').toMutableList()
+        val cues=refinementCues(reference,source)?:return null
         val sorted=measured.filter{it.ms in 0..MAX_MS}.sortedBy{it.ms}
         val keys=sorted.map{key(it.text)}
         var changed=0;var wordsChanged=0;var cursor=0
