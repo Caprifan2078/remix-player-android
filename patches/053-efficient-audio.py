@@ -1057,3 +1057,6 @@ g=gradle.read_text();assert g.count("-QA137")==1;gradle.write_text(g.replace("-Q
 
 # QA139: finite PCM blending and strict heard-intro pair ownership.
 g=gradle.read_text();assert g.count("-QA138")==1;gradle.write_text(g.replace("-QA138","-QA139"))
+
+# QA140: cancellation-safe neural fallback and explicit incomplete-result failures.
+g=gradle.read_text();assert g.count("-QA139")==1;gradle.write_text(g.replace("-QA139","-QA140"))
