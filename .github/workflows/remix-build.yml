@@ -96,6 +96,18 @@ jobs:
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
           test -f "source/$PROJECT/app/build.gradle.kts"
+      - name: Archive generated Android source for reproducible review
+        uses: actions/upload-artifact@v4
+        with:
+          name: Generated-Android-source
+          path: |
+            source/RemixPlayer_v0.66/app/src/main/java/
+            source/RemixPlayer_v0.66/app/src/main/res/
+            source/RemixPlayer_v0.66/app/src/androidTest/java/
+            source/RemixPlayer_v0.66/app/src/main/AndroidManifest.xml
+            source/RemixPlayer_v0.66/app/build.gradle.kts
+          retention-days: 7
+          if-no-files-found: error
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -361,6 +373,12 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/CtcDownloadPolicy.kt patches/CtcDownloadPolicyTest.kt -include-runtime -d "$tmp/download.jar"
           java -jar "$tmp/download.jar"
+      - name: CTC alternate-pass recovery and cancellation
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/CtcRetry.kt patches/CtcRetryTest.kt -include-runtime -d "$tmp/retry.jar"
+          java -jar "$tmp/retry.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)

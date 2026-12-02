@@ -463,7 +463,7 @@ g=gradle.read_text();assert g.count("-QA114")==1;gradle.write_text(g.replace("-Q
 print("PASS: one confirmation for recommended model, automatic continuation and unified subtitles entry")
 
 # QA117: isolated, opt-in CTC experiment, preserves all existing line timings.
-for name in ['CtcAcousticAlignment.kt','CtcLocal.kt','CtcDownloadPolicy.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
+for name in ['CtcAcousticAlignment.kt','CtcLocal.kt','CtcDownloadPolicy.kt','CtcRetry.kt']:shutil.copyfile(Path(__file__).parent/name,src/name)
 p=src/'MainActivity.kt'
 edit(p,'    private fun collapseLyricsTools(){',r'''    private var ctcImportModel:CtcLocal.Model?=null
     private val ctcImportPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -505,9 +505,12 @@ edit(p,'    private fun collapseLyricsTools(){',r'''    private var ctcImportMod
             // only remaining line windows against the original audio.
             if(stem!=null&&!Thread.currentThread().isInterrupted){
                 val remaining=first?.raw?:before
-                val second=if(Lrc.parse(remaining).any{WordLyrics.parse(it).words.isEmpty()})
-                    CtcLocal.refine(this,model,uri,null,remaining,duration){updateWork("Микс · "+it)} else null
-                when{first==null->second;second==null->first;else->LyricSync.Enriched(second.raw,first.lines+second.lines,first.words+second.words)}
+                val outcome=CtcRetry.refine(first,{
+                    if(Lrc.parse(remaining).any{WordLyrics.parse(it).words.isEmpty()})
+                        CtcLocal.refine(this,model,uri,null,remaining,duration){updateWork("Микс · "+it)} else null
+                }){a,b->LyricSync.Enriched(b.raw,a.lines+b.lines,a.words+b.words)}
+                if(outcome.alternateFailed)updateWork("Повторный проход недоступен; найденные метки сохранены в черновике")
+                outcome.value
             }else first
         }){result->
             if(!lyricSearchCurrent(t,rev)||rawLyrics(t)!=before||lyricSearchTargetMs()!=duration)toast("Композиция или текст изменились")
@@ -531,3 +534,8 @@ print("PASS: focus syntax repair and CTC dual-source refinement with graph valid
 # licensing remains a blocker. Adaptive downmix protects stereo vocals.
 g=gradle.read_text();assert g.count("-QA118")==1;gradle.write_text(g.replace("-QA118","-QA119"))
 print("PASS: verified Russian CTC in-app download and request-bound continuation")
+
+# QA120: preserve confirmed experimental line refinements across non-fatal
+# failures of the alternate source; cancellation still aborts the whole operation.
+g=gradle.read_text();assert g.count("-QA119")==1;gradle.write_text(g.replace("-QA119","-QA120"))
+print("PASS: CTC alternate-pass recovery without losing previous measured words")
