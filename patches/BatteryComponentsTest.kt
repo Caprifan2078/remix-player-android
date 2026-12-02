@@ -22,6 +22,10 @@ fun main(){
     check(b.combine(emptyList()).compact()=="—%")
     check(b.combine(listOf(s(b.RIGHT,93))).compact()=="Л —% · П 93% · К —%")
     check(b.combine(listOf(s(b.LEFT,93),s(b.RIGHT,93))).compact()=="Л 93% · П 93% · К —%")
+    check(b.retain("device-a",120000,"device-a",90000))
+    check(!b.retain("device-a",120000,"device-a",120000))
+    check(!b.retain("device-a",120000,"device-b",90000))
+    check(!b.retain(null,120000,"device-a",90000))
     repeat(1000){n->check(b.combine(listOf(s(b.LEFT,91),s(b.MAIN,43),s(b.RIGHT,82)).shuffled(kotlin.random.Random(n)))==full)}
     println("PASS: named battery components, missing/duplicate values, single battery and 1000 reordered readings")
 }

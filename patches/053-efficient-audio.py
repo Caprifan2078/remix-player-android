@@ -214,7 +214,7 @@ edit(p,'    private var pendingAudioOutput=false',r'''    private var batteryAsk
         }
         if(!force&&now<nextBatteryRead)return false
         val device=HeadphoneBattery.activeDevice(this)?:return false
-        nextBatteryRead=now+120000
+        nextBatteryRead=now+90000
         HeadphoneBattery.read(this,device){if(!isDestroyed)refreshOutputChips()}
         return true
     }

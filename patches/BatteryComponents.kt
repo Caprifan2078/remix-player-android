@@ -11,6 +11,8 @@ internal object BatteryComponents {
         fun compact():String=if(split)"Л "+format(left)+" · П "+format(right)+" · К "+format(case) else format(single)
         fun known()=listOf(single,left,right,case).any{it!=null}
     }
+    // A cached measurement belongs only to its own device and expires normally.
+    fun retain(measuredDevice:String?,expires:Long,requestedDevice:String,now:Long)=measuredDevice!=null&&measuredDevice==requestedDevice&&now<expires
     fun format(p:Int?)=p?.takeIf{it in 0..100}?.let{"$it%"}?:"—%"
     fun description(bytes:ByteArray):Int?{
         if(bytes.size!=7||(bytes[4].toInt() and 255)!=1)return null

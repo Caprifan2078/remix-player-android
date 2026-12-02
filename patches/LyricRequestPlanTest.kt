@@ -23,7 +23,12 @@ fun main(){
     check(runCatching{LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(cancelled={cancelled}),load={_,_->cancelled=true;listOf(1)},stop={false})}.exceptionOrNull() is InterruptedException)
     // A user cancellation during a failing HTTP read must not return partial results.
     cancelled=false
-    check(runCatching{LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(cancelled={cancelled}),seed=listOf(9),load={_,_->cancelled=true;throw IOException("socket closed")},stop={false})}.exceptionOrNull() is InterruptedException)
+    check(runCatching{LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(cancelled={cancelled}),seed=listOf(9),load={_,_->cancelled=true;throw LyricRequestPlan.HttpFailure(429)},stop={false})}.exceptionOrNull() is InterruptedException)
+    repeat(1000){
+        var stopped=false
+        val error=runCatching{LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(cancelled={stopped}),seed=listOf(9),load={_,_->stopped=true;throw LyricRequestPlan.HttpFailure(429)},stop={false})}.exceptionOrNull()
+        check(error is InterruptedException)
+    }
     val early=LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(),load={p,_->if(p=="a")listOf(1)else error("extra request")},stop={it.isNotEmpty()})
     check(early.rows==listOf(1)&&!early.incomplete)
     check(collect{_,_->emptyList()}.let{it.rows.isEmpty()&&!it.incomplete})
