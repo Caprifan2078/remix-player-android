@@ -610,11 +610,18 @@ class MixerLyricsUiAcceptanceTest {
                 val menu=activity()?:error("No activity")
                 main{assertTrue(views(menu.window.decorView).first{it.isShown&&it.contentDescription=="Меню навигации"}.performClick())}
                 click("Оформление приложения")
+                capture("themes-chooser")
                 clickSheetText("Выбрать: Океан")
                 await("Theme selection or activity recreation failed"){activity()!=null&&activity()!==menu&&prefs.getString("theme",null)=="ocean"}
                 await("Theme recreation lost track"){p.currentMediaItem?.mediaId==mediaId&&p.currentPosition in 1800..3200}
                 main{assertFalse("Changing appearance started playback",p.playWhenReady);assertEquals(AppPalette.find("ocean").bg,activity()!!.window.statusBarColor)}
                 click("Текст");capture("theme-ocean-karaoke")
+                click("На весь экран")
+                await("Focus mode did not hide the global header"){button("Свернуть")!=null&&activity()?.window?.decorView?.let{views(it).none{v->v.isShown&&v.contentDescription=="Меню навигации"}}==true}
+                main{assertEquals(mediaId,p.currentMediaItem?.mediaId);assertFalse(p.playWhenReady)}
+                capture("theme-ocean-focus")
+                click("Свернуть")
+                await("Could not exit focus mode"){button("На весь экран")!=null}
             }
         }finally{prefs.edit().apply{if(old==null)remove("theme")else putString("theme",old)}.commit()}
     }

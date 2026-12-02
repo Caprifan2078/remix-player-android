@@ -394,25 +394,30 @@ edit(p,'    private fun widgetStyles(){',r'''    private fun appearanceStyles(){
         val dialog=android.app.Dialog(this);val panel=lyricSearchPanel()
         val header=row();header.addView(label("Оформление",22,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
         panel.addView(label("Тема приложения. Виджеты настраиваются отдельно.",13,muted))
+        // A single real preview, followed by five compact, one-tap choices.
+        val sample=column().apply{background=rounded(bg,16);setPadding(dp(14),dp(10),dp(14),dp(10))}
+        sample.addView(label("Тихий вечер",23,accent,true).apply{letterSpacing=-0.018f})
+        sample.addView(label("Следующая строка",16,uiPalette.future))
+        panel.addView(sample,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
         for(palette in AppPalette.all){
-            val tile=column().apply{background=rounded(palette.surface,16);setPadding(dp(12),dp(8),dp(12),dp(8))}
-            val name=row()
-            name.addView(label(palette.name,17,Color.WHITE,true),weight())
-            if(palette.id==uiPalette.id)name.addView(label("Выбрана",12,palette.accent))
-            tile.addView(name)
-            val sample=row().apply{background=rounded(palette.bg,12);setPadding(dp(12),dp(6),dp(12),dp(6))}
-            val sampleWords=column();sampleWords.addView(label("Тихий вечер",18,palette.accent,true));sampleWords.addView(label("Следующая строка",14,palette.future));sample.addView(sampleWords,weight())
-            val swatch=View(this).apply{background=rounded(palette.accent,24)}
-            sample.addView(swatch,LinearLayout.LayoutParams(dp(32),dp(32)))
-            tile.addView(sample);tile.addView(label(palette.detail,12,palette.muted))
-            tile.addView(btn(if(palette.id==uiPalette.id)"Текущая тема" else "Выбрать: "+palette.name){
+            val active=palette.id==uiPalette.id
+            val choice=btn(if(active)"Текущая: "+palette.name else "Выбрать: "+palette.name){
                 if(stemBusy||lyricsBusy||translationBusy||scanBusy||analysisBusy||MixerSession.active){dialog.dismiss();toast("Сначала завершите обработку");return@btn}
                 if(palette.id!=uiPalette.id){
                     if(!getSharedPreferences("appearance",MODE_PRIVATE).edit().putString("theme",palette.id).commit()){toast("Не удалось сохранить тему");return@btn}
                     dialog.dismiss();recreate()
                 }
-            }.apply{isEnabled=palette.id!=uiPalette.id;setTextColor(if(isEnabled)palette.bg else palette.muted);background=rounded(if(isEnabled)palette.accent else palette.bg,12)})
-            panel.addView(tile,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+            }.apply{
+                minimumHeight=dp(52);gravity=Gravity.CENTER_VERTICAL or Gravity.START
+                isEnabled=!active;textSize=16f;setTextColor(if(active)accent else Color.WHITE)
+                setPadding(dp(10),0,dp(10),0);compoundDrawablePadding=dp(12)
+                background=rounded(if(active)bg else surface,12)
+                val swatch=android.graphics.drawable.LayerDrawable(arrayOf(rounded(palette.bg,8),rounded(palette.accent,8)))
+                swatch.setLayerInset(1,dp(20),dp(6),dp(5),dp(6))
+                swatch.setBounds(0,0,dp(44),dp(30));setCompoundDrawables(swatch,null,null,null)
+                contentDescription=text.toString()+". "+palette.detail
+            }
+            panel.addView(choice,LinearLayout.LayoutParams(-1,dp(54)).apply{bottomMargin=dp(4)})
         }
         showLyricPanel(dialog,panel)
     }
@@ -420,3 +425,32 @@ edit(p,'    private fun widgetStyles(){',r'''    private fun appearanceStyles(){
 edit(p,'panel.addView(btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_versions)})','panel.addView(btn("Оформление приложения"){closeDrawer();appearanceStyles()}.apply{decorateNav(this,R.drawable.remix_settings)})\n        panel.addView(btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_versions)})')
 g=gradle.read_text();assert g.count("-QA113")==1;gradle.write_text(g.replace("-QA113","-QA114"))
 print("PASS: five contrast-audited application palettes, saved selection, lyric typography and duplicate import removal")
+
+# QA114: focused native lyrics reading; the compact transport remains available.
+p=src/'MainActivity.kt'
+edit(p,'    private fun appearanceStyles(){','    private var lyricFocus=false\n    private fun appearanceStyles(){')
+edit(p,'private fun lyrics(){body.addView(label("Текст песни",18,muted,true).apply{setPadding(dp(6),dp(2),dp(6),dp(2))});',r'''private fun lyrics(){
+        val lyricHeader=row()
+        lyricHeader.addView(label("Текст песни",18,muted,true).apply{setPadding(dp(6),dp(2),dp(6),dp(2))},weight())
+        lyricHeader.addView(btn(if(lyricFocus)"Свернуть" else "На весь экран"){
+            lyricFocus=!lyricFocus;render()
+        }.apply{minimumHeight=dp(48);background=rounded(Color.TRANSPARENT,12);setTextColor(accent)})
+        body.addView(lyricHeader);''')
+edit(p,'mainHeader.visibility=if(player)View.GONE else View.VISIBLE','mainHeader.visibility=if(player||screen=="Текст"&&lyricFocus)View.GONE else View.VISIBLE')
+edit(p,'mainNav.visibility=if(player)View.GONE else View.VISIBLE','mainNav.visibility=if(player||screen=="Текст"&&lyricFocus)View.GONE else View.VISIBLE')
+edit(p,'body.addView(scroll,LinearLayout.LayoutParams(-1,dp((resources.configuration.screenHeightDp*.48).toInt().coerceIn(220,520))))',r'''body.addView(scroll,LinearLayout.LayoutParams(-1,dp((resources.configuration.screenHeightDp*(if(lyricFocus).66 else .48)).toInt().coerceIn(180,if(lyricFocus)1000 else 520))))
+        if(lyricFocus)scroll.post{
+            if(screen=="Текст"&&lyricFocus&&lyricScroll===scroll&&mainScroll.height>0){
+                val other=(0 until body.childCount).map{body.getChildAt(it)}.filter{it!==scroll&&it.visibility==View.VISIBLE}.sumOf{v->
+                    val margins=v.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+                    v.height+(margins?.topMargin?:0)+(margins?.bottomMargin?:0)
+                }
+                val remaining=(mainScroll.height-other-body.paddingTop-body.paddingBottom).coerceAtLeast(dp(160))
+                val lp=scroll.layoutParams
+                if(lp.height!=remaining){lp.height=remaining;scroll.layoutParams=lp}
+            }
+        };''')
+edit(p,'else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;','else if(screen=="Текст"&&lyricFocus){lyricFocus=false;render()}else if(screen!="Музыка"){screen="Музыка";render()}else{isEnabled=false;')
+# A restored activity must not reopen an old notification/mixer route.
+edit(p,'if(intent.getBooleanExtra("open_mixer",false)||MixerSession.active)screen="Микшер";','if((state==null&&intent.getBooleanExtra("open_mixer",false))||MixerSession.active)screen="Микшер";')
+print("PASS: focus mode keeps transport, compact theme chooser and restored navigation")
