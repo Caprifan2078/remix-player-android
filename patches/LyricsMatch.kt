@@ -146,7 +146,10 @@ internal object LyricsMatch {
         val primary=listOf(structured(q),structured(original),structured(relaxed),generic(q),generic(relaxed),generic(original)).distinct()
         val alternate=variants.map(::structured).filter{it !in primary}
         val titleOnly=if(original.artist.isNotBlank())listOf(structured(relaxed.copy(artist="")))else emptyList()
-        if(!manual)return (primary.take(4)+titleOnly+primary.drop(4)+alternate).distinct().take(6)
+        // Reserve one bounded request for the original's bilingual identity, not
+        // merely an artist alias attached to the remix filename.
+        val bilingualOriginal=variants(original).asReversed().map(::structured).firstOrNull{it !in primary}
+        if(!manual)return (primary.take(4)+titleOnly+listOfNotNull(bilingualOriginal)+primary.drop(4)+alternate).distinct().take(6)
         val corrected=layoutVariants(original.title).firstOrNull{key(it)!=key(original.title)}
         val correctedArtist=layoutVariants(original.artist).firstOrNull{key(it)!=key(original.artist)}
         val layout=if(corrected.isNullOrBlank())emptyList() else {
