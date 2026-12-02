@@ -4,6 +4,14 @@ fun main(){
     fun s(id:Int?,p:Int?)=BatteryComponents.Sample(id,p)
     val d=byteArrayOf(4,0,0xad.toByte(),0x27,1,0x0d,1)
     check(b.description(d)==b.LEFT)
+    for(i in 0..4)for(v in 0..255){
+        if(v==(d[i].toInt() and 255))continue
+        check(b.description(d.copyOf().apply{this[i]=v.toByte()})==null)
+    }
+    for(id in 0..65535){
+        val descriptor=d.copyOf().apply{this[5]=id.toByte();this[6]=(id ushr 8).toByte()}
+        check(b.description(descriptor)==id)
+    }
     check(b.description(d.copyOf(6))==null)
     check(b.description(d.copyOf().apply{this[4]=2})==null)
     val full=b.combine(listOf(s(b.RIGHT,82),s(b.MAIN,43),s(b.LEFT,91)))
