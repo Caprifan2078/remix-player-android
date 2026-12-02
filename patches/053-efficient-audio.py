@@ -374,7 +374,7 @@ edit(p,'private val bg=Color.rgb(12,14,20); private val surface=Color.rgb(29,33,
     private val surface get()=uiPalette.surface
     private val accent get()=uiPalette.accent
     private val muted get()=uiPalette.muted''')
-edit(p,'lyricFollow=getSharedPreferences("lyrics_ui",MODE_PRIVATE).getBoolean("follow",true);','uiPalette=AppPalette.find(getSharedPreferences("appearance",MODE_PRIVATE).getString("theme",null));lyricFollow=getSharedPreferences("lyrics_ui",MODE_PRIVATE).getBoolean("follow",true);')
+edit(p,'super.onCreate(state);state?.let{saved->','super.onCreate(state);uiPalette=AppPalette.find(getSharedPreferences("appearance",MODE_PRIVATE).getString("theme",null));state?.let{saved->')
 edit(p,'rounded(0x22C0B0FF,12)','rounded(uiPalette.selection,12)')
 edit(p,'ForegroundColorSpan(0xff9a99aa.toInt())','ForegroundColorSpan(uiPalette.future)')
 edit(p,'label(wordLines[idx].text,28,0xff858594.toInt(),true).apply{','label(wordLines[idx].text,28,uiPalette.inactive,true).apply{letterSpacing=-0.018f;')
@@ -437,7 +437,7 @@ edit(p,'private fun lyrics(){body.addView(label("Текст песни",18,muted
         }.apply{minimumHeight=dp(48);background=rounded(Color.TRANSPARENT,12);setTextColor(accent)})
         body.addView(lyricHeader);''')
 edit(p,'mainHeader.visibility=if(player)View.GONE else View.VISIBLE','mainHeader.visibility=if(player||screen=="Текст"&&lyricFocus)View.GONE else View.VISIBLE')
-edit(p,'mainNav.visibility=if(player)View.GONE else View.VISIBLE','mainNav.visibility=if(player||screen=="Текст"&&lyricFocus)View.GONE else View.VISIBLE')
+# mainNav already moved into drawer by patch 041; no second visibility override.
 edit(p,'body.addView(scroll,LinearLayout.LayoutParams(-1,dp((resources.configuration.screenHeightDp*.48).toInt().coerceIn(220,520))))',r'''body.addView(scroll,LinearLayout.LayoutParams(-1,dp((resources.configuration.screenHeightDp*(if(lyricFocus).66 else .48)).toInt().coerceIn(180,if(lyricFocus)1000 else 520))))
         if(lyricFocus)scroll.post{
             if(screen=="Текст"&&lyricFocus&&lyricScroll===scroll&&mainScroll.height>0){
