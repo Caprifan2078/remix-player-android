@@ -398,6 +398,14 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/LyricsMatch.kt patches/MetadataFingerprintTest.kt -include-runtime -d "$tmp/metadata.jar"
           java -jar "$tmp/metadata.jar"
+      - name: Storage footprint and battery display regressions
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/StorageFootprint.kt patches/StorageFootprintTest.kt -include-runtime -d "$tmp/storage.jar"
+          java -jar "$tmp/storage.jar"
+          kotlinc patches/BatteryComponents.kt patches/BatteryChipTest.kt -include-runtime -d "$tmp/battery.jar"
+          java -jar "$tmp/battery.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)

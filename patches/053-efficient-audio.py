@@ -592,3 +592,53 @@ edit(p,'val artist=label("",12,muted).apply{maxLines=1;','val artist=label("",13
 edit(p,'minOf(320,resources.configuration.screenWidthDp-56,(resources.configuration.screenHeightDp*.34).toInt())','minOf(340,resources.configuration.screenWidthDp-48,(resources.configuration.screenHeightDp*.39).toInt())')
 g=gradle.read_text();assert g.count("-QA122")==1;gradle.write_text(g.replace("-QA122","-QA123"))
 print("PASS: measured metadata optimization, palette-aware library, larger artwork and quiet tab updates")
+
+# QA124: no recursive storage I/O in render(); battery labels and compact model settings.
+shutil.copyfile(Path(__file__).parent/'StorageFootprint.kt',src/'StorageFootprint.kt')
+p=src/'MainActivity.kt'
+edit(p,'private fun render(){restoreLibraryPane();','private fun render(){storageStatsTask?.cancel(true);storageStatsTask=null;restoreLibraryPane();')
+edit(p,'    private var settingsPage:String?=null',r'''    private val storageStatsIo=java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var storageStatsTask:java.util.concurrent.Future<*>?=null
+    private fun scheduleStorageSummary(summary:TextView,dir:java.io.File,prefix:String){
+        handler.post{
+            if(isDestroyed||!uiStarted||screen!="Настройки"||settingsPage!="Хранилище и кеш"||!summary.isAttachedToWindow)return@post
+            storageStatsTask?.cancel(true)
+            storageStatsTask=storageStatsIo.submit{
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                val result=try{StorageFootprint.scan(dir)}catch(e:InterruptedException){return@submit}
+                runOnUiThread{
+                    if(!isDestroyed&&uiStarted&&screen=="Настройки"&&settingsPage=="Хранилище и кеш"&&summary.isAttachedToWindow){
+                        val size=if(result.bytes==0L)"0 МиБ" else if(result.bytes<1048576L)"менее 1 МиБ" else (result.bytes/1048576).toString()+" МиБ"
+                        summary.text=prefix+"\nКеш разделения: "+(if(result.complete)size else "не менее "+size+" (частичный подсчёт)")
+                    }
+                }
+            }
+        }
+    }
+    private var settingsPage:String?=null''')
+edit(p,r'''val dir=java.io.File(filesDir,"stems");val bytes=dir.walkTopDown().filter{it.isFile}.sumOf{it.length()};body.addView(label("Композиции: ${tracks.count{it.uri==it.group}} · файлы: ${tracks.size}\nКеш разделения: ${bytes/1048576} МБ",16,muted));''',r'''val dir=java.io.File(filesDir,"stems");val prefix="Композиции: "+tracks.count{it.uri==it.group}+" · файлы: "+tracks.size;val summary=label(prefix+"\nКеш разделения: расчёт…",16,muted);body.addView(summary);if(settingsPage=="Хранилище и кеш")scheduleStorageSummary(summary,dir,prefix);''')
+edit(p,'override fun onStop(){HeadphoneBattery.cancelRead();','override fun onStop(){storageStatsTask?.cancel(true);storageStatsTask=null;HeadphoneBattery.cancelRead();')
+edit(p,'deferredPlayerRender||screen=="Микшер"||screen=="Текст"','deferredPlayerRender||screen=="Микшер"||screen=="Текст"||screen=="Настройки"&&settingsPage=="Хранилище и кеш"')
+edit(p,'override fun onDestroy(){HeadphoneBattery.cancelRead();','override fun onDestroy(){storageStatsTask?.cancel(true);storageStatsIo.shutdownNow();HeadphoneBattery.cancelRead();')
+# Preserve separate readings even when both earbuds have the same charge.
+edit(p,'val text=parts.compact()\n        val iter=outputChips.iterator()','val text=parts.chipText()\n        val iter=outputChips.iterator()')
+edit(p,'else if(view.text.toString()!=text){view.text=text;view.layoutParams=view.layoutParams.apply{width=dp(if(parts.split)144 else 76)};view.contentDescription="Аудиовыход и заряд"}',r'''else{
+                if(view.text.toString()!=text){view.text=text;view.setSingleLine(!parts.split);view.maxLines=if(parts.split)2 else 1;view.layoutParams=view.layoutParams.apply{width=dp(if(parts.split)140 else 76)}}
+                if(Build.VERSION.SDK_INT>=30&&view.stateDescription?.toString()!=parts.spoken())view.stateDescription=parts.spoken()
+            }''')
+edit(p,'private fun audioOutputChip():Button=btn(HeadphoneBattery.components().compact())','private fun audioOutputChip():Button=btn(HeadphoneBattery.components().chipText())')
+edit(p,'layoutParams=LinearLayout.LayoutParams(dp(if(HeadphoneBattery.components().split)144 else 76),dp(48));setPadding(dp(6),0,dp(6),0);setSingleLine();textSize=11f','val parts=HeadphoneBattery.components();layoutParams=LinearLayout.LayoutParams(dp(if(parts.split)140 else 76),dp(48));setPadding(dp(6),0,dp(6),0);setSingleLine(!parts.split);maxLines=if(parts.split)2 else 1;textSize=11f\n        if(Build.VERSION.SDK_INT>=30)stateDescription=parts.spoken()')
+# Fold technical actions without removing them or changing their listeners.
+edit(p,'            for(view in chosen.third){\n                if(page=="Модели и нейросети"&&view is TextView){','            val advanced=column().apply{visibility=View.GONE}\n            for(view in chosen.third){\n                val technical=page=="Модели и нейросети"&&view is Button&&text(view).let{it.startsWith("Удалить ")||it.startsWith("Импорт / замена ")||it.startsWith("Скачать ONNX по ссылке")||it.startsWith("Проверить работу ONNX")}\n                if(page=="Модели и нейросети"&&view is TextView){')
+edit(p,'                body.addView(view)\n            }\n            return\n        }\n        for(i in views.lastIndex downTo backup)',r'''                if(technical)advanced.addView(view)else body.addView(view)
+            }
+            if(advanced.childCount>0){
+                val toggle=btn("Дополнительные инструменты моделей"){}
+                toggle.setOnClickListener{val open=advanced.visibility!=View.VISIBLE;advanced.visibility=if(open)View.VISIBLE else View.GONE;toggle.text=if(open)"Скрыть дополнительные инструменты" else "Дополнительные инструменты моделей"}
+                body.addView(toggle);body.addView(advanced)
+            }
+            return
+        }
+        for(i in views.lastIndex downTo backup)''')
+g=gradle.read_text();assert g.count("-QA123")==1;gradle.write_text(g.replace("-QA123","-QA124"))
+print("PASS: async storage scan, distinct battery readings and advanced model tools fold")
