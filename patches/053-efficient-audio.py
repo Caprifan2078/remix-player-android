@@ -763,3 +763,36 @@ edit(p,r'''            val first=transcribe(stem)
             ))''')
 g=gradle.read_text();assert g.count("-QA126")==1;gradle.write_text(g.replace("-QA126","-QA127"))
 print("PASS: Whisper alternate audio recovery in known-lyrics sync and recognition")
+
+# QA128: index exact duplicate candidates, preserving the previous merge policy.
+p=src/'WhisperSegments.kt'
+(root/'tests/OldWhisperSegments.kt').write_text(p.read_text().replace("object WhisperSegments","object OldWhisperSegments",1))
+edit(p,r'''        val chosen=mutableListOf<Candidate>()
+        for(c in all.sortedWith(compareByDescending<Candidate>{it.owned}.thenBy{it.segment.startMs}.thenBy{it.window})){
+            check(!Thread.currentThread().isInterrupted)
+            val duplicates=chosen.filter{sameUtterance(c,it)}''',r'''        val chosen=mutableListOf<Candidate>()
+        // Same timestamps and equal normalized text are the only possible duplicates.
+        // Keep overlap checks unchanged for competing hypotheses with different words.
+        val byStart=HashMap<Long,Candidate>()
+        val byText=HashMap<String,MutableList<Candidate>>()
+        fun add(c:Candidate){
+            chosen.add(c);byStart[c.segment.startMs]=c
+            if(c.key.isNotEmpty())byText.getOrPut(c.key){ArrayList()}.add(c)
+        }
+        fun remove(c:Candidate){
+            chosen.remove(c);byStart.remove(c.segment.startMs)
+            if(c.key.isNotEmpty())byText[c.key]?.let{bucket->bucket.remove(c);if(bucket.isEmpty())byText.remove(c.key)}
+        }
+        for(c in all.sortedWith(compareByDescending<Candidate>{it.owned}.thenBy{it.segment.startMs}.thenBy{it.window})){
+            check(!Thread.currentThread().isInterrupted)
+            val duplicates=ArrayList<Candidate>(2)
+            val atStart=byStart[c.segment.startMs]
+            if(atStart!=null)duplicates.add(atStart)
+            if(c.key.isNotEmpty())for(other in byText[c.key].orEmpty()){
+                if(other!==atStart&&sameUtterance(c,other))duplicates.add(other)
+                if(duplicates.size>1)break
+            }''')
+edit(p,'chosen.remove(old);chosen.add(c)','remove(old);add(c)')
+edit(p,'else if(duplicates.isEmpty()&&(c.owned||chosen.none{overlap(c.segment,it.segment)>0}))chosen.add(c)','else if(duplicates.isEmpty()&&(c.owned||chosen.none{overlap(c.segment,it.segment)>0}))add(c)')
+g=gradle.read_text();assert g.count("-QA127")==1;gradle.write_text(g.replace("-QA127","-QA128"))
+print("PASS: indexed Whisper overlap merging with identical duplicate policy")
