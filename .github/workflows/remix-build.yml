@@ -452,6 +452,12 @@ jobs:
           java -jar "$tmp/library-order.jar"
           kotlinc "$src/StemCore.kt" "$src/SubtitleCore.kt" "$src/AnalysisMono.kt" patches/CtcPcmInput.kt patches/CtcPcmInputTest.kt -include-runtime -d "$tmp/ctc-pcm.jar"
           java -jar "$tmp/ctc-pcm.jar"
+      - name: Deferred search indexing and equivalence
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/LyricsMatch.kt patches/LibrarySearch.kt patches/OldLibrarySearch.kt patches/LibrarySearchLazyTest.kt -include-runtime -d "$tmp/lazy-search.jar"
+          java -Xmx1g -jar "$tmp/lazy-search.jar"
       - name: Native Kotlin CTC regression
         run: |
           tmp=$(mktemp -d)

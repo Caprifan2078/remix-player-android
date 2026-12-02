@@ -939,3 +939,6 @@ edit(p,r'''                            val bytes=ByteArray(((endFrame-beginFrame
                             val size=input.size''')
 g=gradle.read_text();assert g.count("-QA130")==1;gradle.write_text(g.replace("-QA130","-QA131"))
 print("PASS: indexed library ordering, current metadata reuse, CTC input scratch and shared window safe area")
+
+# QA132: defer the expensive metadata search index until a real query.
+g=gradle.read_text();assert g.count("-QA131")==1;gradle.write_text(g.replace("-QA131","-QA132"))

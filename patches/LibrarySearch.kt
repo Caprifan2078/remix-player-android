@@ -5,14 +5,13 @@ import java.util.Locale
 class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->String, fields:(T)->List<String>){
     private data class Row<T>(val item:T,val text:String,val folded:String=LyricsMatch.searchKey(text))
     private val roots=items.filter{ id(it)==group(it) }.associateBy(id)
-    private val rootText=roots.mapValues{(_,item)->normalize(fields(item).joinToString(" "))}
-    private val rootFold=rootText.mapValues{(_,text)->LyricsMatch.searchKey(text)}
-    // Originals already have normalized metadata and a folded key above.
-    // Index only actual versions here; do not retain duplicate original rows or
-    // empty per-original version lists for libraries with no remixes.
-    private val versionRows=items.filter{group(it) in roots&&id(it)!=group(it)}.groupBy(group)
-        .mapValues{(key,versions)->versions.map{Row(it,rootText.getValue(key)+" "+normalize(fields(it).joinToString(" ")))}}
-    private val allVersions=versionRows.mapValues{(_,list)->list.map{it.item}}
+    // Snapshot relationships immediately; expensive text normalization is deferred
+    // until the first nonempty search. Empty libraries and browsing never need it.
+    private val versionItems=items.filter{group(it) in roots&&id(it)!=group(it)}.groupBy(group)
+    private val rootText by lazy { roots.mapValues{(_,item)->normalize(fields(item).joinToString(" "))} }
+    private val rootFold by lazy { rootText.mapValues{(_,text)->LyricsMatch.searchKey(text)} }
+    private val versionRows by lazy { versionItems.mapValues{(key,versions)->versions.map{Row(it,rootText.getValue(key)+" "+normalize(fields(it).joinToString(" ")))}} }
+    private val allVersions=versionItems
     data class Match<T>(val original:T,val originalMatches:Boolean,val versions:List<T>)
     private var previousTerms:List<String>?=null
     private var previousFolded:List<String> = emptyList()
