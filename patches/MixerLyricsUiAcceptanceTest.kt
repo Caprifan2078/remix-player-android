@@ -928,6 +928,16 @@ class MixerLyricsUiAcceptanceTest {
             fun underline(word:String):Boolean=texts().any{v->val s=v.text as? Spanned?:return@any false
                 s.toString().startsWith("Первое второе третье")&&s.getSpans(0,s.length,UnderlineSpan::class.java).any{span->s.subSequence(s.getSpanStart(span),s.getSpanEnd(span)).toString().trim()==word}}
             await("Expected actual second-word underline"){underline("второе")}
+            await("Karaoke must distinguish current word and upcoming words"){
+                texts().any{v->
+                    val s=v.text as? Spanned?:return@any false
+                    if(!s.toString().startsWith("Первое второе третье"))return@any false
+                    val spans=s.getSpans(0,s.length,android.text.style.ForegroundColorSpan::class.java)
+                    val active=spans.any{span->s.subSequence(s.getSpanStart(span),s.getSpanEnd(span)).toString().trim()=="второе"&&span.foregroundColor!=android.graphics.Color.WHITE}
+                    val future=spans.any{span->s.subSequence(s.getSpanStart(span),s.getSpanEnd(span)).toString().trim()=="третье"&&span.foregroundColor==0xff9a99aa.toInt()}
+                    active&&future
+                }
+            }
             capture("karaoke-word")
             click("Автопрокрутка: вкл.")
             await("Follow off not reflected"){button("Автопрокрутка: выкл.")!=null}

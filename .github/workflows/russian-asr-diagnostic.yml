@@ -1,0 +1,32 @@
+name: Russian ASR alternative (diagnostic)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'model-qa/run-russian-alternatives.sh'
+      - 'model-qa/compare-russian-alternatives.py'
+      - '.github/workflows/russian-asr-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU diagnostic dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng
+          python -m pip install --only-binary=:all: numpy==1.26.4 sherpa-onnx==1.13.8
+      - name: Independent Russian speech baseline, faster speech and noise
+        run: bash model-qa/run-russian-alternatives.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Russian-ASR-diagnostic
+          path: asr-alternatives/
+          if-no-files-found: warn

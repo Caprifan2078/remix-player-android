@@ -200,6 +200,33 @@ internal object LyricsMatch {
         if(title.isBlank()||artist.isBlank())return null
         return rows.indices.filter{i->val r=rows[i];key(r.title)==title&&artistKey(r.artist)==artist}.singleOrNull()
     }
+    /** Duplicate catalogue releases can corroborate the words without corroborating timestamps.
+     * Require exact song/artist identity and identical normalized word sequences.
+     * Conflicting or missing reference text stays a manual choice. */
+    /** Reference text is better evidence for a Russian vocal than a filename.
+     * Mixed-language and other scripts retain automatic detection. */
+    fun referenceLanguage(lines:List<String>):String{
+        var cyr=0;var letters=0
+        for(line in lines)for(ch in line.lowercase(Locale.ROOT)){
+            if(ch.isLetter()){letters++;if(ch in 'а'..'я'||ch=='ё')cyr++}
+        }
+        return if(letters>=15&&cyr*100L>=letters*85L)"ru" else "auto"
+    }
+    fun consensusReference(q:Query,rows:List<Candidate>,texts:List<String?>):String?{
+        if(rows.size!=texts.size||rows.size>60)return null
+        val base=originalQuery(q);val title=key(base.title);val artist=artistKey(base.artist)
+        if(title.isBlank()||artist.isBlank())return null
+        val matches=rows.indices.filter{key(rows[it].title)==title&&artistKey(rows[it].artist)==artist}
+        if(matches.isEmpty())return null
+        val normalized=matches.map{i->
+            val raw=texts[i]?.takeIf{it.isNotBlank()&&it.length<=150000}?:return null
+            val words=Regex("[\\p{L}\\p{N}]+").findAll(raw.lowercase(Locale.ROOT).replace('ё','е')).map{it.value}.toList()
+            if(words.size !in 5..8000)return null
+            words
+        }
+        if(normalized.any{it!=normalized.first()})return null
+        return texts[matches.first()]
+    }
     fun choose(q:Query,seconds:Long?,rows:List<Candidate>):Int?{
         val title=key(q.title);val artist=artistKey(q.artist);val timed=seconds!=null&&seconds>0
         if(title.isBlank())return null

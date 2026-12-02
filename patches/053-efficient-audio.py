@@ -281,3 +281,25 @@ print("PASS: single lyrics lookup entry, track-bound transcription completion an
 p=src/'WhisperLocal.kt'
 edit(p,'whisperWorkerCount(c),beam,','whisperWorkerCount(c).coerceAtMost(if(c.getSystemService(android.media.AudioManager::class.java)?.isMusicActive==true)2 else 4),beam,')
 print("PASS: conservative PCM buffering and bounded Whisper CPU contention")
+
+# QA110: keep the measured lyrics visually distinct from future words, center
+# the active line in the actual viewport, and offer direct text entry.
+p=src/'MainActivity.kt'
+edit(p,'span.setSpan(android.text.style.ForegroundColorSpan(Color.WHITE),h.activeStart,h.activeEnd,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)',r'''if(h.activeEnd<span.length)span.setSpan(android.text.style.ForegroundColorSpan(0xff9a99aa.toInt()),h.activeEnd,span.length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                span.setSpan(android.text.style.ForegroundColorSpan(accent),h.activeStart,h.activeEnd,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)''')
+edit(p,'lyricScroll?.smoothScrollTo(0,(v.top-dp(110)).coerceAtLeast(0))','lyricScroll?.let{target->target.smoothScrollTo(0,(v.top-(target.height-v.height).coerceAtLeast(0)/2).coerceAtLeast(0))}')
+edit(p,'target.smoothScrollTo(0,(v.top-dp(110)).coerceAtLeast(0))','target.smoothScrollTo(0,(v.top-(target.height-v.height).coerceAtLeast(0)/2).coerceAtLeast(0))')
+edit(p,'if(raw.isBlank())body.addView(btn("Найти текст песни"){findLyricsForTrack(t)})else if(!stemBusy&&!lyricsBusy)',r'''if(raw.isBlank()){
+            body.addView(btn(if(lyricsBusy)"Ищем текст…" else "Найти текст песни"){findLyricsForTrack(t)}.apply{background=rounded(accent,12);setTextColor(bg);isEnabled=!lyricsBusy&&!stemBusy})
+            body.addView(btn("Вставить текст / LRC"){editLyrics(t)})
+        }else if(!stemBusy&&!lyricsBusy)''')
+edit(p,'val row=row();val title=track?.let{LyricsMatch.query(it.title,it.artist).title.ifBlank{it.title}}.orEmpty();row.addView(label(title,14,muted).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},weight())',r'''val row=row();val meta=track?.let{LyricsMatch.query(it.title,it.artist)}
+        val names=column();val title=meta?.title.orEmpty().ifBlank{track?.title.orEmpty()}
+        names.addView(label(title,16,Color.WHITE,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+        if(track!=null){
+            val raw=rawLyrics(track);val cues=Lrc.parse(raw)
+            val mode=when{raw.isBlank()->"Текст не добавлен";cues.isEmpty()->"Без синхронизации";cues.any{WordLyrics.parse(it).words.isNotEmpty()}->"Караоке · по словам";else->"По строкам"}
+            names.addView(label(listOf(meta?.artist.orEmpty(),mode).filter{it.isNotBlank()}.joinToString(" · "),12,muted).apply{maxLines=2})
+        }
+        row.addView(names,weight())''')
+print("PASS: measured karaoke word contrast, viewport-aware following, direct text entry and explicit timing mode")
