@@ -294,7 +294,7 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
                     if(visible&&uiStarted&&screen=="Текст"&&lyricSearchCurrent(t,rev)){
                         result.onSuccess{found->
                             val rows=found.rows
-                            if(rows.isEmpty())sheet("Текст не найден","Попробуйте другое название или исполнителя.",listOf("Изменить запрос" to {manualLyricsSearch(t)}))
+                            if(rows.isEmpty())lyricFallback(t,rev,title,artist,found.incomplete)
                             else{
                                 val q=LyricsMatch.query(title,artist)
                                 val index=if(found.incomplete||expectedSeconds==null||q.artist.isBlank())null else LyricsMatch.choose(q,expectedSeconds,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)})
@@ -389,6 +389,14 @@ replace('    private fun lyrics(){',r'''    private fun lyricSearchTargetMs():Lo
             val raw=result.first;val aligned=result.second
             if(!lyricSearchCurrent(t,revision)||rawLyrics(t)!=before||lyricSearchTargetMs()!=duration){toast("Композиция или текст изменились")}
             else if(aligned!=null&&before.isBlank()&&Lrc.parse(aligned.raw).size==aligned.lines){saveLyricTiming(t,revision,before,aligned.raw)}
+            else if(known!=null){
+                // If alignment fails, preserve reference words rather than ASR guesses.
+                val reference=known.joinToString("\n")
+                if(before.isBlank()&&screen=="Текст"&&uiStarted)
+                    sheet("Текст найден · синхронизация не подтверждена","Слова найдены, но временные метки не удалось надёжно сопоставить. Сохраним текст без ложных таймингов?",listOf("Сохранить текст без таймингов" to {saveLyricTiming(t,revision,before,reference)}))
+                else if(before.isBlank())saveLyricTiming(t,revision,before,reference)
+                else toast("Исходный текст сохранён; точные тайминги не подтверждены")
+            }
             else if(Lrc.parse(raw).isEmpty())toast("Не удалось распознать слова")
             else if(screen!="Текст"||!uiStarted){
                 // Navigating to the player to change an effect must not throw
