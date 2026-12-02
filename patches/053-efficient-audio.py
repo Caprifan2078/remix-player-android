@@ -1063,3 +1063,6 @@ g=gradle.read_text();assert g.count("-QA139")==1;gradle.write_text(g.replace("-Q
 
 # QA141: cancellation-safe prepared catalogue query.
 g=gradle.read_text();assert g.count("-QA140")==1;gradle.write_text(g.replace("-QA140","-QA141"))
+
+# QA142: validate Bluetooth battery descriptor format and percentage unit.
+g=gradle.read_text();assert g.count("-QA141")==1;gradle.write_text(g.replace("-QA141","-QA142"))

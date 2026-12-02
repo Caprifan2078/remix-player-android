@@ -21,7 +21,10 @@ internal object BatteryComponents {
     fun retain(measuredDevice:String?,expires:Long,requestedDevice:String,now:Long)=measuredDevice!=null&&measuredDevice==requestedDevice&&now<expires
     fun format(p:Int?)=p?.takeIf{it in 0..100}?.let{"$it%"}?:"—%"
     fun description(bytes:ByteArray):Int?{
-        if(bytes.size!=7||(bytes[4].toInt() and 255)!=1)return null
+        // Battery Level is uint8 with exponent zero, percentage unit (0x27ad),
+        // and Bluetooth SIG namespace. Unrecognized headers cannot identify sides.
+        if(bytes.size!=7||bytes[0].toInt()!=4||bytes[1].toInt()!=0||
+            (bytes[2].toInt() and 255)!=0xad||bytes[3].toInt()!=0x27||bytes[4].toInt()!=1)return null
         return (bytes[5].toInt() and 255) or ((bytes[6].toInt() and 255) shl 8)
     }
     fun combine(samples:List<Sample>):Reading{
