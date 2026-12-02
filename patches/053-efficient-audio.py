@@ -1060,3 +1060,6 @@ g=gradle.read_text();assert g.count("-QA138")==1;gradle.write_text(g.replace("-Q
 
 # QA140: cancellation-safe neural fallback and explicit incomplete-result failures.
 g=gradle.read_text();assert g.count("-QA139")==1;gradle.write_text(g.replace("-QA139","-QA140"))
+
+# QA141: cancellation-safe prepared catalogue query.
+g=gradle.read_text();assert g.count("-QA140")==1;gradle.write_text(g.replace("-QA140","-QA141"))
