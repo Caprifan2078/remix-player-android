@@ -32,12 +32,12 @@ internal object AutoLyricAlignment {
     }
     private fun match(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long,approximate:Boolean,allowGap:Boolean=false,longLine:Boolean=false):Result? {
         if(duration !in 1..MAX_MS||reference.size !in 1..1000||heard.size !in 1..20000||reference.sumOf{it.length.toLong()}>150000)return null
-        if(heard.any{it.ms !in 0..duration}||heard.zipWithNext().any{(a,b)->a.ms>=b.ms})return null
+        if(heard.any{it.ms !in 0..duration}||heard.zipWithNext().any{(a,b)->if(approximate)a.ms>b.ms else a.ms>=b.ms})return null
         val rows=reference.filter{it.isNotBlank()}
-        val words=rows.map{tokens.findAll(it).toList()}
+        val words=rows.map{row->tokens.findAll(row).filter{key(it.value).isNotEmpty()}.toList()}
         val keys=words.map{row->row.map{key(it.value)}}
         val total=keys.sumOf{it.size}
-        if(total<5||total>8000||keys.any{it.size>200||it.any(String::isEmpty)}||total*1L*heard.size>12_000_000L)return null
+        if(total<5||total>8000||keys.any{it.isEmpty()||it.size>200||it.any(String::isEmpty)}||total*1L*heard.size>12_000_000L)return null
         val observed=heard.map{key(it.text)}
         // Bound memory to the actual exact matches, not a dense word-by-word matrix.
         data class Candidate(val start:Int,val end:Int,val count:Int,val previous:Candidate?)
@@ -98,6 +98,8 @@ internal object AutoLyricAlignment {
         if(selected.size!=rows.size)return null
         selected.reverse()
         if(approximate){
+            // Equal ASR word timestamps are valid evidence for a line, not for individual word timing.
+            if(selected.zipWithNext().any{(a,b)->heard[a.start].ms>=heard[b.start].ms})return null
             val raw=rows.indices.joinToString("\n"){i->"["+LyricSync.stamp(heard[selected[i].start].ms)+"]"+rows[i]}
             return Result(raw,0,rows.size,false)
         }

@@ -15,6 +15,10 @@ fun main(){
     check(b.combine(listOf(s(b.LEFT,50),s(b.MAIN,70))).case==null)
     check(b.combine(listOf(s(b.LEFT,70),s(b.LEFT,80),s(b.RIGHT,90))).left==null)
     check(b.combine(listOf(s(b.LEFT,101),s(b.RIGHT,0))).right==0)
+    check(b.combine(listOf(s(b.LEFT,93),s(b.LEFT,93),s(b.RIGHT,93))).compact()=="Л 93% · П 93% · К —%")
+    check(b.combine(listOf(s(b.LEFT,null),s(b.LEFT,93),s(b.RIGHT,93))).left==93)
+    check(b.combine(listOf(s(b.LEFT,93))).right==null)
+    check(b.combine(listOf(s(b.LEFT,93),s(b.LEFT,94),s(b.RIGHT,93))).left==null)
     check(b.combine(emptyList()).compact()=="—%")
     repeat(1000){n->check(b.combine(listOf(s(b.LEFT,91),s(b.MAIN,43),s(b.RIGHT,82)).shuffled(kotlin.random.Random(n)))==full)}
     println("PASS: named battery components, missing/duplicate values, single battery and 1000 reordered readings")

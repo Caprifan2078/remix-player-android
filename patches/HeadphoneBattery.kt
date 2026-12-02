@@ -133,7 +133,7 @@ internal object HeadphoneBattery {
         }
         val callback=object:BluetoothGattCallback(){
             override fun onConnectionStateChange(gatt:BluetoothGatt,status:Int,newState:Int)=active(gatt){
-                if(status!=BluetoothGatt.GATT_SUCCESS||newState==BluetoothProfile.STATE_DISCONNECTED)finish(null)
+                if(status!=BluetoothGatt.GATT_SUCCESS||newState==BluetoothProfile.STATE_DISCONNECTED)finish(BatteryComponents.combine(samples))
                 else if(newState==BluetoothProfile.STATE_CONNECTED&&!gatt.discoverServices())finish(null)
             }
             override fun onServicesDiscovered(gatt:BluetoothGatt,status:Int)=active(gatt){
@@ -163,7 +163,7 @@ internal object HeadphoneBattery {
         try{
             connection=device.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE)
             if(connection==null){finish(null);return}
-            val task=Runnable{finish(null)};timeout=task;main.postDelayed(task,18000)
+            val task=Runnable{finish(BatteryComponents.combine(samples))};timeout=task;main.postDelayed(task,18000)
         }catch(e:Exception){finish(null)}
     }
 }

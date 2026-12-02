@@ -55,6 +55,19 @@ fun autoAlignmentTest(){
     check(!fastResult.wordLevel&&fastResult.raw=="[00:01.000]$fast")
     check(AutoLyricAlignment.align(listOf(fast),measured.mapIndexed{i,x->if(i==0)x.copy(text="ошибка")else x},5000)==null)
     check(AutoLyricAlignment.align(listOf(fast),measured+measured.map{it.copy(ms=it.ms+3000)},8000)==null)
+    // Fast recognizers can quantize two word onsets to the same timestamp.
+    val tie=heard.mapIndexed{i,x->if(i==2)x.copy(ms=heard[1].ms)else x}
+    val tied=AutoLyricAlignment.align(lyrics,tie,10000)?:error("Tied ASR timestamps must retain measured line timing")
+    check(!tied.wordLevel&&tied.raw=="[00:01.800]Снова, мы вдвоём!\n[00:04.700]И снова слышим музыку")
+    check(AutoLyricAlignment.align(lyrics,heard.map{it.copy(ms=1000)},10000)==null)
+    val dash=listOf("Снова, — мы вдвоём!","И снова слышим музыку")
+    val dashed=AutoLyricAlignment.align(dash,heard,10000)?:error("Standalone punctuation must not require spoken evidence")
+    check(dashed.wordLevel&&dashed.words==7&&dashed.raw.contains(" — <00:02.200>мы"))
+    repeat(2000){n->
+        val moved=tie.map{it.copy(ms=it.ms+n)}
+        check(AutoLyricAlignment.align(lyrics,moved,20000)?.wordLevel==false)
+    }
+    println("PASS: 2000 quantized fast-vocal timelines, punctuation, and ambiguous tied-line rejection")
     println("PASS: fast long lines tolerate two internal omissions; no fabricated word timestamps")
     println("PASS: 2000 mixed gap cases, exact timing and ambiguity rejection")
     println("PASS: exact measured alignment, Russian spelling, repeats, ambiguity rejection, missing words, duration bounds and 1000 scaled timelines")

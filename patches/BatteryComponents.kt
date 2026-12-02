@@ -18,7 +18,7 @@ internal object BatteryComponents {
     }
     fun combine(samples:List<Sample>):Reading{
         val safe=samples.map{it.copy(percent=it.percent?.takeIf{p->p in 0..100})}
-        fun unique(id:Int)=safe.filter{it.description==id}.singleOrNull()?.percent
+        fun unique(id:Int)=safe.filter{it.description==id}.mapNotNull{it.percent}.distinct().singleOrNull()
         val hasLeft=safe.any{it.description==LEFT}
         val hasRight=safe.any{it.description==RIGHT}
         if(hasLeft||hasRight)return Reading(left=unique(LEFT),right=unique(RIGHT),case=if(hasLeft&&hasRight)unique(MAIN)else null,split=true)
