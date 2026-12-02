@@ -2,7 +2,7 @@ package app.remix.player
 import java.text.Normalizer
 import java.util.Locale
 /** Search all metadata, keeping version terms in one recording plus its original. */
-class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->String, fields:(T)->List<String>){
+class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->String, private val fields:(T)->List<String>){
     private data class Row<T>(val item:T,val text:String,val folded:String=LyricsMatch.searchKey(text))
     private val roots=items.filter{ id(it)==group(it) }.associateBy(id)
     // Snapshot relationships immediately; expensive text normalization is deferred
@@ -10,7 +10,16 @@ class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->Str
     private val versionItems=items.filter{group(it) in roots&&id(it)!=group(it)}.groupBy(group)
     private val rootText by lazy { roots.mapValues{(_,item)->checkCancelled();normalize(fields(item).joinToString(" "))} }
     private val rootFold by lazy { rootText.mapValues{(_,text)->checkCancelled();LyricsMatch.searchKey(text)} }
-    private val versionRows by lazy { versionItems.mapValues{(key,versions)->versions.map{checkCancelled();Row(it,rootText.getValue(key)+" "+normalize(fields(it).joinToString(" ")))}} }
+    // Only index versions of roots that did not match. Access is confined to
+    // synchronized find; interrupted construction cannot publish a partial group.
+    private val versionRows=HashMap<String,List<Row<T>>>()
+    private fun rowsFor(key:String):List<Row<T>> {
+        val versions=versionItems[key]?:return emptyList()
+        return versionRows.getOrPut(key){
+            val prefix=rootText.getValue(key)+" "
+            versions.map{checkCancelled();Row(it,prefix+normalize(fields(it).joinToString(" ")))}
+        }
+    }
     private val allVersions=versionItems
     data class Match<T>(val original:T,val originalMatches:Boolean,val versions:List<T>)
     private var previousTerms:List<String>?=null
@@ -61,7 +70,7 @@ class LibrarySearch<T>(items:List<T>, private val id:(T)->String, group:(T)->Str
             val originalMatches=matches(rootText.getValue(key),rootFold.getValue(key))
             val versions=if(originalMatches)allVersions[key].orEmpty()else{
                 var matched:MutableList<T>?=null
-                for(row in versionRows[key].orEmpty()){
+                for(row in rowsFor(key)){
                     checkCancelled()
                     if(matches(row.text,row.folded)){if(matched==null)matched=ArrayList();matched.add(row.item)}
                 }

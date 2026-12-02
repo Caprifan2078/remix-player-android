@@ -1042,3 +1042,6 @@ print("PASS: cancellable background search, snapshot aliases and stale-result re
 
 # QA134: index measured word anchors before all alignment passes.
 g=gradle.read_text();assert g.count("-QA133")==1;gradle.write_text(g.replace("-QA133","-QA134"))
+
+# QA135: selective per-group remix index; covered by LibrarySearchLazyTest.
+g=gradle.read_text();assert g.count("-QA134")==1;gradle.write_text(g.replace("-QA134","-QA135"))
