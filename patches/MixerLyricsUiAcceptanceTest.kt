@@ -913,7 +913,13 @@ class MixerLyricsUiAcceptanceTest {
                 if(!entered)SystemClock.sleep(100)
             }
             assertTrue("Saved-text search field unavailable",entered)
-            await("Saved-text query not entered"){editable(inst.uiAutomation.rootInActiveWindow)?.text?.toString()=="Следующая строка"}
+            val queryDeadline=SystemClock.elapsedRealtime()+8000
+            var queryVisible=false
+            while(!queryVisible&&SystemClock.elapsedRealtime()<queryDeadline){
+                queryVisible=editable(inst.uiAutomation.rootInActiveWindow)?.text?.toString()=="Следующая строка"
+                if(!queryVisible)SystemClock.sleep(100)
+            }
+            assertTrue("Saved-text query not entered",queryVisible)
             clickSheetText("Найти фразу")
             val resultDeadline=SystemClock.elapsedRealtime()+8000
             var shownResult=false
