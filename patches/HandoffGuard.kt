@@ -21,7 +21,7 @@ internal class HeardIntro {
     private var position=0L
     fun clear(){from="";to="";position=0}
     fun note(outgoing:String,incoming:String,ms:Long,gain:Float,playing:Boolean){
-        if(outgoing.isBlank()||incoming.isBlank()||outgoing==incoming)return
+        if(outgoing.isBlank()||incoming.isBlank()||outgoing==incoming){clear();return}
         if(from!=outgoing||to!=incoming){from=outgoing;to=incoming;position=0}
         if(!playing||!gain.isFinite()||gain<=.05f||ms<=0)return
         position=maxOf(position,ms)
