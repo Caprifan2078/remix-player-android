@@ -1066,3 +1066,41 @@ g=gradle.read_text();assert g.count("-QA140")==1;gradle.write_text(g.replace("-Q
 
 # QA142: validate Bluetooth battery descriptor format and percentage unit.
 g=gradle.read_text();assert g.count("-QA141")==1;gradle.write_text(g.replace("-QA141","-QA142"))
+
+# QA143: small Java heaps must share memory with UI, both decoders and artwork.
+shutil.copyfile(Path(__file__).parent/'PlaybackMemoryPolicy.kt',src/'PlaybackMemoryPolicy.kt')
+p=src/'PlaybackService.kt'
+edit(p,r'''        val loadControl=androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                500,androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).build()''',r'''        val loadControl=playbackLoadControl(false)''')
+edit(p,'@UnstableApi\nclass PlaybackService : MediaSessionService() {',r'''/** Keep normal Media3 policy on larger heaps. The target is not a hard memory cap. */
+@UnstableApi
+internal fun playbackLoadControl(secondary:Boolean):androidx.media3.exoplayer.DefaultLoadControl {
+    val policy=PlaybackMemoryPolicy.forHeap(Runtime.getRuntime().maxMemory())
+    val target=if(secondary)policy.secondaryBytes else policy.primaryBytes
+    val builder=androidx.media3.exoplayer.DefaultLoadControl.Builder()
+    if(target!=null){
+        builder.setTargetBufferBytes(target).setPrioritizeTimeOverSizeThresholds(false)
+            .setBufferDurationsMs(5000,15000,if(secondary)2500 else 500,5000)
+    }else if(!secondary){
+        builder.setBufferDurationsMs(androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+            androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+            500,androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
+    }
+    return builder.build()
+}
+@UnstableApi
+class PlaybackService : MediaSessionService() {''')
+p=src/'LiveOverlap.kt'
+edit(p,'val p=ExoPlayer.Builder(context).build();preview=p;','val p=ExoPlayer.Builder(context).setLoadControl(playbackLoadControl(true)).build();preview=p;')
+p=src/'MainActivity.kt'
+edit(p,'val p=androidx.media3.exoplayer.ExoPlayer.Builder(this).build()','val p=androidx.media3.exoplayer.ExoPlayer.Builder(this).setLoadControl(playbackLoadControl(true)).build()')
+edit(p,'private val coverCache=object:android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){',r'''private val artworkBudget=PlaybackMemoryPolicy.forHeap(Runtime.getRuntime().maxMemory())
+    private val coverCache=object:android.util.LruCache<String,android.graphics.Bitmap>(artworkBudget.coverBytes){''')
+s=p.read_text()
+old='PlayerUiSafety.coverSample(bounds.outWidth,bounds.outHeight)'
+assert s.count(old)==2
+p.write_text(s.replace(old,'PlayerUiSafety.coverSample(bounds.outWidth,bounds.outHeight,artworkBudget.coverDimension)'))
+g=gradle.read_text();assert g.count("-QA142")==1;gradle.write_text(g.replace("-QA142","-QA143"))
+print("PASS: heap-aware buffering for all three player creation sites and artwork cache")
