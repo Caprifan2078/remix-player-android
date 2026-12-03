@@ -147,7 +147,13 @@ jobs:
                   val timedResult=LyricTranslation.translate(PortableSettings.translationInput(timed),"en","ru",false,false)
                   assertEquals("Timed and plain inputs diverged",first,timedResult)
                   assertTrue(PortableSettings.validateTranslation(timed,timedResult))
-                  println("PASS: actual ML Kit downloaded model, two translated rows, installed-model reuse and LRC parity")
+                  val context=InstrumentationRegistry.getInstrumentation().targetContext
+                  java.io.File(context.filesDir,"qa-real-translation.json").writeText(
+                      org.json.JSONObject().put("source",org.json.JSONArray(original))
+                          .put("translated",org.json.JSONArray(first))
+                          .put("reuse",org.json.JSONArray(again))
+                          .put("timed",org.json.JSONArray(timedResult))
+                          .put("sourceLanguage","en").put("targetLanguage","ru").toString())
               }
           }
           KOTLIN
@@ -168,9 +174,11 @@ jobs:
             mkdir -p translation-results
             adb install -r source/RemixPlayer_v0.66/app/build/outputs/apk/debug/app-debug.apk
             adb install -r source/RemixPlayer_v0.66/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell run-as app.remix.player rm -f files/qa-real-translation.json
             bash -o pipefail -c 'adb shell am instrument -w -r -e class app.remix.player.RealTranslationQaTest app.remix.player.test/androidx.test.runner.AndroidJUnitRunner | tee translation-results/instrumentation.txt'
             grep -F 'OK (1 test)' translation-results/instrumentation.txt
-            grep -F 'PASS: actual ML Kit downloaded model' translation-results/instrumentation.txt
+            adb exec-out run-as app.remix.player cat files/qa-real-translation.json > translation-results/result.json
+            python3 -c 'import json; r=json.load(open("translation-results/result.json")); assert r["source"]==["The sun is shining.","We listen to music."]; assert r["sourceLanguage"]=="en" and r["targetLanguage"]=="ru"; assert len(r["translated"])==2 and r["translated"]==r["reuse"]==r["timed"]; assert all(a!=b and any("\u0400"<=c<="\u04ff" for c in b) for a,b in zip(r["source"],r["translated"])); print("PASS: verified fresh real model translation report")'
             ! grep -E 'FAILURES!!!|INSTRUMENTATION_ABORTED|INSTRUMENTATION_FAILED' translation-results/instrumentation.txt
       - uses: actions/upload-artifact@v4
         if: always()
