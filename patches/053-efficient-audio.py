@@ -1431,7 +1431,7 @@ edit(p,'    private fun lyricSearchTargetMs():Long=',r'''    private fun searchS
             task?.cancel(true);val request=++generation;matches.removeAllViews()
             if(query.isBlank()){info.text="Введите слово или фразу";return}
             info.text="Поиск…"
-            task=io.submit{
+            task=librarySearchIo.submit{
                 val result=runCatching{TranscriptSearch.search(raw,query)}
                 runOnUiThread{
                     if(request!=generation||!dialog.isShowing||isDestroyed)return@runOnUiThread
