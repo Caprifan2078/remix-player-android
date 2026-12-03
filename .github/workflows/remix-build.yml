@@ -379,6 +379,8 @@ jobs:
           PY
           kotlinc "$src/AudioCore.kt" "$src/WordLyrics.kt" "$tmp/TranslationContract.kt" patches/PlainTranslationTest.kt -include-runtime -d "$tmp/plain-translation.jar"
           java -Xmx32m -jar "$tmp/plain-translation.jar"
+          kotlinc "$src/PlayerUiSafety.kt" patches/ArtworkLayoutTest.kt -include-runtime -d "$tmp/artwork-layout.jar"
+          java -jar "$tmp/artwork-layout.jar"
       - name: Application theme contrast and persistence policy
         run: |
           tmp=$(mktemp -d)
