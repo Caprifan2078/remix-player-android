@@ -20,7 +20,7 @@ private class Response(uri:URI,private val code:Int,private val payload:ByteArra
         return code
     }
     override fun getContentLengthLong()=declared
-    override fun getHeaderField(name:String?)=headers[name]
+    override fun getHeaderField(name:String?)=name?.let{headers[it]}
     override fun getInputStream():InputStream{
         val body=ByteArrayInputStream(payload)
         if(!timeoutAtEnd)return body
