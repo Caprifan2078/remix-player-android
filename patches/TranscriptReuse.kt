@@ -1,0 +1,37 @@
+package app.remix.player
+
+import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
+
+/** One bounded, memory-only result. Reuse requires identical decoded PCM and decode settings. */
+internal class TranscriptReuse {
+    data class Key(val pcmSha:String,val modelSha:String,val language:String,val beam:Int,val vocals:Boolean)
+    private var last:Pair<Key,String>?=null
+    private fun cancelled(){if(Thread.currentThread().isInterrupted)throw InterruptedException()}
+    @Synchronized fun get(key:Key):String?{cancelled();return last?.takeIf{it.first==key}?.second}
+    @Synchronized fun put(key:Key,raw:String){cancelled();last=if(raw.isNotBlank()&&raw.length<=200_000)key to raw else null}
+    companion object {
+        fun fingerprint(file:File):String? {
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            val size=file.length();val modified=file.lastModified()
+            if(size !in 1..160_000_000L)return null
+            val digest=MessageDigest.getInstance("SHA-256");var total=0L
+            file.inputStream().buffered().use{input->
+                val b=ByteArray(65536)
+                while(true){
+                    if(Thread.currentThread().isInterrupted)throw InterruptedException()
+                    val n=input.read(b);if(n<0)break;total+=n;if(total>size)return null;digest.update(b,0,n)
+                }
+            }
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            if(total!=size||file.length()!=size||file.lastModified()!=modified)return null
+            return digest.digest().joinToString(""){ "%02x".format(Locale.ROOT,it) }
+        }
+        private val russianTag=Regex("(?iu)(?<![\\p{L}\\p{N}])(?:na[ _-]+russkom|russian[ _-]+(?:cover|version)|на[ _-]+русском|русская[ _-]+версия|русский[ _-]+кавер)(?![\\p{L}\\p{N}])|[\\[(]\\s*(?:rus|ru|russian|рус)\\s*[\\])]")
+        fun language(title:String,known:List<String>?):String {
+            if(!known.isNullOrEmpty())return LyricsMatch.referenceLanguage(known)
+            return if(russianTag.containsMatchIn(title)||title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
+        }
+    }
+}

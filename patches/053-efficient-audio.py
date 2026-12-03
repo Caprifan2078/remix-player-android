@@ -1274,3 +1274,114 @@ s=s[:start]+r'''    fun translate(lines:List<String>,source:String,target:String
 p.write_text(s)
 g=gradle.read_text();assert g.count("-QA146")==1;gradle.write_text(g.replace("-QA146","-QA147"))
 print("PASS: real model bytes and per-window audio progress, safe timing choices, explicit translation network modes")
+
+# QA148: avoid repeated inference on byte-identical decoded audio. Debug profile
+# and temporary model quality comparisons always perform a fresh inference.
+shutil.copyfile(Path(__file__).parent/'TranscriptReuse.kt',src/'TranscriptReuse.kt')
+p=src/'WhisperLocal.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="b6be3856ebb4a2a492ea318d94abb4864884396091c87e316f00220e8b12866b"
+edit(p,'object WhisperLocal {','object WhisperLocal {\n    private val lastTranscript=TranscriptReuse()')
+edit(p,'status(if(beam>1)"Whisper · точный поиск" else "Whisper · обычный поиск");handle=open(weights.absolutePath)',r'''val cacheKey=if(profile==null&&tmp!=null&&weights==model(c)){
+            status("Whisper "+spec.id+" · проверка ранее распознанного аудио")
+            TranscriptReuse.fingerprint(source)?.let{TranscriptReuse.Key(it,spec.sha,language,beam,false)}
+        }else null
+        cacheKey?.let{key->lastTranscript.get(key)?.let{raw->status("Whisper "+spec.id+" · повторное использование текста");return raw}}
+        status(if(beam>1)"Whisper · точный поиск" else "Whisper · обычный поиск");handle=open(weights.absolutePath)''')
+edit(p,'return WhisperSegments.lrc(WhisperSegments.merge(result)).also{require(it.isNotBlank()){ "Whisper не нашёл текст" }}','return WhisperSegments.lrc(WhisperSegments.merge(result)).also{require(it.isNotBlank()){ "Whisper не нашёл текст" };if(cacheKey!=null)lastTranscript.put(cacheKey,it)}')
+
+p=src/'MainActivity.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="5f3c81bac8753e3036b0083e0bffa832208d4fe5603af8a4f191b52675a06155"
+edit(p,'''        val language=if(t.title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
+        val duration=lyricSearchTargetMs()
+        if(duration<=0||controller?.currentMediaItem?.mediaId!=t.uri){toast("Дождитесь загрузки текущей композиции");return}
+        val known=knownText.orEmpty().lines().filter{it.isNotBlank()}.takeIf{it.size<=1000&&it.sumOf{line->line.length.toLong()}<=150000&&it.isNotEmpty()}''',r'''        val duration=lyricSearchTargetMs()
+        if(duration<=0||controller?.currentMediaItem?.mediaId!=t.uri){toast("Дождитесь загрузки текущей композиции");return}
+        val known=knownText.orEmpty().lines().filter{it.isNotBlank()}.takeIf{it.size<=1000&&it.sumOf{line->line.length.toLong()}<=150000&&it.isNotEmpty()}
+        val language=TranscriptReuse.language(t.title,known)''')
+edit(p,'actions.add("Определить песню по звуку · онлайн" to {identifyOnline()})\n            if(rawLyrics(track).isNotBlank())',r'''actions.add("Определить песню по звуку · онлайн" to {identifyOnline()})
+            if(!stemBusy&&!lyricsBusy){
+                actions.add("Модели распознавания · скачать / настроить" to {whisperModelDialog()})
+            }
+            if(rawLyrics(track).isNotBlank())''')
+edit(p,'row.addView(iconButton(R.drawable.remix_more,"Инструменты текста"){sheet("Текст и синхронизация",actions=actions)});body.addView(row)',r'''row.addView(iconButton(R.drawable.remix_more,"Инструменты текста"){
+            val advanced=actions.filter{(name,_)->name.startsWith("Импорт модели распознавания")||name.startsWith("Заменить модель распознавания")||name.startsWith("Vosk")||name.startsWith("Whisper ·")||name.startsWith("CTC ·")||name.startsWith("Сверить ")||name=="Модели распознавания · каталог"||name.startsWith("Определить песню по звуку")}
+            val essential=actions.filterNot{it in advanced}.distinctBy{it.first}
+            sheet("Текст и синхронизация",actions=essential+(if(advanced.isEmpty())emptyList()else listOf("Дополнительные инструменты…" to {sheet("Дополнительные инструменты текста",actions=advanced)})))
+        });body.addView(row)''')
+# Preserve the new explicit recording confirmation and exercise both steps.
+p=root/'app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="74a70021b9461fd0c990974423a167cbddac0b33f3867f1da1ee0442c629bf"
+edit(p,'''            clickSheetText("Использовать этот текст")
+            await("Confirmed synced text not saved"){stored()==fake.synced}''',r'''            clickSheetText("Использовать этот текст")
+            await("Recording confirmation is missing"){visible("Синхронизация текста")}
+            assertEquals("Candidate saved before recording confirmation",old,stored())
+            clickSheetText("Подтверждаю ту же запись · использовать тайминг")
+            await("Confirmed synced text not saved"){stored()==fake.synced}''')
+g=gradle.read_text();assert g.count("-QA147")==1;gradle.write_text(g.replace("-QA147","-QA148"))
+print("PASS: bounded PCM-keyed transcript reuse, explicit Russian recording language, grouped lyric tools and two-step acceptance regression")
+
+# QA148: two measured anchors fix time drift, not just a constant offset.
+shutil.copyfile(Path(__file__).parent/'LyricRetiming.kt',src/'LyricRetiming.kt')
+p=src/'MainActivity.kt'
+edit(p,'if(Lrc.parse(rawLyrics(track)).isNotEmpty())actions.add(2,"Исправить задержку текста" to {lyricOffsetEditor(track)})',r'''if(Lrc.parse(rawLyrics(track)).isNotEmpty()){
+                    actions.add(2,"Исправить задержку текста" to {lyricOffsetEditor(track)})
+                    actions.add(3,"Исправить скорость текста по двум строкам" to {lyricSpeedEditor(track)})
+                }''')
+edit(p,'    private fun lyricOffsetEditor(t:Track){',r'''    private fun lyricSpeedEditor(t:Track){
+        if(stemBusy||lyricsBusy||MixerSession.active)return
+        val player=controller?:return
+        val before=rawLyrics(t);val revision=lyricRevision(t);val duration=player.duration
+        val cues=Lrc.parse(before)
+        if(duration<=0||player.currentMediaItem?.mediaId!=t.uri||!player.isCurrentMediaItemSeekable||cues.size !in 2..1000){toast("Нужен синхронный текст и открытая композиция");return}
+        val dialog=android.app.Dialog(this);val panel=lyricSearchPanel()
+        val header=row();header.addView(label("Исправление скорости текста",20,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
+        panel.addView(label("Для той же песни без вырезанных куплетов. Выберите две строки, желательно ближе к началу и концу. Во время воспроизведения отметьте реальное начало каждой.",14,muted))
+        val indices=intArrayOf(0,cues.lastIndex);val marks=arrayOfNulls<Long>(2)
+        val pickButtons=ArrayList<Button>();val markButtons=ArrayList<Button>()
+        val summary=label("",14,accent);val preview=label("",13,muted)
+        lateinit var finish:Button
+        fun valid()=lyricSearchCurrent(t,revision)&&rawLyrics(t)==before&&controller===player&&!MixerSession.active&&player.currentMediaItem?.mediaId==t.uri&&player.duration==duration
+        fun guarded(action:()->Unit){if(valid())action()else{dialog.dismiss();toast("Композиция или текст изменились")}}
+        fun anchors():Pair<LyricRetiming.Anchor,LyricRetiming.Anchor>?{
+            val a=marks[0]?:return null;val b=marks[1]?:return null
+            return LyricRetiming.Anchor(cues[indices[0]].ms,a) to LyricRetiming.Anchor(cues[indices[1]].ms,b)
+        }
+        fun refresh(){
+            for(i in 0..1){
+                val cue=cues[indices[i]]
+                pickButtons[i].text=(if(i==0)"Первая: " else "Вторая: ")+fmt(cue.ms)+" · "+WordLyrics.parse(cue).text.take(90)
+                markButtons[i].text=marks[i]?.let{"Отмечено "+LyricSync.stamp(it)+" · повторить"}?: "Отметить начало строки"
+            }
+            val pair=anchors();val factor=pair?.let{LyricRetiming.scale(it.first,it.second,duration)}
+            summary.text=when{pair==null->"Отмечено "+marks.count{it!=null}+" из 2";factor==null->"Нужны две последовательные строки с разницей не менее 5 секунд";else->"Скорость меток: "+String.format(java.util.Locale.US,"%.3f",1.0/factor)+"×"}
+            preview.text=if(factor==null)"" else "Будут скорректированы все метки слов и строк. При выходе за границы файла исходный текст сохранится."
+            finish.isEnabled=factor!=null
+        }
+        for(i in 0..1){
+            val pick=btn("Выбрать строку"){guarded{
+                val choices=cues.map{cue->fmt(cue.ms)+" · "+WordLyrics.parse(cue).text.take(120)}.toTypedArray()
+                android.app.AlertDialog.Builder(this,R.style.RemixAlert).setTitle("Выберите строку "+(i+1)).setItems(choices){_,j->guarded{indices[i]=j;marks[i]=null;refresh()}}.setNegativeButton("Отмена",null).show()
+            }}
+            pickButtons.add(pick);panel.addView(pick)
+            val mark=btn("Отметить начало строки"){guarded{marks[i]=player.currentPosition.coerceIn(0,duration);refresh()}}.apply{minimumHeight=dp(52);background=rounded(accent,12);setTextColor(bg)}
+            markButtons.add(mark);panel.addView(mark)
+        }
+        val seek=SeekBar(this).apply{
+            max=1000;progress=(player.currentPosition.coerceIn(0,duration)*1000/duration).toInt();contentDescription="Перемотка для отметки строки"
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onStartTrackingTouch(bar:SeekBar){}
+                override fun onProgressChanged(bar:SeekBar,value:Int,fromUser:Boolean){}
+                override fun onStopTrackingTouch(bar:SeekBar){guarded{player.seekTo(duration*bar.progress/1000)}}
+            })
+        };panel.addView(seek)
+        val controls=row();controls.addView(btn("−5 с"){guarded{player.seekTo((player.currentPosition-5000).coerceAtLeast(0))}},weight());controls.addView(btn("Пуск / пауза"){guarded{if(player.isPlaying)player.pause()else player.play()}},weight());controls.addView(btn("+5 с"){guarded{player.seekTo((player.currentPosition+5000).coerceAtMost(duration))}},weight());panel.addView(controls)
+        panel.addView(summary);panel.addView(preview)
+        finish=btn("Применить поправку"){guarded{
+            val pair=anchors()?:return@guarded
+            val adjusted=LyricRetiming.apply(before,pair.first,pair.second,duration)
+            if(adjusted==null){toast("Метки выходят за границы файла или неоднозначны. Уточните отметки.");return@guarded}
+            dialog.dismiss();saveLyricTiming(t,revision,before,adjusted)
+        }};panel.addView(finish);refresh();showLyricPanel(dialog,panel)
+    }
+    private fun lyricOffsetEditor(t:Track){''')
+print("PASS: measured two-anchor retiming available in the lyric tools")

@@ -363,6 +363,8 @@ jobs:
           java -jar "$tmp/lyric-sync.jar"
           kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/LyricSync.kt" patches/SessionBoundsTest.kt -include-runtime -d "$tmp/session-bounds.jar"
           java -Xmx16m -jar "$tmp/session-bounds.jar"
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/LyricSync.kt" patches/LyricRetiming.kt patches/LyricRetimingTest.kt -include-runtime -d "$tmp/retiming.jar"
+          java -jar "$tmp/retiming.jar"
       - name: Application theme contrast and persistence policy
         run: |
           tmp=$(mktemp -d)
@@ -509,6 +511,8 @@ jobs:
           java -jar "$tmp/intro-owner.jar"
           kotlinc patches/WorkProgress.kt patches/WorkProgressTest.kt -include-runtime -d "$tmp/work-progress.jar"
           java -jar "$tmp/work-progress.jar"
+          kotlinc patches/LyricsMatch.kt patches/TranscriptReuse.kt patches/TranscriptReuseTest.kt -include-runtime -d "$tmp/transcript-reuse.jar"
+          java -jar "$tmp/transcript-reuse.jar"
       - name: Widget appearance and contrast regression
         run: |
           tmp=$(mktemp -d)
