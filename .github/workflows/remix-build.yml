@@ -361,6 +361,8 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/LyricSync.kt" patches/LyricSyncTest.kt -include-runtime -d "$tmp/lyric-sync.jar"
           java -jar "$tmp/lyric-sync.jar"
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/LyricSync.kt" patches/SessionBoundsTest.kt -include-runtime -d "$tmp/session-bounds.jar"
+          java -Xmx16m -jar "$tmp/session-bounds.jar"
       - name: Application theme contrast and persistence policy
         run: |
           tmp=$(mktemp -d)
@@ -379,6 +381,8 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/CtcRetry.kt patches/CtcRetryTest.kt -include-runtime -d "$tmp/retry.jar"
           java -jar "$tmp/retry.jar"
+          kotlinc patches/CtcRetry.kt patches/RetryCancellationTest.kt -include-runtime -d "$tmp/retry-cancel.jar"
+          java -jar "$tmp/retry-cancel.jar"
       - name: One-touch subtitle handoff regression
         run: |
           tmp=$(mktemp -d)
