@@ -1121,3 +1121,6 @@ edit(p,'val meta=bytes("library.json",MAX_META);require(meta.isNotEmpty())','val
 assert hashlib.sha256(p.read_bytes()).hexdigest()=="d874ebd012a7d7b6f6c59c43b811ae153df9c6397064ca2ff79e09b2a79792f8"
 g=gradle.read_text();assert g.count("-QA143")==1;gradle.write_text(g.replace("-QA143","-QA144"))
 print("PASS: verified low-heap metadata decompression limit and existing rollback")
+
+# QA145: invalidate stale intro ownership when an invalid pair is observed.
+g=gradle.read_text();assert g.count("-QA144")==1;gradle.write_text(g.replace("-QA144","-QA145"))
