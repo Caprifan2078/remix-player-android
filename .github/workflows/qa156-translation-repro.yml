@@ -1,0 +1,129 @@
+name: QA156 plain-text translation reproduction (diagnostic only)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qa156-translation-repro.yml'
+permissions:
+  contents: read
+env:
+  SOURCE_ZIP: RemixPlayer_v0.66_source.zip
+  SOURCE_SHA256: 8ebc8cf15b4bc7a34a674bc7a927d69fd54026f2bbf6289cf2fe4ad8dedf4ba2
+  PROJECT: RemixPlayer_v0.66
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the unchanged QA156 Android source
+        run: |
+          printf '%s  %s\n' "$SOURCE_SHA256" "$SOURCE_ZIP" | sha256sum -c -
+          unzip -q "$SOURCE_ZIP" -d source
+          patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/001-media-controller-import.patch"
+          patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/002-mainactivity-media3-opt-in.patch"
+          python3 "$GITHUB_WORKSPACE/patches/003-runtime-qa.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/004-accessibility-privacy.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/005-ui-qa.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/006-playback-regression.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/007-mixer-resume.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/008-mixer-compact.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/009-studio-sound.py" "source/$PROJECT"
+          patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/010-lyrics-overlap.patch"
+          python3 "$GITHUB_WORKSPACE/patches/010-karaoke-ui.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/011-lyrics-follow.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/012-whisper-window.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/013-transition-energy.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/014-stem-finite.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/015-download-cancel.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/016-whisper-input.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/017-overlap-stall.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/018-audio-output-safety.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/019-spatial-lyrics.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/020-genre-kick.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/021-search-ci-audit.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/022-smart-mix.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/023-model-cdn.py" "source/$PROJECT"
+          cp "$GITHUB_WORKSPACE/patches/WhisperDownload.kt" "$GITHUB_WORKSPACE/patches/ModelMemoryBudget.kt" "source/$PROJECT/app/src/main/java/app/remix/player/"
+          python3 "$GITHUB_WORKSPACE/patches/024-model-recovery.py" "source/$PROJECT"
+          cp "$GITHUB_WORKSPACE/patches/DjTransition.kt" "$GITHUB_WORKSPACE/patches/RemixAdvisor.kt" "source/$PROJECT/app/src/main/java/app/remix/player/"
+          python3 "$GITHUB_WORKSPACE/patches/025-smart-dj.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/026-advisor-ui.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/027-mix-quality.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/028-live-recovery.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/029-radio-similarity.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/030-transition-level-cache.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/031-audio-performance.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/032-eq-pcm-quality.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/033-two-genres.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/034-power-lyrics-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/035-studio-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/036-tempo-search.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/037-fast-text-search.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/038-wave-player.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/039-handoff-guard.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/040-clean-player.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/041-player-polish.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/042-ui-refinement.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/043-player-gestures.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/044-smart-crossfade.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/046-library-online.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
+          cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
+          cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
+          test -f "source/$PROJECT/app/build.gradle.kts"
+      - name: Read exact translation persistence and UI paths before any fix
+        run: |
+          python3 - <<'PY'
+          import pathlib,re
+          src=pathlib.Path('source/RemixPlayer_v0.66/app/src/main/java/app/remix/player')
+          for name,pattern in [
+              ('MainActivity.kt',r'(?i)translationKey|translated\(|chooseTranslation\(|translateLyrics\(|activeTranslations|перевод'),
+              ('PortableSettings.kt',r'(?i)validateTranslation|translation'),
+              ('LyricDocument.kt',r'(?i)MAX_CHARS|plain|line'),
+              ('MainActivity.kt',r'fun (iconButton|playerScreen|groupSettings|lyricsScreen|sheet|decorateNav)\(')
+          ]:
+              p=src/name
+              lines=p.read_text().splitlines()
+              indices=set()
+              for i,line in enumerate(lines):
+                  if re.search(pattern,line):
+                      indices.update(range(max(0,i-5),min(len(lines),i+12)))
+              print('=== '+name+' ===')
+              for i in sorted(indices):print(str(i+1)+': '+lines[i])
+          PY
+      - name: Exercise exact translation input expression from MainActivity
+        run: |
+          set -euo pipefail
+          src="source/$PROJECT/app/src/main/java/app/remix/player"
+          python3 - "$src" <<'PY'
+          import pathlib,re,sys
+          p=pathlib.Path(sys.argv[1])/'MainActivity.kt'
+          s=p.read_text()
+          a=s.index('    private fun translateLyrics(t:Track,raw:String,')
+          b=s.index('    private fun recognizeLyrics(t:Track)',a)
+          block=s[a:b]
+          print(block)
+          expressions=re.findall(r'^        val input=(.*)$',block,re.M)
+          assert len(expressions)==1,expressions
+          expr=expressions[0]
+          pathlib.Path('/tmp/TranslationBaseline.kt').write_text('''package app.remix.player
+          private fun productionInput(raw:String):List<String> = '''+expr+'''
+          fun main(){
+              val timed=productionInput("[00:01.000]First line\\n[00:02.000]Second line")
+              check(timed==listOf("First line","Second line")){"Control timed input failed: "+timed}
+              val plain=productionInput("First line\\nSecond line")
+              println("Timed control: "+timed)
+              println("Plain text actual: "+plain)
+              check(plain==listOf("First line","Second line")){"BUG: plain saved lyrics cannot be translated; input="+plain}
+          }
+          '''.replace(chr(10)+'          ',chr(10)))
+          PY
+          kotlinc "$src/AudioCore.kt" "$src/WordLyrics.kt" /tmp/TranslationBaseline.kt -include-runtime -d /tmp/translation-baseline.jar
+          java -jar /tmp/translation-baseline.jar
