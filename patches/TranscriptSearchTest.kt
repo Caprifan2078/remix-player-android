@@ -22,6 +22,29 @@ fun main(args:Array<String>){
     val start=System.nanoTime();val b=TranscriptSearch.search(large,"Пьер посмотрел на князя Андрея",30)
     check(b.total==500&&b.hits.size==30&&b.hits.all{it.ms==null})
     println("Literary stress: ${large.length} chars, ${b.total} hits, ${(System.nanoTime()-start)/1e6} ms")
+    // Browse every occurrence in the existing literary fixture, not just page one.
+    val allPages=(0 until 500 step 50).flatMap{offset->
+        val page=TranscriptSearch.search(large,"Пьер посмотрел на князя Андрея",50,offset)
+        check(page.total==500&&page.hits.size==50)
+        page.hits
+    }
+    check(allPages.size==500&&allPages.map{it.line}.distinct().size==500)
+    check(allPages.zipWithNext().all{(a,b)->a.line<b.line})
+    check(allPages.take(30)==b.hits)
+    check(TranscriptSearch.search(large,"Пьер посмотрел на князя Андрея",50,500).hits.isEmpty())
+    check(TranscriptSearch.search(large,"Пьер посмотрел на князя Андрея",50,499).hits.single()==allPages.last())
+    check(runCatching{TranscriptSearch.search("a","a",50,-1)}.isFailure)
+    check(runCatching{TranscriptSearch.search("a","a",50,500001)}.isFailure)
+    val timedPage=(0..60).joinToString("\n"){i->"[00:"+i.div(2).toString().padStart(2,'0')+"."+(if(i%2==0)"000" else "500")+"]мир"}
+    val second=TranscriptSearch.search(timedPage,"мир",50,50)
+    check(second.total==61&&second.hits.size==11&&second.hits.first().ms==25000L&&second.hits.last().ms==30000L)
+    check(TranscriptSearch.search("мир мир мир мир","мир мир",1,1).total==3)
+    repeat(2000){i->
+        val offset=i%7
+        val page=TranscriptSearch.search("мир ".repeat(7),"мир",3,offset)
+        check(page.total==7&&page.hits.size==minOf(3,7-offset))
+    }
+    println("PASS: all 500 literary matches reachable, bounded page size, timed last page, offset validation and 2000 page assertions")
     val repetitive="мир ".repeat(100000)
     check(TranscriptSearch.search(repetitive,"мир мир мир нет").total==0)
     check(TranscriptSearch.search(repetitive,"мир мир мир").total==99998)
