@@ -4,7 +4,12 @@ fun main(args:Array<String>){
     val excerpt=File(args.single()).readText()
     val timed="[offset:500]\n[00:02.000]<00:02.000>Гостиная <00:02.500>Анны Павловны\n[00:05.000]начала понемногу наполняться.\n[00:12.000]Пьер посмотрел на князя Андрея."
     val a=TranscriptSearch.search(timed,"АННЫ павловны начала")
-    check(a.total==1&&a.hits.single().ms==2500L&&a.hits.single().line==1)
+    check(a.total==1&&a.hits.single().ms==3000L&&a.hits.single().line==1)
+    check(TranscriptSearch.search(timed,"Павловны").hits.single().ms==2500L)
+    check(TranscriptSearch.search(timed,"Пьер").hits.single().ms==12500L)
+    check(TranscriptSearch.search(timed,"Гостиная").hits.single().ms==2500L)
+    val marked="[00:10.000]Привет <00:11.500>мир <00:12.000>мир"
+    check(TranscriptSearch.search(marked,"мир").hits.map{it.ms}==listOf(11500L,12000L))
     check(TranscriptSearch.search(timed,"00 02").total==0)
     check(TranscriptSearch.search("Ёлка, ель.\nВсё хорошо", "ЕЛКА ель всё").total==1)
     check(TranscriptSearch.search("мир мир мир", "мир мир").total==2)
