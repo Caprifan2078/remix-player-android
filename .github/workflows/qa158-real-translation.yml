@@ -1,0 +1,188 @@
+name: QA158 real translation model diagnostic
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qa158-real-translation.yml'
+permissions:
+  contents: read
+env:
+  SOURCE_ZIP: RemixPlayer_v0.66_source.zip
+  SOURCE_SHA256: 8ebc8cf15b4bc7a34a674bc7a927d69fd54026f2bbf6289cf2fe4ad8dedf4ba2
+  PROJECT: RemixPlayer_v0.66
+jobs:
+  translate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate exact unchanged QA158 source
+        run: |
+          printf '%s  %s\n' "$SOURCE_SHA256" "$SOURCE_ZIP" | sha256sum -c -
+          unzip -q "$SOURCE_ZIP" -d source
+          patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/001-media-controller-import.patch"
+          patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/002-mainactivity-media3-opt-in.patch"
+          python3 "$GITHUB_WORKSPACE/patches/003-runtime-qa.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/004-accessibility-privacy.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/005-ui-qa.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/006-playback-regression.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/007-mixer-resume.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/008-mixer-compact.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/009-studio-sound.py" "source/$PROJECT"
+          patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/010-lyrics-overlap.patch"
+          python3 "$GITHUB_WORKSPACE/patches/010-karaoke-ui.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/011-lyrics-follow.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/012-whisper-window.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/013-transition-energy.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/014-stem-finite.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/015-download-cancel.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/016-whisper-input.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/017-overlap-stall.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/018-audio-output-safety.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/019-spatial-lyrics.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/020-genre-kick.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/021-search-ci-audit.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/022-smart-mix.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/023-model-cdn.py" "source/$PROJECT"
+          cp "$GITHUB_WORKSPACE/patches/WhisperDownload.kt" "$GITHUB_WORKSPACE/patches/ModelMemoryBudget.kt" "source/$PROJECT/app/src/main/java/app/remix/player/"
+          python3 "$GITHUB_WORKSPACE/patches/024-model-recovery.py" "source/$PROJECT"
+          cp "$GITHUB_WORKSPACE/patches/DjTransition.kt" "$GITHUB_WORKSPACE/patches/RemixAdvisor.kt" "source/$PROJECT/app/src/main/java/app/remix/player/"
+          python3 "$GITHUB_WORKSPACE/patches/025-smart-dj.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/026-advisor-ui.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/027-mix-quality.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/028-live-recovery.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/029-radio-similarity.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/030-transition-level-cache.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/031-audio-performance.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/032-eq-pcm-quality.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/033-two-genres.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/034-power-lyrics-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/035-studio-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/036-tempo-search.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/037-fast-text-search.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/038-wave-player.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/039-handoff-guard.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/040-clean-player.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/041-player-polish.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/042-ui-refinement.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/043-player-gestures.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/044-smart-crossfade.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/045-fix-miniplayer.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/046-library-online.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/047-online-recognition.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/048-multi-source-discovery.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/049-portal-widget.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/050-dialogs-seek.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/051-component-battery-seek.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
+          cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
+          cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
+          test -f "source/$PROJECT/app/build.gradle.kts"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$manager" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          fi
+          test -x "$manager"
+          "$manager" --version
+          "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build native MP3 and Whisper
+        working-directory: source/RemixPlayer_v0.66
+        run: |
+          set -o pipefail
+          mkdir -p "$GITHUB_WORKSPACE/diagnostics"
+          bash scripts/build-mp3-android.sh 2>&1 | tee "$GITHUB_WORKSPACE/diagnostics/mp3.log"
+          bash scripts/build-whisper-android.sh 2>&1 | tee "$GITHUB_WORKSPACE/diagnostics/whisper.log"
+      - name: Reduce Whisper native size without altering runtime bytes
+        working-directory: source/RemixPlayer_v0.66
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          tool="$sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy"
+          test -x "$tool"
+          python3 "$GITHUB_WORKSPACE/patches/strip-whisper-debug.py" "$tool" app/src/main | tee "$GITHUB_WORKSPACE/diagnostics/whisper-size.log"
+      - name: Compile application
+        working-directory: source/RemixPlayer_v0.66
+        run: |
+          set -o pipefail
+          gradle --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/diagnostics/assemble.log"
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk | tee "$GITHUB_WORKSPACE/diagnostics/apk.sha256"
+      - name: Compile isolated real translation diagnostic
+        working-directory: source/RemixPlayer_v0.66
+        run: |
+          cat > app/src/androidTest/java/app/remix/player/RealTranslationQaTest.kt <<'KOTLIN'
+          package app.remix.player
+          import androidx.test.ext.junit.runners.AndroidJUnit4
+          import androidx.test.platform.app.InstrumentationRegistry
+          import org.junit.Test
+          import org.junit.Assert.*
+          import org.junit.runner.RunWith
+          
+          @RunWith(AndroidJUnit4::class)
+          class RealTranslationQaTest {
+              @Test fun downloadThenReuseActualLanguageModels(){
+                  val raw="The sun is shining.\nWe listen to music."
+                  val original=PortableSettings.translationInput(raw)
+                  assertEquals(listOf("The sun is shining.","We listen to music."),original)
+                  val first=LyricTranslation.translate(original,"en","ru",true,true){println("REAL_TRANSLATION "+it)}
+                  assertTrue("Real model returned invalid row structure",PortableSettings.validateTranslation(raw,first))
+                  assertTrue("Expected translated Cyrillic words",first.all{line->line.any{it in 'А'..'я'||it=='Ё'||it=='ё'}})
+                  assertTrue("Translation returned source verbatim",first.zip(original).all{(translated,source)->translated!=source})
+                  val again=LyricTranslation.translate(original,"en","ru",false,false){println("REUSE_TRANSLATION "+it)}
+                  assertEquals("Installed model reuse changed deterministic output",first,again)
+                  val timed="[00:01.000]The sun is shining.\n[00:02.000]We listen to music."
+                  val timedResult=LyricTranslation.translate(PortableSettings.translationInput(timed),"en","ru",false,false)
+                  assertEquals("Timed and plain inputs diverged",first,timedResult)
+                  assertTrue(PortableSettings.validateTranslation(timed,timedResult))
+                  val context=InstrumentationRegistry.getInstrumentation().targetContext
+                  java.io.File(context.filesDir,"qa-real-translation.json").writeText(
+                      org.json.JSONObject().put("source",org.json.JSONArray(original))
+                          .put("translated",org.json.JSONArray(first))
+                          .put("reuse",org.json.JSONArray(again))
+                          .put("timed",org.json.JSONArray(timedResult))
+                          .put("sourceLanguage","en").put("targetLanguage","ru").toString())
+              }
+          }
+          KOTLIN
+          gradle --no-daemon :app:assembleDebugAndroidTest --stacktrace
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          ram-size: 3072M
+          disk-size: 4G
+          script: |
+            mkdir -p translation-results
+            adb install -r source/RemixPlayer_v0.66/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r source/RemixPlayer_v0.66/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell run-as app.remix.player rm -f files/qa-real-translation.json
+            bash -o pipefail -c 'adb shell am instrument -w -r -e class app.remix.player.RealTranslationQaTest app.remix.player.test/androidx.test.runner.AndroidJUnitRunner | tee translation-results/instrumentation.txt'
+            grep -F 'OK (1 test)' translation-results/instrumentation.txt
+            adb exec-out run-as app.remix.player cat files/qa-real-translation.json > translation-results/result.json
+            python3 -c 'import json; r=json.load(open("translation-results/result.json")); assert r["source"]==["The sun is shining.","We listen to music."]; assert r["sourceLanguage"]=="en" and r["targetLanguage"]=="ru"; assert len(r["translated"])==2 and r["translated"]==r["reuse"]==r["timed"]; assert all(a!=b and any("\u0400"<=c<="\u04ff" for c in b) for a,b in zip(r["source"],r["translated"])); print("PASS: verified fresh real model translation report")'
+            ! grep -E 'FAILURES!!!|INSTRUMENTATION_ABORTED|INSTRUMENTATION_FAILED' translation-results/instrumentation.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Translation-diagnostic
+          path: translation-results/
+          if-no-files-found: warn
