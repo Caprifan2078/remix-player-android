@@ -1104,3 +1104,20 @@ assert s.count(old)==2
 p.write_text(s.replace(old,'PlayerUiSafety.coverSample(bounds.outWidth,bounds.outHeight,artworkBudget.coverDimension)'))
 g=gradle.read_text();assert g.count("-QA142")==1;gradle.write_text(g.replace("-QA142","-QA143"))
 print("PASS: heap-aware buffering for all three player creation sites and artwork cache")
+
+# QA144: constrain archive metadata before JSON parsing, not the audio payload.
+p=src/'BackupCore.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="21bfd7e3c921636fcb2095f0c15a89abc0e4fb6c155530aa00a84362c587b6dc"
+edit(p,'    private fun copy(input:InputStream,output:OutputStream,limit:Long):Long {',r'''    /** Conservative decompression limit; JSON parsing needs additional heap. */
+    internal fun metadataReadLimit(heap:Long):Int=(heap/8).coerceIn(1L,MAX_META.toLong()).toInt()
+    private fun copy(input:InputStream,output:OutputStream,limit:Long,message:String="Превышен лимит архива"):Long {''')
+edit(p,'require(count<=limit){"Превышен лимит архива"}','require(count<=limit){message}')
+edit(p,r'''fun bytes(name:String,limit:Int):ByteArray {require(z.nextEntry?.name==name){"Неверный формат архива"};val out=ByteArrayOutputStream();copy(z,out,limit.toLong());z.closeEntry();return out.toByteArray()}''',r'''fun bytes(name:String,limit:Int,message:String="Превышен лимит архива"):ByteArray {
+                val entry=z.nextEntry;require(entry?.name==name){"Неверный формат архива"}
+                require(entry!!.size<=limit.toLong()){message}
+                val out=ByteArrayOutputStream();copy(z,out,limit.toLong(),message);z.closeEntry();return out.toByteArray()
+            }''')
+edit(p,'val meta=bytes("library.json",MAX_META);require(meta.isNotEmpty())','val meta=bytes("library.json",metadataReadLimit(Runtime.getRuntime().maxMemory()),"Метаданные архива слишком велики для лимита памяти. Восстановите архив на устройстве с большей памятью.");require(meta.isNotEmpty())')
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="d874ebd012a7d7b6f6c59c43b811ae153df9c6397064ca2ff79e09b2a79792f8"
+g=gradle.read_text();assert g.count("-QA143")==1;gradle.write_text(g.replace("-QA143","-QA144"))
+print("PASS: verified low-heap metadata decompression limit and existing rollback")
