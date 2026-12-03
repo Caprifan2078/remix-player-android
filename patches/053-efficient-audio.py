@@ -1503,3 +1503,9 @@ edit(p,'require(code==200){"HTTP $code"};val length=c.contentLengthLong','if(cod
 edit(p,'require(total==spec.size){"Загрузка не завершена"};progress(total,WorkProgress.DownloadStage.VERIFY)','if(total!=spec.size)throw ModelTransferRetry.Truncated();progress(total,WorkProgress.DownloadStage.VERIFY)')
 g=gradle.read_text();assert g.count("-QA152")==1;gradle.write_text(g.replace("-QA152","-QA153"))
 print("PASS: bounded transient transfer retries with exact checksum and cleanup")
+
+# QA154: show measured quality before downloading a recommended model.
+p=src/'MainActivity.kt'
+edit(p,'sheet("Подготовить ИИ для субтитров",hint+message+"\\nАудио остаётся на устройстве. Точность пения не гарантирована.",actions)',r'''sheet("Подготовить ИИ для субтитров",hint+message+(best?.let{"\n"+it.russianAdvice}?:"")+"\nАудио остаётся на устройстве.",actions)''')
+g=gradle.read_text();assert g.count("-QA153")==1;gradle.write_text(g.replace("-QA153","-QA154"))
+print("PASS: model preparation displays measured Russian quality without changing model selection or memory gates")
