@@ -1,0 +1,292 @@
+name: GigaAM Android offline feasibility diagnostic
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qa160-gigaam-android.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch fixed public held-out Russian sample
+        run: |
+          set -euo pipefail
+          mkdir -p work/fixtures comparison
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          # Original public FLEURS Russian test parquet. The dataset viewer
+          # endpoint returned HTTP 422 in run 47183041449. Pin exact revision
+          # and verify the published LFS size and digest before reading data.
+          python -m pip install --only-binary=:all: pyarrow==19.0.1
+          revision=8d6448449ef85cacf10301f85c215be519e08061
+          curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 564710562 -o work/fleurs-test.parquet "https://huggingface.co/datasets/google/fleurs/resolve/$revision/ru_ru/test-00000-of-00001.parquet"
+          test "$(stat -c %s work/fleurs-test.parquet)" = 564710562
+          printf '%s  %s\n' 1e5bbee150c05a219c6c318e95d765886d34b4d179e8ab06dbecdb2791ac9a5d work/fleurs-test.parquet | sha256sum -c -
+          python - <<'PY'
+          import json,subprocess,pathlib,hashlib,wave
+          import pyarrow.parquet as pq
+          root=pathlib.Path("work/fixtures")
+          source=pq.ParquetFile("work/fleurs-test.parquet")
+          assert source.metadata.num_rows==775
+          # Keep the original fixed index selection. For a clip exceeding the
+          # supported 25 seconds, advance within its predeclared index window.
+          # Eligibility uses only duration and existence of a reference,
+          # never recognition output; preserve rejected indices in metadata.
+          rows=[];skipped=[];counts={0:0,100:0};index=-1
+          for batch in source.iter_batches(batch_size=8,columns=["id","num_samples","audio","transcription"]):
+              for row in batch.to_pylist():
+                  index+=1
+                  if index>=150:break
+                  window=0 if index<50 else 100 if 100<=index<150 else None
+                  if window is None or counts[window]>=6:continue
+                  refs=row["transcription"]
+                  samples=row["num_samples"]
+                  payload=row["audio"]["bytes"]
+                  if not isinstance(refs,str) or not refs.strip() or not isinstance(samples,int) or not 0<samples<=400000:
+                      skipped.append({"index":index,"reason":"duration or missing reference"});continue
+                  assert isinstance(payload,bytes) and 0<len(payload)<=4000000
+                  original=root/(str(index)+".audio")
+                  target=root/(str(index)+".wav")
+                  original.write_bytes(payload)
+                  subprocess.run(["ffmpeg","-nostdin","-v","error","-i",str(original),"-ac","1","-ar","16000","-c:a","pcm_s16le",str(target)],check=True,timeout=30)
+                  original.unlink()
+                  with wave.open(str(target),"rb") as wav:
+                      assert (wav.getnchannels(),wav.getsampwidth(),wav.getframerate())==(1,2,16000)
+                      duration=wav.getnframes()/16000
+                  if not 0<duration<=25:
+                      target.unlink();skipped.append({"index":index,"reason":"decoded duration"});continue
+                  rows.append({"index":index,"id":row["id"],"duration_seconds":duration,"audio_sha256":hashlib.sha256(target.read_bytes()).hexdigest(),"reference_sha256":hashlib.sha256(refs.encode()).hexdigest(),"reference":refs})
+                  counts[window]+=1
+              if index>=150 or all(x==6 for x in counts.values()):break
+          assert counts=={0:6,100:6} and len(rows)==12 and len({r["index"] for r in rows})==12
+          (root/"manifest.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          pathlib.Path("comparison/fixture-manifest.json").write_text(json.dumps({"dataset":"google/fleurs","revision":"8d6448449ef85cacf10301f85c215be519e08061","parquet_sha256":"1e5bbee150c05a219c6c318e95d765886d34b4d179e8ab06dbecdb2791ac9a5d","config":"ru_ru","split":"test","license":"CC BY 4.0","source":"https://huggingface.co/datasets/google/fleurs","selection":"first six eligible rows within indices 0..49 and 100..149, maximum 25 seconds","skipped":skipped,"rows":[{k:v for k,v in row.items() if k!="reference"} for row in rows]},indent=2))
+          print("PASS: fixed 12 public human-speech recordings, total seconds",sum(r["duration_seconds"] for r in rows))
+          PY
+          rm work/fleurs-test.parquet
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build isolated probe (not the player)
+        run: |
+          set -euo pipefail
+          mkdir -p probe/app/libs probe/app/src/main probe/app/src/androidTest/java/app/remix/gigaamprobe
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          curl --fail --location --retry 2 --max-time 180 --max-filesize 65000000 --proto '=https' --proto-redir '=https' -o probe/app/libs/sherpa.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.40/sherpa-onnx-1.12.40.aar
+          printf '%s  %s\n' a7699d6a2e638a38791b2459cb0099c7577e6e5fca6b8ae916742c872a618b82 probe/app/libs/sherpa.aar | sha256sum -c -
+          unzip -l probe/app/libs/sherpa.aar > comparison/aar-contents.txt
+          unzip -p probe/app/libs/sherpa.aar classes.jar > work/sherpa-classes.jar
+          jar tf work/sherpa-classes.jar > comparison/aar-classes.txt
+          grep -F 'com/k2fsa/sherpa/onnx/OfflineRecognizer.class' comparison/aar-classes.txt
+          grep -F 'jni/x86_64/libsherpa-onnx-jni.so' comparison/aar-contents.txt
+          grep -F 'jni/arm64-v8a/libsherpa-onnx-jni.so' comparison/aar-contents.txt
+          base=https://huggingface.co/csukuangfj/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16/resolve/f376a99ee8be93b61f9e969d2ac827c4d228dac3
+          curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 240000000 -o work/model.int8.onnx "$base/model.int8.onnx"
+          printf '%s  %s\n' f86ebfa0429ced91be6054fc344827e9c6c2572f3c318416cd974b06f66437ec work/model.int8.onnx | sha256sum -c -
+          curl --fail --location --retry 2 --max-time 60 --proto '=https' --proto-redir '=https' --max-filesize 4096 -o work/tokens.txt "$base/tokens.txt"
+          test "$(stat -c %s work/tokens.txt)" = 196
+          sha256sum work/model.int8.onnx work/tokens.txt > comparison/model-sha256.txt
+          python - <<'PY'
+          import json,pathlib,wave,hashlib
+          root=pathlib.Path("work/fixtures")
+          manifest=[]
+          for r in json.loads((root/"manifest.json").read_text()):
+              with wave.open(str(root/(str(r["index"])+".wav")),"rb") as wav:
+                  assert (wav.getnchannels(),wav.getsampwidth(),wav.getframerate())==(1,2,16000)
+                  pcm=wav.readframes(wav.getnframes())
+              assert 0<len(pcm)<=800000 and len(pcm)%2==0
+              (root/(str(r["index"])+".pcm")).write_bytes(pcm)
+              manifest.append({"index":r["index"],"bytes":len(pcm),"pcm_sha256":hashlib.sha256(pcm).hexdigest(),"audio_sha256":r["audio_sha256"]})
+          (root/"device-manifest.json").write_text(json.dumps(manifest))
+          PY
+          cat > probe/settings.gradle.kts <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = "GigaAmProbe"
+          include(":app")
+          EOF
+          cat > probe/gradle.properties <<'EOF'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          EOF
+          cat > probe/app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.7.3"
+              id("org.jetbrains.kotlin.android") version "2.0.21"
+          }
+          android {
+              namespace = "app.remix.gigaamprobe"
+              compileSdk = 35
+              defaultConfig {
+                  applicationId = "app.remix.gigaamprobe"
+                  minSdk = 29
+                  targetSdk = 35
+                  testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+                  ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+          }
+          dependencies {
+              implementation(files("libs/sherpa.aar"))
+              androidTestImplementation("androidx.test:runner:1.6.2")
+              androidTestImplementation("androidx.test.ext:junit:1.2.1")
+          }
+          EOF
+          cat > probe/app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="GigaAM diagnostic" android:allowBackup="false" android:usesCleartextTraffic="false"/>
+          </manifest>
+          EOF
+          cat > probe/app/src/androidTest/java/app/remix/gigaamprobe/OfflineRecognitionTest.kt <<'KOTLIN'
+          package app.remix.gigaamprobe
+          import android.os.Debug
+          import android.os.SystemClock
+          import androidx.test.ext.junit.runners.AndroidJUnit4
+          import androidx.test.platform.app.InstrumentationRegistry
+          import com.k2fsa.sherpa.onnx.*
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import org.junit.Assert.*
+          import org.junit.Test
+          import org.junit.runner.RunWith
+          import java.io.File
+          import java.nio.ByteBuffer
+          import java.nio.ByteOrder
+          import java.security.MessageDigest
+          @RunWith(AndroidJUnit4::class)
+          class OfflineRecognitionTest {
+              private fun hex(bytes:ByteArray)=bytes.joinToString(""){ "%02x".format(it.toInt() and 255) }
+              private fun digest(bytes:ByteArray)=hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+              private fun digestFile(file:File):String{
+                  val sha=MessageDigest.getInstance("SHA-256")
+                  file.inputStream().buffered().use{input->
+                      val buf=ByteArray(65536)
+                      while(true){val n=input.read(buf);if(n<0)break;sha.update(buf,0,n)}
+                  }
+                  return hex(sha.digest())
+              }
+              @Test fun decodeTwelvePublicClipsWithoutNetwork(){
+                  val c=InstrumentationRegistry.getInstrumentation().targetContext
+                  assertEquals("Probe must not have INTERNET permission",android.content.pm.PackageManager.PERMISSION_DENIED,c.checkSelfPermission("android.permission.INTERNET"))
+                  val dir=File(c.filesDir,"fixtures")
+                  val model=File(dir,"model.int8.onnx")
+                  val tokens=File(dir,"tokens.txt")
+                  assertTrue(model.length() in 1L..240000000L)
+                  assertEquals("f86ebfa0429ced91be6054fc344827e9c6c2572f3c318416cd974b06f66437ec",digestFile(model))
+                  assertEquals(196L,tokens.length())
+                  val manifest=JSONArray(File(dir,"device-manifest.json").readText())
+                  assertEquals(12,manifest.length())
+                  val start=SystemClock.elapsedRealtimeNanos()
+                  val recognizer=OfflineRecognizer(config=OfflineRecognizerConfig(
+                      featConfig=FeatureConfig(sampleRate=16000,featureDim=64),
+                      modelConfig=OfflineModelConfig(nemo=OfflineNemoEncDecCtcModelConfig(model=model.absolutePath),
+                          numThreads=4,provider="cpu",modelType="nemo_ctc",tokens=tokens.absolutePath),
+                      decodingMethod="greedy_search"))
+                  val initMs=(SystemClock.elapsedRealtimeNanos()-start)/1e6
+                  val rows=JSONArray()
+                  var peak=Debug.getPss()
+                  try{
+                      for(i in 0 until manifest.length()){
+                          val row=manifest.getJSONObject(i)
+                          val index=row.getInt("index")
+                          val pcm=File(dir,"$index.pcm").readBytes()
+                          assertEquals(row.getInt("bytes"),pcm.size)
+                          assertTrue(pcm.size in 2..800000&&pcm.size%2==0)
+                          assertEquals(row.getString("pcm_sha256"),digest(pcm))
+                          val buffer=ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+                          val samples=FloatArray(pcm.size/2){buffer.short/32768f}
+                          val stream=recognizer.createStream()
+                          val began=SystemClock.elapsedRealtimeNanos()
+                          try{
+                              stream.acceptWaveform(samples,16000)
+                              recognizer.decode(stream)
+                              val result=recognizer.getResult(stream)
+                              val ms=(SystemClock.elapsedRealtimeNanos()-began)/1e6
+                              assertTrue("Empty result for clip $index",result.text.isNotBlank())
+                              assertTrue("Nonfinite or negative token timestamp",result.timestamps.all{it.isFinite()&&it>=0f})
+                              peak=maxOf(peak,Debug.getPss())
+                              rows.put(JSONObject().put("index",index).put("audio_sha256",row.getString("audio_sha256"))
+                                  .put("pcm_sha256",digest(pcm)).put("text",result.text).put("decode_ms",ms)
+                                  .put("token_count",result.tokens.size).put("timestamp_count",result.timestamps.size))
+                          }finally{stream.release()}
+                      }
+                  }finally{recognizer.release()}
+                  File(c.filesDir,"result.json").writeText(JSONObject().put("init_ms",initMs)
+                      .put("sampled_peak_pss_kib",peak).put("abi",android.os.Build.SUPPORTED_ABIS.first())
+                      .put("internet_permission",false).put("rows",rows).toString())
+              }
+          }
+          KOTLIN
+          cd probe
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+          ls -l app/build/outputs/apk/debug/app-debug.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 4G
+          script: |
+            adb install -r probe/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r probe/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell run-as app.remix.gigaamprobe mkdir -p files/fixtures
+            bash -e -c 'for f in work/model.int8.onnx work/tokens.txt work/fixtures/device-manifest.json work/fixtures/*.pcm; do adb shell -T "run-as app.remix.gigaamprobe sh -c '\''cat > files/fixtures/$(basename "$f")'\''" < "$f"; done'
+            adb shell run-as app.remix.gigaamprobe rm -f files/result.json
+            adb shell svc wifi disable
+            adb shell svc data disable
+            bash -o pipefail -c 'adb shell am instrument -w -r -e class app.remix.gigaamprobe.OfflineRecognitionTest app.remix.gigaamprobe.test/androidx.test.runner.AndroidJUnitRunner | tee comparison/instrumentation.txt'
+            grep -F 'OK (1 test)' comparison/instrumentation.txt
+            adb exec-out run-as app.remix.gigaamprobe cat files/result.json > work/device-result.json
+            adb shell svc wifi enable
+            adb shell svc data enable
+      - name: Score Android outputs against references on host
+        run: |
+          python - <<'PY'
+          import pathlib,json,sys
+          sys.path.insert(0,"model-qa")
+          from war_peace_bench import scores
+          root=pathlib.Path("work/fixtures")
+          expected=json.loads((root/"manifest.json").read_text())
+          pcm=json.loads((root/"device-manifest.json").read_text())
+          device=json.loads(pathlib.Path("work/device-result.json").read_text())
+          assert device["internet_permission"] is False
+          assert len(expected)==len(device["rows"])==12
+          results=[]
+          for a,b,p in zip(expected,device["rows"],pcm):
+              assert a["index"]==b["index"] and a["audio_sha256"]==b["audio_sha256"] and p["pcm_sha256"]==b["pcm_sha256"]
+              result={k:v for k,v in b.items() if k!="text"}
+              result.update(scores(a["reference"],b["text"]))
+              results.append(result)
+          words=sum(x["reference_words"] for x in results)
+          errors=sum(x["edits"] for x in results)
+          report={"abi":device["abi"],"init_ms":device["init_ms"],"sampled_peak_pss_kib":device["sampled_peak_pss_kib"],"clips":12,
+                  "words":words,"edits":errors,"wer":errors/words,"decode_ms":sum(x["decode_ms"] for x in results),"internet_permission":False,"rows":results,"production_changed":False}
+          pathlib.Path("comparison/android-summary.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!="rows"}))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GigaAM-Android-diagnostic
+          path: comparison/
+          if-no-files-found: warn
