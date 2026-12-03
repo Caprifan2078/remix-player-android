@@ -501,6 +501,8 @@ jobs:
           java -Xmx16m -jar "$tmp/backup-memory.jar"
           kotlinc patches/AudioPassPolicy.kt patches/HandoffGuard.kt patches/AudioPassPolicyTest.kt -include-runtime -d "$tmp/audio-pass.jar"
           java -jar "$tmp/audio-pass.jar"
+          kotlinc patches/HandoffGuard.kt patches/IntroOwnershipTest.kt -include-runtime -d "$tmp/intro-owner.jar"
+          java -jar "$tmp/intro-owner.jar"
       - name: Widget appearance and contrast regression
         run: |
           tmp=$(mktemp -d)
