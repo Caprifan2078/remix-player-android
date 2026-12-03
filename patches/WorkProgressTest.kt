@@ -6,6 +6,10 @@ fun main(){
     check(WorkProgress.percent(WorkProgress.download("tiny",1000000,1000000,stage))==99)
     check(WorkProgress.percent(WorkProgress.download("tiny",1000000,1000000,WorkProgress.DownloadStage.VERIFY))==null)
     check(WorkProgress.percent(WorkProgress.download("tiny",0,1000000,WorkProgress.DownloadStage.CONNECT))==null)
+    for(stage in listOf(WorkProgress.DownloadStage.RETRY,WorkProgress.DownloadStage.CONNECT)){
+        val message=WorkProgress.download("tiny",500000,1000000,stage)
+        check(message.contains("0.5/1.0")&&WorkProgress.percent(message)==null)
+    }
     check(WorkProgress.percent(WorkProgress.transcription("base",25000,180000))==13)
     check(WorkProgress.transcription("base",25000,180000).contains("0:25/3:00"))
     check(WorkProgress.percent(WorkProgress.transcription("base",180001,180000))==100)
