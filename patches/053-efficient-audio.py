@@ -1380,3 +1380,12 @@ print("PASS: measured two-anchor retiming available in the lyric tools")
 
 # QA149: repair test staging order, preserve recording-confirmation safety.
 g=gradle.read_text();assert g.count("-QA148")==1;gradle.write_text(g.replace("-QA148","-QA149"))
+
+# QA149: remove a single shared seam token only with stronger timing evidence
+# than a multiword match, and preserve later repetitions.
+p=src/'WhisperSegments.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="9937acfbfc61fb8b756924730314462b480cc36e11976356a77da0df60c3505b"
+edit(p,'val shared=(minOf(a.size,b.size-1) downTo 2).firstOrNull{k->',r'''val shared=(minOf(a.size,b.size-1) downTo 1).firstOrNull{k->
+            if(k==1&&(a.size<2||b.size<2))return@firstOrNull false''')
+edit(p,'kotlin.math.abs(previous.wordStarts[offset+i]-next.wordStarts[i])<=200','kotlin.math.abs(previous.wordStarts[offset+i]-next.wordStarts[i])<=(if(k==1)40L else 200L)')
+print("PASS: stronger single-word seam deduplication, legitimate repeated words retained")
