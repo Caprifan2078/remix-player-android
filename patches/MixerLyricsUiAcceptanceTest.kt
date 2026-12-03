@@ -892,6 +892,24 @@ class MixerLyricsUiAcceptanceTest {
                 error("Fixture lyric missing")
             }
             val original=stored()
+            // Verify saved-text search uses existing time marks, never writes the document.
+            main{assertTrue(views(activity()!!.window.decorView).first{it.isShown&&it.contentDescription=="Найти в сохранённом тексте"}.performClick())}
+            val searchDeadline=SystemClock.elapsedRealtime()+8000
+            var entered=false
+            while(!entered&&SystemClock.elapsedRealtime()<searchDeadline){
+                val input=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Слово или фраза")?.firstOrNull{it.className?.toString()=="android.widget.EditText"}
+                if(input!=null){
+                    val args=android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Следующая строка")}
+                    entered=input.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+                }
+                if(!entered)SystemClock.sleep(100)
+            }
+            assertTrue("Saved-text search field unavailable",entered)
+            clickSheetText("Найти фразу")
+            clickSheetText("0:08 · Следующая строка")
+            await("Saved-text result did not seek to measured line"){p.currentPosition in 7900L..8100L}
+            assertEquals("Search changed stored lyrics",original,stored())
+            main{p.seekTo(1200)}
             fun tools(){
                 val a=activity()?:error("No activity")
                 val v=views(a.window.decorView).firstOrNull{it.isShown&&it.contentDescription=="Инструменты текста"}?:error("No lyric tools")
