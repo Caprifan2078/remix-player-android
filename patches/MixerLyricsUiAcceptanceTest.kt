@@ -967,6 +967,9 @@ class MixerLyricsUiAcceptanceTest {
             assertEquals("Dismissal modified stored lyrics",old,stored())
             main{openPreview()}
             clickSheetText("Использовать этот текст")
+            await("Recording confirmation is missing"){visible("Синхронизация текста")}
+            assertEquals("Candidate saved before recording confirmation",old,stored())
+            clickSheetText("Подтверждаю ту же запись · использовать тайминг")
             await("Confirmed synced text not saved"){stored()==fake.synced}
         }
     }
