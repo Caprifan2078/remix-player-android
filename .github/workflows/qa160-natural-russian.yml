@@ -1,0 +1,171 @@
+name: Natural Russian speech diagnostic (FLEURS)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qa160-natural-russian.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch fixed public held-out Russian sample
+        run: |
+          set -euo pipefail
+          mkdir -p work/fixtures comparison
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          # Original public FLEURS Russian test parquet. The dataset viewer
+          # endpoint returned HTTP 422 in run 47183041449. Pin exact revision
+          # and verify the published LFS size and digest before reading data.
+          python -m pip install --only-binary=:all: pyarrow==19.0.1
+          revision=8d6448449ef85cacf10301f85c215be519e08061
+          curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 564710562 -o work/fleurs-test.parquet "https://huggingface.co/datasets/google/fleurs/resolve/$revision/ru_ru/test-00000-of-00001.parquet"
+          test "$(stat -c %s work/fleurs-test.parquet)" = 564710562
+          printf '%s  %s\n' 1e5bbee150c05a219c6c318e95d765886d34b4d179e8ab06dbecdb2791ac9a5d work/fleurs-test.parquet | sha256sum -c -
+          python - <<'PY'
+          import json,subprocess,pathlib,hashlib,wave
+          import pyarrow.parquet as pq
+          root=pathlib.Path("work/fixtures")
+          source=pq.ParquetFile("work/fleurs-test.parquet")
+          assert source.metadata.num_rows==775
+          # Keep the original fixed index selection. For a clip exceeding the
+          # supported 25 seconds, advance within its predeclared index window.
+          # Eligibility uses only duration and existence of a reference,
+          # never recognition output; preserve rejected indices in metadata.
+          rows=[];skipped=[];counts={0:0,100:0};index=-1
+          for batch in source.iter_batches(batch_size=8,columns=["id","num_samples","audio","transcription"]):
+              for row in batch.to_pylist():
+                  index+=1
+                  if index>=150:break
+                  window=0 if index<50 else 100 if 100<=index<150 else None
+                  if window is None or counts[window]>=6:continue
+                  refs=row["transcription"]
+                  samples=row["num_samples"]
+                  payload=row["audio"]["bytes"]
+                  if not isinstance(refs,str) or not refs.strip() or not isinstance(samples,int) or not 0<samples<=400000:
+                      skipped.append({"index":index,"reason":"duration or missing reference"});continue
+                  assert isinstance(payload,bytes) and 0<len(payload)<=4000000
+                  original=root/(str(index)+".audio")
+                  target=root/(str(index)+".wav")
+                  original.write_bytes(payload)
+                  subprocess.run(["ffmpeg","-nostdin","-v","error","-i",str(original),"-ac","1","-ar","16000","-c:a","pcm_s16le",str(target)],check=True,timeout=30)
+                  original.unlink()
+                  with wave.open(str(target),"rb") as wav:
+                      assert (wav.getnchannels(),wav.getsampwidth(),wav.getframerate())==(1,2,16000)
+                      duration=wav.getnframes()/16000
+                  if not 0<duration<=25:
+                      target.unlink();skipped.append({"index":index,"reason":"decoded duration"});continue
+                  rows.append({"index":index,"id":row["id"],"duration_seconds":duration,"audio_sha256":hashlib.sha256(target.read_bytes()).hexdigest(),"reference_sha256":hashlib.sha256(refs.encode()).hexdigest(),"reference":refs})
+                  counts[window]+=1
+              if index>=150 or all(x==6 for x in counts.values()):break
+          assert counts=={0:6,100:6} and len(rows)==12 and len({r["index"] for r in rows})==12
+          (root/"manifest.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          pathlib.Path("comparison/fixture-manifest.json").write_text(json.dumps({"dataset":"google/fleurs","revision":"8d6448449ef85cacf10301f85c215be519e08061","parquet_sha256":"1e5bbee150c05a219c6c318e95d765886d34b4d179e8ab06dbecdb2791ac9a5d","config":"ru_ru","split":"test","license":"CC BY 4.0","source":"https://huggingface.co/datasets/google/fleurs","selection":"first six eligible rows within indices 0..49 and 100..149, maximum 25 seconds","skipped":skipped,"rows":[{k:v for k,v in row.items() if k!="reference"} for row in rows]},indent=2))
+          print("PASS: fixed 12 public human-speech recordings, total seconds",sum(r["duration_seconds"] for r in rows))
+          PY
+          rm work/fleurs-test.parquet
+      - name: Build pinned Whisper CPU and install GigaAM runtime
+        run: |
+          set -euo pipefail
+          python -m pip install --only-binary=:all: sherpa-onnx==1.12.40 numpy==2.2.6
+          git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp.git work/whisper
+          git -C work/whisper rev-parse HEAD > comparison/whisper-commit.txt
+          cmake -S work/whisper -B work/build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DGGML_NATIVE=OFF
+          cmake --build work/build --target whisper-cli --parallel 2
+          lscpu > comparison/cpu.txt
+          python -m pip freeze > comparison/python-versions.txt
+      - name: Run GigaAM on natural recordings
+        run: |
+          set -euo pipefail
+          base=https://huggingface.co/csukuangfj/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16/resolve/f376a99ee8be93b61f9e969d2ac827c4d228dac3
+          curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 240000000 -o work/model.int8.onnx "$base/model.int8.onnx"
+          printf '%s  %s\n' f86ebfa0429ced91be6054fc344827e9c6c2572f3c318416cd974b06f66437ec work/model.int8.onnx | sha256sum -c -
+          curl --fail --location --retry 2 --max-time 60 --proto '=https' --proto-redir '=https' --max-filesize 4096 -o work/tokens.txt "$base/tokens.txt"
+          test "$(stat -c %s work/tokens.txt)" = 196
+          sha256sum work/model.int8.onnx work/tokens.txt > comparison/gigaam-sha256.txt
+          timeout 300 python - <<'PY'
+          import pathlib,json,time,wave,sys,resource
+          import numpy as np
+          import sherpa_onnx
+          sys.path.insert(0,"model-qa")
+          from war_peace_bench import scores
+          root=pathlib.Path("work/fixtures")
+          manifest=json.loads((root/"manifest.json").read_text())
+          started=time.monotonic()
+          recognizer=sherpa_onnx.OfflineRecognizer.from_nemo_ctc(model="work/model.int8.onnx",tokens="work/tokens.txt",num_threads=4,sample_rate=16000,feature_dim=64,provider="cpu")
+          init=time.monotonic()-started
+          rows=[]
+          for r in manifest:
+              with wave.open(str(root/(str(r["index"])+".wav")),"rb") as wav:
+                  audio=np.frombuffer(wav.readframes(wav.getnframes()),dtype="<i2").astype(np.float32)/32768
+              start=time.monotonic()
+              stream=recognizer.create_stream()
+              stream.accept_waveform(16000,audio);recognizer.decode_stream(stream)
+              text=stream.result.text
+              rows.append({"index":r["index"],"audio_sha256":r["audio_sha256"],"audio_seconds":r["duration_seconds"],"seconds":time.monotonic()-start,**scores(r["reference"],text)})
+          pathlib.Path("comparison/gigaam.json").write_text(json.dumps({"model":"gigaam-v3-ctc-int8","timing":"decode; model initialization separate","init_seconds":init,"peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,"rows":rows},indent=2))
+          PY
+      - name: Compare Whisper Small Q5 and Base Q5 on same recordings
+        run: |
+          set -euo pipefail
+          for id in base-q5_1 small-q5_1; do
+            case "$id" in
+              base-q5_1) revision=f281eb45af861ab5e5297d23694b7d46e090c02c; size=59707625; sha=422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898;;
+              small-q5_1) revision=c521a4b02f422512d734391fdf08bb08c0862f68; size=190085487; sha=ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb;;
+            esac
+            curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize "$size" -o work/weights.bin "https://huggingface.co/ggerganov/whisper.cpp/resolve/$revision/ggml-$id.bin"
+            test "$(stat -c %s work/weights.bin)" = "$size"
+            printf '%s  %s\n' "$sha" work/weights.bin | sha256sum -c -
+            # A fresh process per clip includes model loading. Compare accuracy
+            # directly; report timing with this asymmetry clearly identified.
+            python - "$id" <<'PY'
+          import pathlib,json,time,subprocess,sys
+          sys.path.insert(0,"model-qa")
+          from war_peace_bench import scores
+          model=sys.argv[1]
+          root=pathlib.Path("work/fixtures")
+          rows=[]
+          for r in json.loads((root/"manifest.json").read_text()):
+              prefix=pathlib.Path("work/decoded")
+              prefix.with_suffix(".txt").unlink(missing_ok=True)
+              start=time.monotonic()
+              with open("work/decode.log","w") as log:
+                  subprocess.run(["work/build/bin/whisper-cli","-m","work/weights.bin","-f",str(root/(str(r["index"])+".wav")),"-l","ru","-t","4","-ng","-nf","-otxt","-of",str(prefix)],check=True,timeout=120,stdout=log,stderr=subprocess.STDOUT)
+              text=prefix.with_suffix(".txt").read_text(encoding="utf-8")
+              rows.append({"index":r["index"],"audio_sha256":r["audio_sha256"],"audio_seconds":r["duration_seconds"],"seconds":time.monotonic()-start,**scores(r["reference"],text)})
+          pathlib.Path("comparison",model+".json").write_text(json.dumps({"model":model,"timing":"fresh CLI process including initialization per clip","rows":rows},indent=2))
+          PY
+            rm work/weights.bin
+          done
+      - name: Report corpus WER and verify identical inputs
+        run: |
+          python - <<'PY'
+          import json,pathlib
+          root=pathlib.Path("comparison")
+          baseline=None;report=[]
+          for name in ("gigaam","base-q5_1","small-q5_1"):
+              data=json.loads((root/(name+".json")).read_text())
+              rows=data["rows"]
+              identity=[(r["index"],r["audio_sha256"],r["reference_words"]) for r in rows]
+              assert len(identity)==12 and all(r["seconds"]>0 for r in rows)
+              if baseline is None:baseline=identity
+              assert baseline==identity
+              total=sum(r["reference_words"] for r in rows); errors=sum(r["edits"] for r in rows)
+              result={"model":data["model"],"clips":len(rows),"reference_words":total,"edits":errors,"wer":errors/total,
+                  "audio_seconds":sum(r["audio_seconds"] for r in rows),"measured_seconds":sum(r["seconds"] for r in rows),
+                  "timing":data["timing"],"empty_clips":sum(r["decoded_words"]==0 for r in rows),"production_changed":False}
+              report.append(result);print(json.dumps(result))
+          (root/"summary.json").write_text(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Natural-Russian-diagnostic
+          path: comparison/
+          if-no-files-found: warn
