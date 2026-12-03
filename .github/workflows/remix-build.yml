@@ -304,6 +304,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP/kotlin"
           "$RUNNER_TEMP/kotlin/kotlinc/bin/kotlinc" -version
           echo "$RUNNER_TEMP/kotlin/kotlinc/bin" >> "$GITHUB_PATH"
+      - name: Server Retry-After policy regression
+        run: |
+          kotlinc patches/ModelTransferRetry.kt patches/RetryAfterPolicyTest.kt -include-runtime -d "$RUNNER_TEMP/retry-after.jar"
+          java -jar "$RUNNER_TEMP/retry-after.jar"
       - name: Static privacy and accessibility regression
         run: |
           python3 patches/quality-audit.py "source/$PROJECT"
