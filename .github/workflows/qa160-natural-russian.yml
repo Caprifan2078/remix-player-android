@@ -20,42 +20,56 @@ jobs:
           mkdir -p work/fixtures comparison
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          # Google FLEURS, ru_ru test, CC BY 4.0. Fixed row indices selected
-          # before decoding, no selection based on model performance.
-          # No credentials or private audio; retain metadata and hashes only.
+          # Original public FLEURS Russian test parquet. The dataset viewer
+          # endpoint returned HTTP 422 in run 47183041449. Pin exact revision
+          # and verify the published LFS size and digest before reading data.
+          python -m pip install --only-binary=:all: pyarrow==19.0.1
+          revision=8d6448449ef85cacf10301f85c215be519e08061
+          curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 564710562 -o work/fleurs-test.parquet "https://huggingface.co/datasets/google/fleurs/resolve/$revision/ru_ru/test-00000-of-00001.parquet"
+          test "$(stat -c %s work/fleurs-test.parquet)" = 564710562
+          printf '%s  %s\n' 1e5bbee150c05a219c6c318e95d765886d34b4d179e8ab06dbecdb2791ac9a5d work/fleurs-test.parquet | sha256sum -c -
           python - <<'PY'
-          import json,subprocess,pathlib,urllib.parse,hashlib,wave
+          import json,subprocess,pathlib,hashlib,wave
+          import pyarrow.parquet as pq
           root=pathlib.Path("work/fixtures")
-          rows=[]
-          for offset in (0,100):
-              query=urllib.parse.urlencode({"dataset":"google/fleurs","config":"ru_ru","split":"test","offset":offset,"length":6})
-              url="https://datasets-server.huggingface.co/rows?"+query
-              raw=subprocess.check_output(["curl","--fail","--silent","--show-error","--location","--retry","2","--max-time","60","--max-filesize","2097152","--proto","=https","--proto-redir","=https",url])
-              data=json.loads(raw)
-              assert len(data["rows"])==6
-              for item in data["rows"]:
-                  row=item["row"]; index=item["row_idx"]; assert index==offset+len(rows)%6
+          source=pq.ParquetFile("work/fleurs-test.parquet")
+          assert source.metadata.num_rows==775
+          # Keep the original fixed index selection. For a clip exceeding the
+          # supported 25 seconds, advance within its predeclared index window.
+          # Eligibility uses only duration and existence of a reference,
+          # never recognition output; preserve rejected indices in metadata.
+          rows=[];skipped=[];counts={0:0,100:0};index=-1
+          for batch in source.iter_batches(batch_size=8,columns=["id","num_samples","audio","transcription"]):
+              for row in batch.to_pylist():
+                  index+=1
+                  if index>=150:break
+                  window=0 if index<50 else 100 if 100<=index<150 else None
+                  if window is None or counts[window]>=6:continue
                   refs=row["transcription"]
-                  assert isinstance(refs,str) and refs.strip()
-                  audio=row["audio"];assert isinstance(audio,list) and len(audio)>=1
-                  src=audio[0]["src"]
-                  p=urllib.parse.urlsplit(src)
-                  assert p.scheme=="https" and p.hostname in ("datasets-server.huggingface.co","huggingface.co") and p.username is None and p.password is None
+                  samples=row["num_samples"]
+                  payload=row["audio"]["bytes"]
+                  if not isinstance(refs,str) or not refs.strip() or not isinstance(samples,int) or not 0<samples<=400000:
+                      skipped.append({"index":index,"reason":"duration or missing reference"});continue
+                  assert isinstance(payload,bytes) and 0<len(payload)<=4000000
                   original=root/(str(index)+".audio")
                   target=root/(str(index)+".wav")
-                  subprocess.run(["curl","--fail","--silent","--show-error","--location","--retry","2","--max-time","90","--max-filesize","4000000","--proto","=https","--proto-redir","=https","-o",str(original),src],check=True)
+                  original.write_bytes(payload)
                   subprocess.run(["ffmpeg","-nostdin","-v","error","-i",str(original),"-ac","1","-ar","16000","-c:a","pcm_s16le",str(target)],check=True,timeout=30)
+                  original.unlink()
                   with wave.open(str(target),"rb") as wav:
                       assert (wav.getnchannels(),wav.getsampwidth(),wav.getframerate())==(1,2,16000)
                       duration=wav.getnframes()/16000
-                  assert 0<duration<=25
+                  if not 0<duration<=25:
+                      target.unlink();skipped.append({"index":index,"reason":"decoded duration"});continue
                   rows.append({"index":index,"id":row["id"],"duration_seconds":duration,"audio_sha256":hashlib.sha256(target.read_bytes()).hexdigest(),"reference_sha256":hashlib.sha256(refs.encode()).hexdigest(),"reference":refs})
-                  original.unlink()
-          assert len(rows)==12 and len({r["index"] for r in rows})==12
+                  counts[window]+=1
+              if index>=150 or all(x==6 for x in counts.values()):break
+          assert counts=={0:6,100:6} and len(rows)==12 and len({r["index"] for r in rows})==12
           (root/"manifest.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2))
-          pathlib.Path("comparison/fixture-manifest.json").write_text(json.dumps({"dataset":"google/fleurs","config":"ru_ru","split":"test","license":"CC BY 4.0","source":"https://huggingface.co/datasets/google/fleurs","rows":[{k:v for k,v in row.items() if k!="reference"} for row in rows]},indent=2))
+          pathlib.Path("comparison/fixture-manifest.json").write_text(json.dumps({"dataset":"google/fleurs","revision":"8d6448449ef85cacf10301f85c215be519e08061","parquet_sha256":"1e5bbee150c05a219c6c318e95d765886d34b4d179e8ab06dbecdb2791ac9a5d","config":"ru_ru","split":"test","license":"CC BY 4.0","source":"https://huggingface.co/datasets/google/fleurs","selection":"first six eligible rows within indices 0..49 and 100..149, maximum 25 seconds","skipped":skipped,"rows":[{k:v for k,v in row.items() if k!="reference"} for row in rows]},indent=2))
           print("PASS: fixed 12 public human-speech recordings, total seconds",sum(r["duration_seconds"] for r in rows))
           PY
+          rm work/fleurs-test.parquet
       - name: Build pinned Whisper CPU and install GigaAM runtime
         run: |
           set -euo pipefail
