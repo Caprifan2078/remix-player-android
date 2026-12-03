@@ -1539,3 +1539,34 @@ edit(p,'btn("Оформление приложения"){closeDrawer();appearanc
 edit(p,'btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_versions)}','btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_widget)}')
 g=gradle.read_text();assert g.count("-QA156")==1;gradle.write_text(g.replace("-QA156","-QA157"))
 print("PASS: semantically distinct appearance and widget drawer icons; destinations unchanged")
+
+# QA158: reproduced plain text translation input failure on QA156
+# diagnostic run 47082817172. Use the same line contract in translation,
+# rendering and portable backup. Keep synchronized text semantics unchanged.
+p=src/'PortableSettings.kt'
+edit(p,'    fun validateTranslation(raw:String,lines:List<String>):Boolean=lines.isNotEmpty()&&lines.size<=2000&&lines.sumOf{it.length.toLong()}<=500000L&&lines.size==Lrc.parse(raw).size',r'''    fun translationInput(raw:String):List<String>{
+        if(raw.isBlank()||raw.length>500000)return emptyList()
+        val timed=Lrc.parse(raw)
+        val rows=if(timed.isNotEmpty())timed.map{WordLyrics.parse(it).text}
+            else raw.lineSequence().filter{it.isNotBlank()}.take(2001).toList()
+        return rows.takeIf{it.size in 1..2000}?:emptyList()
+    }
+    fun validateTranslation(raw:String,lines:List<String>):Boolean=
+        lines.isNotEmpty()&&lines.size<=2000&&lines.sumOf{it.length.toLong()}<=500000L&&lines.size==translationInput(raw).size''')
+p=src/'MainActivity.kt'
+edit(p,'val input=Lrc.parse(raw).map{WordLyrics.parse(it).text}\n        if(input.isEmpty()){toast("Сначала добавьте синхронизированный текст");return}',r'''val input=PortableSettings.translationInput(raw)
+        if(input.isEmpty()){toast("Добавьте текст до 2000 строк и 500 000 символов");return}''')
+edit(p,'if(raw.isNotBlank()){val plain=label(raw,20,Color.WHITE);plain.setTextIsSelectable(true);body.addView(plain)};return}',r'''if(raw.isNotBlank()){
+            val input=PortableSettings.translationInput(raw)
+            if(input.isNotEmpty())body.addView(btn(if(translationBusy)"Перевод…" else "Перевести текст"){chooseTranslation(t,raw)}.apply{isEnabled=!stemBusy})
+            val plain=label(raw,20,Color.WHITE);plain.setTextIsSelectable(true);body.addView(plain)
+            val translatedRows=translated(t,raw).takeIf{PortableSettings.validateTranslation(raw,it)}.orEmpty()
+            if(translatedRows.isNotEmpty()){
+                val header=row();header.addView(label("Перевод",16,muted,true),weight())
+                header.addView(btn("Убрать перевод"){getSharedPreferences("translations",MODE_PRIVATE).edit().remove(translationKey(t,raw)).apply();render()})
+                body.addView(header)
+                body.addView(label(translatedRows.joinToString("\n"),18,Color.WHITE).apply{setTextIsSelectable(true);setLineSpacing(dp(3).toFloat(),1f)})
+            }
+        };return}''')
+g=gradle.read_text();assert g.count("-QA157")==1;gradle.write_text(g.replace("-QA157","-QA158"))
+print("PASS: plain translation input, rendering and portable validation share bounded line contract")
