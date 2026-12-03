@@ -74,10 +74,28 @@ internal object LyricSync {
     }
     class Session(lines:List<String>,private val duration:Long,private val byLine:Boolean=false){
         private data class Line(val text:String,val words:List<MatchResult>)
-        private val rows=lines.filter{it.isNotBlank()}.map{Line(it,tokens.findAll(it).filter{w->key(w.value).isNotEmpty()}.toList())}
+        private val rows=buildRows(lines)
+        private fun buildRows(lines:List<String>):List<Line>{
+            require(duration in 1..MAX_MS)
+            val result=ArrayList<Line>();var chars=0;var wordCount=0
+            for(text in lines){
+                if(text.isBlank())continue
+                require(result.size<1000&&text.length<=150_000-chars)
+                chars+=text.length
+                val words=ArrayList<MatchResult>()
+                for(word in tokens.findAll(text)){
+                    if(key(word.value).isEmpty())continue
+                    if(!byLine)require(wordCount<8000)
+                    words.add(word);wordCount++
+                    if(byLine)break
+                }
+                result.add(Line(text,words))
+            }
+            return result
+        }
         private val flat=rows.flatMapIndexed{i,line->if(byLine){if(line.words.isEmpty())emptyList()else listOf(i to line.text)}else line.words.map{i to it.value}}
         private val marks=ArrayList<Long>()
-        init{require(duration in 1..MAX_MS&&rows.size in 1..1000&&flat.size in 1..8000&&rows.sumOf{it.text.length}<=150_000)}
+        init{require(rows.isNotEmpty()&&flat.isNotEmpty())}
         val total:Int get()=flat.size
         val count:Int get()=marks.size
         val nextWord:String? get()=flat.getOrNull(count)?.second
