@@ -368,6 +368,17 @@ jobs:
           src="source/$PROJECT/app/src/main/java/app/remix/player"
           kotlinc "$src/AudioCore.kt" "$src/WordLyrics.kt" "$src/LyricDocument.kt" "$src/TranscriptSearch.kt" patches/TranscriptSearchTest.kt -include-runtime -d "$tmp/transcript-search.jar"
           java -Xmx32m -jar "$tmp/transcript-search.jar" model-qa/war-peace-excerpts.txt
+          # Compile the exact production methods with the same parser as the baseline reproduction.
+          python3 - "$src" "$tmp" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path(sys.argv[1])/'PortableSettings.kt'
+          s=p.read_text()
+          a=s.index('    fun translationInput(')
+          b=s.index('    data class PresetsMerge',a)
+          pathlib.Path(sys.argv[2],'TranslationContract.kt').write_text('package app.remix.player\nobject PortableSettings {\n'+s[a:b]+'}\n')
+          PY
+          kotlinc "$src/AudioCore.kt" "$src/WordLyrics.kt" "$tmp/TranslationContract.kt" patches/PlainTranslationTest.kt -include-runtime -d "$tmp/plain-translation.jar"
+          java -Xmx32m -jar "$tmp/plain-translation.jar"
       - name: Application theme contrast and persistence policy
         run: |
           tmp=$(mktemp -d)
