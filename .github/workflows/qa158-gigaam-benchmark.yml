@@ -1,0 +1,120 @@
+name: GigaAM v3 vs Whisper Russian CPU diagnostic
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qa158-gigaam-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare identical Russian fixtures
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng ffmpeg
+          mkdir -p comparison work
+          python3 model-qa/war_peace_bench.py selftest
+          python3 model-qa/war_peace_bench.py prepare work comparison
+          espeak-ng -v ru -s 135 -w work/primary.wav 'Музыка играет. Послушай песню сегодня. Это тест.'
+          espeak-ng -v ru -s 150 -p 42 -w work/holdout.wav 'Утром за окном светит солнце. Мы идём гулять в парк.'
+          for fixture in primary holdout; do
+            ffmpeg -nostdin -v error -i "work/$fixture.wav" -ac 1 -ar 16000 -c:a pcm_s16le "work/$fixture-16k.wav"
+          done
+          lscpu > comparison/cpu.txt
+          espeak-ng --version > comparison/tts-version.txt
+      - name: Verify GigaAM INT8 weights and install pinned diagnostic runtime
+        run: |
+          set -euo pipefail
+          python -m pip install --only-binary=:all: sherpa-onnx==1.12.40 numpy==2.2.6
+          base=https://huggingface.co/csukuangfj/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16/resolve/f376a99ee8be93b61f9e969d2ac827c4d228dac3
+          curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 240000000 -o work/model.int8.onnx "$base/model.int8.onnx"
+          printf '%s  %s\n' f86ebfa0429ced91be6054fc344827e9c6c2572f3c318416cd974b06f66437ec work/model.int8.onnx | sha256sum -c -
+          curl --fail --location --retry 2 --max-time 60 --proto '=https' --proto-redir '=https' --max-filesize 4096 -o work/tokens.txt "$base/tokens.txt"
+          test "$(stat -c %s work/tokens.txt)" = 196
+          sha256sum work/model.int8.onnx work/tokens.txt > comparison/gigaam-sha256.txt
+          python -m pip freeze > comparison/python-versions.txt
+      - name: Decode Russian fixtures with local GigaAM (no reference prompt)
+        run: |
+          set -euo pipefail
+          timeout 300 python - <<'PY' | tee comparison/gigaam.log
+          import sys,pathlib,wave,time,json,resource
+          import numpy as np
+          import sherpa_onnx
+          sys.path.insert(0,"model-qa")
+          from war_peace_bench import scores,digest,REFERENCE
+          started=time.monotonic()
+          recognizer=sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
+              model="work/model.int8.onnx",tokens="work/tokens.txt",
+              num_threads=4,sample_rate=16000,feature_dim=64,provider="cpu")
+          init=time.monotonic()-started
+          refs={"war-peace":REFERENCE.read_text(encoding="utf-8"),
+                "primary":"Музыка играет. Послушай песню сегодня. Это тест.",
+                "holdout":"Утром за окном светит солнце. Мы идём гулять в парк."}
+          for name,reference in refs.items():
+              path=pathlib.Path("work",name+"-16k.wav")
+              with wave.open(str(path),"rb") as wav:
+                  assert (wav.getnchannels(),wav.getsampwidth(),wav.getframerate())==(1,2,16000)
+                  audio=np.frombuffer(wav.readframes(wav.getnframes()),dtype="<i2").astype(np.float32)/32768
+              duration=len(audio)/16000
+              assert 0<duration<=120
+              started=time.monotonic()
+              stream=recognizer.create_stream()
+              stream.accept_waveform(16000,audio)
+              recognizer.decode_stream(stream)
+              text=stream.result.text
+              elapsed=time.monotonic()-started
+              result={"model":"gigaam-v3-ctc-int8","fixture":name,"audio_sha256":digest(path),
+                      "audio_seconds":duration,"init_seconds":init,"decode_seconds":elapsed,
+                      "real_time_factor_decode":elapsed/duration,"peak_process_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                      "production_changed":False,**scores(reference,text)}
+              pathlib.Path("comparison",name+"-gigaam.txt").write_text(text,encoding="utf-8")
+              pathlib.Path("comparison",name+"-gigaam.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+              print(json.dumps(result,ensure_ascii=False),flush=True)
+              assert text.strip(),"Empty GigaAM decode"
+          PY
+      - name: Compare Whisper Turbo on the identical CPU and waveform
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp.git work/whisper
+          git -C work/whisper rev-parse HEAD > comparison/whisper-commit.txt
+          cmake -S work/whisper -B work/build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DGGML_NATIVE=OFF
+          cmake --build work/build --target whisper-cli --parallel 2
+          curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 574041195 -o work/turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-large-v3-turbo-q5_0.bin
+          test "$(stat -c %s work/turbo.bin)" = 574041195
+          printf '%s  %s\n' 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2 work/turbo.bin | sha256sum -c -
+          python3 model-qa/war_peace_bench.py decode work/build/bin/whisper-cli work/turbo.bin large-v3-turbo-q5_0 work comparison
+          python3 - <<'PY'
+          import json,pathlib,subprocess,time,sys
+          sys.path.insert(0,"model-qa")
+          from war_peace_bench import scores,digest
+          root=pathlib.Path("comparison")
+          refs={"primary":"Музыка играет. Послушай песню сегодня. Это тест.","holdout":"Утром за окном светит солнце. Мы идём гулять в парк."}
+          for name,ref in refs.items():
+              audio=pathlib.Path("work",name+"-16k.wav")
+              prefix=root/(name+"-turbo")
+              start=time.monotonic()
+              with prefix.with_suffix(".log").open("w") as log:
+                  subprocess.run(["work/build/bin/whisper-cli","-m","work/turbo.bin","-f",str(audio),"-l","ru","-t","4","-ng","-nf","-otxt","-of",str(prefix)],check=True,timeout=300,stdout=log,stderr=subprocess.STDOUT)
+              text=prefix.with_suffix(".txt").read_text(encoding="utf-8")
+              row={"model":"large-v3-turbo-q5_0","fixture":name,"audio_sha256":digest(audio),"wall_seconds_including_init":time.monotonic()-start,**scores(ref,text)}
+              prefix.with_suffix(".json").write_text(json.dumps(row,ensure_ascii=False,indent=2))
+              print(json.dumps(row,ensure_ascii=False))
+          for name,other in [("war-peace","large-v3-turbo-q5_0"),("primary","primary-turbo"),("holdout","holdout-turbo")]:
+              a=json.loads((root/(name+"-gigaam.json")).read_text())
+              b=json.loads((root/(other+".json")).read_text())
+              assert a["audio_sha256"]==b["audio_sha256"] and a["reference_words"]==b["reference_words"]
+              print(name,"GigaAM edits",a["edits"],"Whisper edits",b["edits"])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Russian-ASR-comparison
+          path: comparison/
+          if-no-files-found: error
