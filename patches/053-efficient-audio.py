@@ -1389,3 +1389,20 @@ edit(p,'val shared=(minOf(a.size,b.size-1) downTo 2).firstOrNull{k->',r'''val sh
             if(k==1&&(a.size<2||b.size<2))return@firstOrNull false''')
 edit(p,'kotlin.math.abs(previous.wordStarts[offset+i]-next.wordStarts[i])<=200','kotlin.math.abs(previous.wordStarts[offset+i]-next.wordStarts[i])<=(if(k==1)40L else 200L)')
 print("PASS: stronger single-word seam deduplication, legitimate repeated words retained")
+
+# QA150: preserve genuinely repeated words; remove only standalone explicit
+# non-speech cues, never bare words or mixed cue-and-lyric lines.
+p=src/'WhisperSegments.kt'
+edit(p,'(if(k==1)40L else 200L)','(if(k==1)0L else 200L)')
+edit(p,'    fun parse(raw:String,offsetMs:Long,durationMs:Long):List<Segment>{',r'''    private val soundCues=setOf("music","instrumental","background music","calm music","soft music","applause","laughter","silence","музыка","спокойная музыка","фоновая музыка","инструментальная музыка","аплодисменты","смех","тишина")
+    private fun isSoundCue(raw:String):Boolean{
+        val text=raw.trim()
+        if(text.length<3||!((text.first()=='['&&text.last()==']')||(text.first()=='('&&text.last()==')')))return false
+        return text.substring(1,text.length-1).trim().lowercase(java.util.Locale.ROOT) in soundCues
+    }
+    fun parse(raw:String,offsetMs:Long,durationMs:Long):List<Segment>{''')
+edit(p,'val text=p[2].trim()','if(isSoundCue(p[2]))return@mapNotNull null;val text=p[2].trim()')
+p=src/'MainActivity.kt'
+edit(p,'LyricsMatch.discoveryQuery(LyricsMatch.originalQuery(LyricsMatch.query(title,artist)))','LyricsMatch.discoveryQuery(LyricsMatch.discoveryOriginal(LyricsMatch.query(title,artist)))')
+g=gradle.read_text();assert g.count("-QA149")==1;gradle.write_text(g.replace("-QA149","-QA150"))
+print("PASS: conservative word seam handling, explicit sound cue filtering and remixer-aware browser search")

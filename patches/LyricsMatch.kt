@@ -143,8 +143,20 @@ internal object LyricsMatch {
         val artist=q.artist.replace(uploader,"").trim()
         return Query(title,artist)
     }
+    /** A credited remixer can occupy the artist metadata field. Only recover
+     * the original artist when the explicit remix credit matches that metadata.
+     * This is discovery/ranking only, not recording identity. */
+    private val creditedRemix=Regex("""(?iu)\s*[\[(]\s*([^\[\]()]{1,80}?)\s+(?:remix|edit|bootleg|ремикс|микс)\s*[\])]\s*$""")
+    fun discoveryOriginal(q:Query):Query{
+        val base=originalQuery(q)
+        val credit=creditedRemix.find(q.title)?.groupValues?.get(1)?:return base
+        if(key(q.artist).isBlank()||key(credit)!=key(q.artist))return base
+        val parts=base.title.split(rx6,limit=2)
+        if(parts.size!=2||parts.any{it.isBlank()})return base
+        return Query(parts[1].trim(),parts[0].trim())
+    }
     fun discoveryPaths(q:Query,manual:Boolean=false):List<String>{
-        val original=originalQuery(q)
+        val original=discoveryOriginal(q)
         val variants=(listOf(q,original)+variants(q)+variants(original))
             .distinctBy{key(it.title) to key(it.artist)}
         fun enc(s:String)=java.net.URLEncoder.encode(s.take(200),"UTF-8")
@@ -187,7 +199,7 @@ internal object LyricsMatch {
     }
     /** Manual result order: identity first, then usable timings and duration. No auto attachment. */
     fun manualOrder(q:Query,targetMs:Long,knownRatio:Double?,rows:List<Candidate>):List<Int>{
-        val base=originalQuery(q)
+        val base=discoveryOriginal(q)
         val title=key(base.title);val artist=artistKey(base.artist)
         fun identity(r:Candidate):Int{
             val rt=key(originalQuery(Query(r.title,r.artist)).title);val ra=artistKey(r.artist)
