@@ -551,6 +551,8 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/LyricsMatch.kt patches/LyricsMatchTest.kt -include-runtime -d "$tmp/lyrics.jar"
           java -jar "$tmp/lyrics.jar"
+          kotlinc patches/LyricsMatch.kt patches/DiscoveryCreditTest.kt -include-runtime -d "$tmp/credit.jar"
+          java -jar "$tmp/credit.jar"
           kotlinc patches/LyricsMatch.kt patches/LibrarySearch.kt patches/BilingualLibraryTest.kt -include-runtime -d "$tmp/bilingual-library.jar"
           java -jar "$tmp/bilingual-library.jar"
           kotlinc patches/SmartCrossfade.kt patches/SmartCrossfadeTest.kt -include-runtime -d "$tmp/smart-crossfade.jar"
