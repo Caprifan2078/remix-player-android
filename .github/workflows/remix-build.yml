@@ -507,6 +507,8 @@ jobs:
           java -jar "$tmp/audio-pass.jar"
           kotlinc patches/HandoffGuard.kt patches/IntroOwnershipTest.kt -include-runtime -d "$tmp/intro-owner.jar"
           java -jar "$tmp/intro-owner.jar"
+          kotlinc patches/WorkProgress.kt patches/WorkProgressTest.kt -include-runtime -d "$tmp/work-progress.jar"
+          java -jar "$tmp/work-progress.jar"
       - name: Widget appearance and contrast regression
         run: |
           tmp=$(mktemp -d)
