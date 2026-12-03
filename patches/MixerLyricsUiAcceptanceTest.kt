@@ -894,10 +894,18 @@ class MixerLyricsUiAcceptanceTest {
             val original=stored()
             // Verify saved-text search uses existing time marks, never writes the document.
             main{assertTrue(views(activity()!!.window.decorView).first{it.isShown&&it.contentDescription=="Найти в сохранённом тексте"}.performClick())}
+            fun editable(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
+                if(node==null)return null
+                if(node.isVisibleToUser&&node.isEditable&&node.className?.toString()=="android.widget.EditText")return node
+                for(i in 0 until node.childCount)editable(node.getChild(i))?.let{return it}
+                return null
+            }
             val searchDeadline=SystemClock.elapsedRealtime()+8000
             var entered=false
             while(!entered&&SystemClock.elapsedRealtime()<searchDeadline){
-                val input=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Слово или фраза")?.firstOrNull{it.className?.toString()=="android.widget.EditText"}
+                val root=inst.uiAutomation.rootInActiveWindow
+                val inSearch=root?.findAccessibilityNodeInfosByText("Поиск по тексту")?.any{it.text?.toString()=="Поиск по тексту"&&it.isVisibleToUser}==true
+                val input=if(inSearch)editable(root)else null
                 if(input!=null){
                     val args=android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Следующая строка")}
                     entered=input.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,args)
@@ -905,7 +913,16 @@ class MixerLyricsUiAcceptanceTest {
                 if(!entered)SystemClock.sleep(100)
             }
             assertTrue("Saved-text search field unavailable",entered)
+            await("Saved-text query not entered"){editable(inst.uiAutomation.rootInActiveWindow)?.text?.toString()=="Следующая строка"}
             clickSheetText("Найти фразу")
+            val resultDeadline=SystemClock.elapsedRealtime()+8000
+            var shownResult=false
+            while(!shownResult&&SystemClock.elapsedRealtime()<resultDeadline){
+                shownResult=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("0:08 · Следующая строка")?.any{it.text?.toString()=="0:08 · Следующая строка"&&it.isVisibleToUser}==true
+                if(!shownResult)SystemClock.sleep(100)
+            }
+            assertTrue("Saved-text result missing",shownResult)
+            capture("lyrics-local-search")
             clickSheetText("0:08 · Следующая строка")
             await("Saved-text result did not seek to measured line"){p.currentPosition in 7900L..8100L}
             assertEquals("Search changed stored lyrics",original,stored())
