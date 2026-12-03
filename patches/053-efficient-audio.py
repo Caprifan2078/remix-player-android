@@ -1515,3 +1515,12 @@ print("PASS: model preparation displays measured Russian quality without changin
 shutil.copyfile(Path(__file__).parent/'WhisperResumableDownload.kt',src/'WhisperDownload.kt')
 g=gradle.read_text();assert g.count("-QA154")==1;gradle.write_text(g.replace("-QA154","-QA155"))
 print("PASS: resumable bounded HTTPS model transfer with exact range and final disk checksum")
+
+# QA156: no handoff correction may skip an unheard decoder position.
+# The same pair-owned measured intro continues to be consumed on natural completion.
+p=src/'LiveOverlap.kt'
+edit(p,'val target=OverlapCore.handoffPosition(p.currentPosition,p.duration)\n                if(target<=main.currentPosition)return',r'''val audible=heardIntro.forwardTarget(fromId,toId,main.currentPosition,p.currentPosition)?:return
+                val target=OverlapCore.handoffPosition(audible,p.duration)
+                if(target<=main.currentPosition)return''')
+g=gradle.read_text();assert g.count("-QA155")==1;gradle.write_text(g.replace("-QA155","-QA156"))
+print("PASS: handoff forward correction bounded by observed audible intro and exact pair ownership")

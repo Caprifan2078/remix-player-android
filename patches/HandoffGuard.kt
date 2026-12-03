@@ -26,8 +26,16 @@ internal class HeardIntro {
         if(!playing||!gain.isFinite()||gain<=.05f||ms<=0)return
         position=maxOf(position,ms)
     }
+    /** Non-consuming correction during a handoff. Decoder position alone is
+     * not evidence of audible playback: buffering, seeks and mute can advance it.
+     * Retain ownership until completion or explicit invalidation. */
+    fun forwardTarget(outgoing:String,incoming:String,current:Long,decoder:Long):Long?{
+        if(from!=outgoing||to!=incoming||current<0||decoder<0)return null
+        val target=minOf(position,decoder)
+        return target.takeIf{it>current&&it-current>40}
+    }
     fun take(outgoing:String,incoming:String,current:Long):Long?{
-        val target=position.takeIf{from==outgoing&&to==incoming&&current>=0&&it>current&&it-current>40}
+        val target=forwardTarget(outgoing,incoming,current,Long.MAX_VALUE)
         clear()
         return target
     }
