@@ -59,7 +59,7 @@ class MixerLyricsUiAcceptanceTest {
         await("Missing enabled UI button: "+text){button(text)!=null};main{assertTrue(button(text)!!.performClick())}
     }
     private fun capture(name:String){inst.waitForIdleSync();SystemClock.sleep(450);val bitmap=inst.uiAutomation.takeScreenshot()?:error("Screenshot unavailable");try{File(c.filesDir,"qa-"+name+".png").outputStream().use{assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it))}}finally{bitmap.recycle()}}
-    private fun fixture(twoTracks:Boolean=false,plainLyrics:Boolean=false,extraSongs:Int=0,artistAliases:Boolean=false,block:(MediaController)->Unit){
+    private fun fixture(twoTracks:Boolean=false,plainLyrics:Boolean=false,extraSongs:Int=0,artistAliases:Boolean=false,customLyrics:String?=null,block:(MediaController)->Unit){
         val uid=java.util.UUID.randomUUID().toString()
         val dir=File(File(c.filesDir,"stems").apply{mkdirs()},uid).apply{check(mkdirs())}
         val wav=File(File(c.filesDir,"mixes").apply{mkdirs()},"qa-ui-"+uid+".wav")
@@ -81,7 +81,7 @@ class MixerLyricsUiAcceptanceTest {
             File(dir,"meta").writeText("$frames\n4\n")
             wav.outputStream().buffered().use{w->StemCore.header(w,frames);repeat(30){w.write(data.array())}}
             val song=org.json.JSONObject().put("uri",uri.toString()).put("group",uri.toString()).put("title","QA UI synthetic").put("artist",if(artistAliases)"badCurt" else "QA")
-                .put("lyrics",if(plainLyrics)"Первое второе третье\nСледующая строка" else "[00:01.000]<00:01.000>Первое <00:02.000>второе <00:03.000>третье\n[00:08.000]Следующая строка")
+                .put("lyrics",customLyrics?:if(plainLyrics)"Первое второе третье\nСледующая строка" else "[00:01.000]<00:01.000>Первое <00:02.000>второе <00:03.000>третье\n[00:08.000]Следующая строка")
             val arr=org.json.JSONArray(old?:"[]").put(song)
             if(twoTracks){wav.copyTo(second);arr.put(org.json.JSONObject().put("uri",secondUri.toString()).put("group",secondUri.toString()).put("title","QA second song").put("artist",if(artistAliases)"Bad Curt" else "QA"))}
             if(artistAliases){
@@ -903,6 +903,70 @@ class MixerLyricsUiAcceptanceTest {
                 await("Removing translation changed source or left translated text visible"){button("Убрать перевод")==null&&texts().any{it.isShown&&it.text.toString().contains(raw)}&&!prefs.contains(key)}
                 main{assertFalse(p.playWhenReady);assertEquals(id,p.currentMediaItem!!.mediaId)}
             }finally{prefs.edit().remove(key).commit()}
+        }
+    }
+    @Test fun savedTextSearchPagesAndQueryResetPreservePlayback(){
+        val raw=(0..60).joinToString("\n"){i->
+            val ms=i*400
+            "[00:"+String.format(java.util.Locale.ROOT,"%02d.%03d",ms/1000,ms%1000)+"]мир "+(if(i==60)"последняя" else "строка")+" "+i
+        }
+        fixture(customLyrics=raw){p->
+            click("Текст")
+            var mediaId=""
+            main{
+                mediaId=p.currentMediaItem!!.mediaId;p.pause();p.seekTo(1200)
+                assertTrue(views(activity()!!.window.decorView).first{it.isShown&&it.contentDescription=="Найти в сохранённом тексте"}.performClick())
+            }
+            fun editable(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo?{
+                if(node==null)return null
+                if(node.isVisibleToUser&&node.isEditable&&node.className?.toString()=="android.widget.EditText")return node
+                for(i in 0 until node.childCount)editable(node.getChild(i))?.let{return it}
+                return null
+            }
+            fun enter(query:String){
+                val deadline=SystemClock.elapsedRealtime()+8000
+                var entered=false
+                while(!entered&&SystemClock.elapsedRealtime()<deadline){
+                    val node=editable(inst.uiAutomation.rootInActiveWindow)
+                    if(node!=null){
+                        val args=android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,query)}
+                        entered=node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+                    }
+                    if(!entered)SystemClock.sleep(100)
+                }
+                assertTrue("Search input not available",entered)
+                val until=SystemClock.elapsedRealtime()+8000
+                while(SystemClock.elapsedRealtime()<until){
+                    if(editable(inst.uiAutomation.rootInActiveWindow)?.text?.toString()==query)return
+                    SystemClock.sleep(100)
+                }
+                fail("Search query did not update")
+            }
+            fun visible(text:String){
+                val until=SystemClock.elapsedRealtime()+8000
+                while(SystemClock.elapsedRealtime()<until){
+                    if(inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.any{it.text?.toString()==text&&it.isVisibleToUser}==true)return
+                    SystemClock.sleep(100)
+                }
+                fail("Expected search page: "+text)
+            }
+            enter("мир");clickSheetText("Найти фразу")
+            visible("Найдено: 61 · 1–50")
+            clickSheetText("Далее →")
+            visible("Найдено: 61 · 51–61")
+            capture("lyrics-search-second-page")
+            clickSheetText("← Назад")
+            visible("Найдено: 61 · 1–50")
+            clickSheetText("Далее →")
+            visible("Найдено: 61 · 51–61")
+            enter("последняя");clickSheetText("Найти фразу")
+            visible("Найдено: 1 · 1–1")
+            clickSheetText("0:24 · мир последняя 60")
+            await("Search page did not seek to exact stored mark"){p.currentPosition in 23900L..24100L}
+            main{assertEquals(mediaId,p.currentMediaItem!!.mediaId);assertFalse(p.playWhenReady)}
+            val rows=org.json.JSONArray(c.getSharedPreferences("library",0).getString("tracks","[]"))
+            val entry=(0 until rows.length()).map{rows.getJSONObject(it)}.single{it.optString("uri")==mediaId}
+            assertEquals("Search pagination changed original lyrics",raw,entry.optString("lyrics"))
         }
     }
     @Test fun manualWordTimingAndOffsetPreserveDraftUntilSave(){
