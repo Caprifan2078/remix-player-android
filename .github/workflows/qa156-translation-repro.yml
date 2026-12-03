@@ -78,6 +78,26 @@ jobs:
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
           test -f "source/$PROJECT/app/build.gradle.kts"
+      - name: Read exact translation persistence and UI paths before any fix
+        run: |
+          python3 - <<'PY'
+          import pathlib,re
+          src=pathlib.Path('source/RemixPlayer_v0.66/app/src/main/java/app/remix/player')
+          for name,pattern in [
+              ('MainActivity.kt',r'(?i)translationKey|translated\(|chooseTranslation\(|translateLyrics\(|activeTranslations|перевод'),
+              ('PortableSettings.kt',r'(?i)validateTranslation|translation'),
+              ('LyricDocument.kt',r'(?i)MAX_CHARS|plain|line'),
+              ('MainActivity.kt',r'fun (iconButton|playerScreen|groupSettings|lyricsScreen|sheet|decorateNav)\(')
+          ]:
+              p=src/name
+              lines=p.read_text().splitlines()
+              indices=set()
+              for i,line in enumerate(lines):
+                  if re.search(pattern,line):
+                      indices.update(range(max(0,i-5),min(len(lines),i+12)))
+              print('=== '+name+' ===')
+              for i in sorted(indices):print(str(i+1)+': '+lines[i])
+          PY
       - name: Exercise exact translation input expression from MainActivity
         run: |
           set -euo pipefail
