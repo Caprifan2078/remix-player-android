@@ -1,8 +1,7 @@
-name: GigaAM Android offline feasibility diagnostic
+name: GigaAM Android paired noise robustness diagnostic
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/qa160-gigaam-android.yml'
+  push:
+    branches: [diagnostic/gigaam-noise-paired-20261204]
 permissions:
   contents: read
 jobs:
@@ -97,9 +96,9 @@ jobs:
           test "$(stat -c %s work/tokens.txt)" = 196
           sha256sum work/model.int8.onnx work/tokens.txt > comparison/model-sha256.txt
           python - <<'PY'
-          import json,pathlib,wave,hashlib
+          import json,pathlib,wave,hashlib,random,math,array,sys
           root=pathlib.Path("work/fixtures")
-          manifest=[]
+          manifest=[];paired=[];noise_report=[]
           for r in json.loads((root/"manifest.json").read_text()):
               with wave.open(str(root/(str(r["index"])+".wav")),"rb") as wav:
                   assert (wav.getnchannels(),wav.getsampwidth(),wav.getframerate())==(1,2,16000)
@@ -107,7 +106,33 @@ jobs:
               assert 0<len(pcm)<=800000 and len(pcm)%2==0
               (root/(str(r["index"])+".pcm")).write_bytes(pcm)
               manifest.append({"index":r["index"],"bytes":len(pcm),"pcm_sha256":hashlib.sha256(pcm).hexdigest(),"audio_sha256":r["audio_sha256"]})
+              paired.append({**r,"condition":"clean","pair":r["index"]})
+              samples=array.array("h");samples.frombytes(pcm)
+              if sys.byteorder!="little":samples.byteswap()
+              signal_energy=sum(x*x for x in samples)
+              assert signal_energy>0
+              rng=random.Random(74100+r["index"])
+              noise=[rng.gauss(0,1) for _ in samples]
+              # Fixed 10 dB signal-to-noise ratio over the entire clip.
+              factor=math.sqrt(signal_energy/(10*sum(x*x for x in noise)))
+              mixed=[x+n*factor for x,n in zip(samples,noise)]
+              gain=min(1.,32000/max(abs(x) for x in mixed))
+              noisy=array.array("h",(round(x*gain) for x in mixed))
+              residual=sum((y/gain-x)**2 for x,y in zip(samples,noisy))
+              snr=10*math.log10(signal_energy/residual)
+              assert 9.95<=snr<=10.05 and max(abs(x) for x in noisy)<=32000
+              if sys.byteorder!="little":noisy.byteswap()
+              data=noisy.tobytes();idx=10000+r["index"]
+              (root/(str(idx)+".pcm")).write_bytes(data)
+              digest=hashlib.sha256(data).hexdigest()
+              # Keep the original WAV hash as source lineage; PCM hash is exact derived input.
+              manifest.append({"index":idx,"bytes":len(data),"pcm_sha256":digest,"audio_sha256":r["audio_sha256"]})
+              paired.append({**r,"index":idx,"condition":"noise10dB","pair":r["index"]})
+              noise_report.append({"pair":r["index"],"measured_snr_db":snr,"gain":gain,"pcm_sha256":digest})
+          assert len(manifest)==24
           (root/"device-manifest.json").write_text(json.dumps(manifest))
+          (root/"paired-manifest.json").write_text(json.dumps(paired))
+          pathlib.Path("comparison/noise-manifest.json").write_text(json.dumps({"noise":"deterministic Gaussian additive noise","snr_target_db":10,"pairs":noise_report},indent=2))
           PY
           cat > probe/settings.gradle.kts <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -189,7 +214,7 @@ jobs:
                   assertEquals("f86ebfa0429ced91be6054fc344827e9c6c2572f3c318416cd974b06f66437ec",digestFile(model))
                   assertEquals(196L,tokens.length())
                   val manifest=JSONArray(File(dir,"device-manifest.json").readText())
-                  assertEquals(12,manifest.length())
+                  assertEquals(24,manifest.length())
                   val start=SystemClock.elapsedRealtimeNanos()
                   val recognizer=OfflineRecognizer(config=OfflineRecognizerConfig(
                       featConfig=FeatureConfig(sampleRate=16000,featureDim=64),
@@ -266,27 +291,35 @@ jobs:
           sys.path.insert(0,"model-qa")
           from war_peace_bench import scores
           root=pathlib.Path("work/fixtures")
-          expected=json.loads((root/"manifest.json").read_text())
+          expected=json.loads((root/"paired-manifest.json").read_text())
           pcm=json.loads((root/"device-manifest.json").read_text())
           device=json.loads(pathlib.Path("work/device-result.json").read_text())
           assert device["internet_permission"] is False
-          assert len(expected)==len(device["rows"])==12
+          assert len(expected)==len(device["rows"])==len(pcm)==24
           results=[]
           for a,b,p in zip(expected,device["rows"],pcm):
               assert a["index"]==b["index"] and a["audio_sha256"]==b["audio_sha256"] and p["pcm_sha256"]==b["pcm_sha256"]
               result={k:v for k,v in b.items() if k!="text"}
               result.update(scores(a["reference"],b["text"]))
+              result.update(condition=a["condition"],pair=a["pair"])
               results.append(result)
-          words=sum(x["reference_words"] for x in results)
-          errors=sum(x["edits"] for x in results)
-          report={"abi":device["abi"],"init_ms":device["init_ms"],"sampled_peak_pss_kib":device["sampled_peak_pss_kib"],"clips":12,
-                  "words":words,"edits":errors,"wer":errors/words,"decode_ms":sum(x["decode_ms"] for x in results),"internet_permission":False,"rows":results,"production_changed":False}
+          conditions={}
+          for condition in ("clean","noise10dB"):
+              group=[x for x in results if x["condition"]==condition]
+              assert len(group)==12 and len({x["pair"] for x in group})==12
+              words=sum(x["reference_words"] for x in group);errors=sum(x["edits"] for x in group)
+              conditions[condition]={"words":words,"edits":errors,"wer":errors/words,"decode_ms":sum(x["decode_ms"] for x in group)}
+          assert conditions["clean"]["words"]==conditions["noise10dB"]["words"]
+          report={"abi":device["abi"],"init_ms":device["init_ms"],"sampled_peak_pss_kib":device["sampled_peak_pss_kib"],"clips":24,
+                  "conditions":conditions,"wer_delta":conditions["noise10dB"]["wer"]-conditions["clean"]["wer"],
+                  "internet_permission":False,"rows":results,"production_changed":False,
+                  "limitations":"Paired 12 public Russian read-speech clips with synthetic additive noise; not songs or singing."}
           pathlib.Path("comparison/android-summary.json").write_text(json.dumps(report,indent=2))
           print(json.dumps({k:v for k,v in report.items() if k!="rows"}))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: GigaAM-Android-diagnostic
+          name: GigaAM-Android-paired-noise-diagnostic
           path: comparison/
           if-no-files-found: warn
