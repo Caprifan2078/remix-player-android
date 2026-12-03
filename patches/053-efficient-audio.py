@@ -1458,3 +1458,27 @@ edit(p,'    private fun lyricSearchTargetMs():Long=',r'''    private fun searchS
     private fun lyricSearchTargetMs():Long=''')
 g=gradle.read_text();assert g.count("-QA150")==1;gradle.write_text(g.replace("-QA150","-QA151"))
 print("PASS: bounded offline phrase search, stored line timestamps and stale-result rejection")
+
+# QA152: preserve the old parser contract while opting into suppression only
+# when the app actually generates lyrics. Legacy tests and other consumers
+# still see all syntactically valid native segments.
+p=src/'WhisperSegments.kt'
+edit(p,'fun parse(raw:String,offsetMs:Long,durationMs:Long):List<Segment>{','fun parse(raw:String,offsetMs:Long,durationMs:Long,omitSoundCues:Boolean=false):List<Segment>{')
+edit(p,'if(isSoundCue(p[2]))','if(omitSoundCues&&isSoundCue(p[2]))')
+p=src/'WhisperLocal.kt'
+edit(p,'WhisperSegments.parse(out.toString(Charsets.UTF_8),offset,ms)','WhisperSegments.parse(out.toString(Charsets.UTF_8),offset,ms,omitSoundCues=true)')
+p=src/'MainActivity.kt'
+edit(p,'val field=EditText(this).apply{hint="Слово или фраза";setSingleLine();filters=arrayOf(android.text.InputFilter.LengthFilter(200));imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH}\n        panel.addView(field)',r'''val field=EditText(this).apply{
+            id=View.generateViewId();hint="Слово или фраза";setSingleLine();inputType=android.text.InputType.TYPE_CLASS_TEXT
+            filters=arrayOf(android.text.InputFilter.LengthFilter(200));imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setTextColor(Color.WHITE);setHintTextColor(muted);minimumHeight=dp(52);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        panel.addView(label("Поисковый запрос",13,muted).apply{labelFor=field.id})
+        panel.addView(field)''')
+edit(p,'task?.cancel(true);val request=++generation;matches.removeAllViews()','task?.cancel(true);librarySearchIo.purge();val request=++generation;matches.removeAllViews()')
+edit(p,'dialog.setOnDismissListener{generation++;task?.cancel(true)}','dialog.setOnDismissListener{generation++;task?.cancel(true);librarySearchIo.purge()}')
+edit(p,'fun valid()=dialog.isShowing&&!isDestroyed&&lyricSearchCurrent(t,revision)&&rawLyrics(t)==raw',r'''fun valid()=dialog.isShowing&&!isDestroyed&&lyricSearchCurrent(t,revision)&&rawLyrics(t)==raw&&
+            (if(MixerSession.active)MixerSession.request?.source==t.uri else controller?.currentMediaItem?.mediaId==t.uri)''')
+edit(p,'Локально · слова или фраза. Метки времени используются только из сохранённого текста.','Локально · слова или фраза. Переход к метке слова, а если её нет — к началу строки.')
+g=gradle.read_text();assert g.count("-QA151")==1;gradle.write_text(g.replace("-QA151","-QA152"))
+print("PASS: explicit parser modes, measured-word navigation, accessible search input and cancellation cleanup")
