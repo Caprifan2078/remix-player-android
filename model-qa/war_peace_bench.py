@@ -63,7 +63,7 @@ def prepare(work, output, tts="espeak-ng"):
     print(json.dumps(report,ensure_ascii=False))
 
 def decode(cli, model, model_id, work, output):
-    if model_id not in ("tiny","base-q5_1","base","small-q5_1"):
+    if model_id not in ("tiny","base-q5_1","base","small-q5_1","small","medium-q5_0","large-v3-turbo-q5_0","large-v3-q5_0"):
         raise ValueError("Unexpected diagnostic model")
     fixture=json.loads((output/"fixture.json").read_text(encoding="utf-8"))
     audio=work/"war-peace-16k.wav"
