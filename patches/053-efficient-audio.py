@@ -1588,3 +1588,50 @@ edit(p,'info.text=if(found.total==0)"Совпадений нет" else "Найд
                         }''')
 g=gradle.read_text();assert g.count("-QA158")==1;gradle.write_text(g.replace("-QA158","-QA159"))
 print("PASS: bounded transcript result paging with query reset and existing stale-result/cancellation guards")
+
+# QA160 UX: actual QA159 320x640 emulator screenshot shows the three
+# player actions below the viewport. Fit artwork to measured free space.
+p=src/'PlayerUiSafety.kt'
+edit(p,'    /** A power-of-two sample factor',r'''    /** Fit artwork to the measured viewport; allow scrolling only when even the
+     * minimum artwork plus controls cannot fit. All values are pixels. */
+    fun artworkSide(preferred:Int,viewport:Int,reserved:Long,minimum:Int):Int {
+        require(minimum>0&&preferred>=minimum&&reserved>=0)
+        if(viewport<=0)return preferred
+        return (viewport.toLong()-reserved).coerceIn(minimum.toLong(),preferred.toLong()).toInt()
+    }
+    /** A power-of-two sample factor''')
+p=src/'MainActivity.kt'
+edit(p,'        body.addView(tools)\n    }\n\n    private var loopStart:',r'''        body.addView(tools)
+        // The viewport excludes the fixed playback controls and work progress.
+        // Re-evaluate only after real layout changes; never rebuild artwork.
+        fun fitArtwork(){
+            if(screen!="Плеер"||image.parent!==body||mainScroll.height<=0||
+                header.height<=0||meta.height<=0||tools.height<=0)return
+            val lp=image.layoutParams as LinearLayout.LayoutParams
+            val viewport=mainScroll.height-mainScroll.paddingTop-mainScroll.paddingBottom
+            val reserved=header.height.toLong()+meta.height+tools.height+body.paddingTop+body.paddingBottom+
+                lp.topMargin+lp.bottomMargin
+            val target=PlayerUiSafety.artworkSide(side,viewport,reserved,dp(100).coerceAtLeast(1))
+            if(lp.width!=target||lp.height!=target){lp.width=target;lp.height=target;image.layoutParams=lp}
+        }
+        val viewportListener=View.OnLayoutChangeListener{_,_,_,_,_,_,_,_,_->image.post{fitArtwork()}}
+        mainScroll.addOnLayoutChangeListener(viewportListener)
+        header.addOnLayoutChangeListener(viewportListener)
+        meta.addOnLayoutChangeListener(viewportListener)
+        tools.addOnLayoutChangeListener(viewportListener)
+        image.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+            override fun onViewAttachedToWindow(v:View){}
+            override fun onViewDetachedFromWindow(v:View){
+                mainScroll.removeOnLayoutChangeListener(viewportListener)
+                header.removeOnLayoutChangeListener(viewportListener)
+                meta.removeOnLayoutChangeListener(viewportListener)
+                tools.removeOnLayoutChangeListener(viewportListener)
+                v.removeOnAttachStateChangeListener(this)
+            }
+        })
+        image.post{fitArtwork()}
+    }
+
+    private var loopStart:''')
+g=gradle.read_text();assert g.count("-QA159")==1;gradle.write_text(g.replace("-QA159","-QA160"))
+print("PASS: artwork uses measured player viewport and preserves scroll fallback")
