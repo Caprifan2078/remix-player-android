@@ -1,0 +1,138 @@
+name: GigaAM v3 bounded segmentation diagnostic
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qa159-gigaam-segmentation.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare identical Russian fixtures
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng ffmpeg
+          mkdir -p comparison work
+          python3 model-qa/war_peace_bench.py selftest
+          python3 model-qa/war_peace_bench.py prepare work comparison
+          espeak-ng -v ru -s 135 -w work/primary.wav 'Музыка играет. Послушай песню сегодня. Это тест.'
+          espeak-ng -v ru -s 150 -p 42 -w work/holdout.wav 'Утром за окном светит солнце. Мы идём гулять в парк.'
+          for fixture in primary holdout; do
+            ffmpeg -nostdin -v error -i "work/$fixture.wav" -ac 1 -ar 16000 -c:a pcm_s16le "work/$fixture-16k.wav"
+          done
+          lscpu > comparison/cpu.txt
+          espeak-ng --version > comparison/tts-version.txt
+      - name: Verify GigaAM INT8 weights and install pinned diagnostic runtime
+        run: |
+          set -euo pipefail
+          python -m pip install --only-binary=:all: sherpa-onnx==1.12.40 numpy==2.2.6
+          base=https://huggingface.co/csukuangfj/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16/resolve/f376a99ee8be93b61f9e969d2ac827c4d228dac3
+          curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 240000000 -o work/model.int8.onnx "$base/model.int8.onnx"
+          printf '%s  %s\n' f86ebfa0429ced91be6054fc344827e9c6c2572f3c318416cd974b06f66437ec work/model.int8.onnx | sha256sum -c -
+          curl --fail --location --retry 2 --max-time 60 --proto '=https' --proto-redir '=https' --max-filesize 4096 -o work/tokens.txt "$base/tokens.txt"
+          test "$(stat -c %s work/tokens.txt)" = 196
+          sha256sum work/model.int8.onnx work/tokens.txt > comparison/gigaam-sha256.txt
+          python -m pip freeze > comparison/python-versions.txt
+      - name: Reproduce long-input failure and test audio-only segmentation
+        run: |
+          set -euo pipefail
+          cat > work/independent.txt <<'TXT'
+          Вечером друзья встретились возле дома и долго разговаривали.
+          На станции объявили прибытие поезда с большим опозданием.
+          За рекой поднимался туман, а на дороге уже слышались шаги.
+          В комнате лежала открытая книга, и ветер тихо перелистывал страницы.
+          После дождя деревья блестели на солнце, и люди вышли на улицу.
+          Никто не ожидал, что разговор продлится до поздней ночи.
+          Утром путешественники собрали вещи и отправились дальше.
+          TXT
+          espeak-ng -v ru -s 150 -p 42 -f work/independent.txt -w work/independent.wav
+          ffmpeg -nostdin -v error -i work/independent.wav -ac 1 -ar 16000 -c:a pcm_s16le work/independent-16k.wav
+          timeout 300 python - <<'PY' | tee comparison/segmentation.log
+          import sys,pathlib,wave,time,json,resource
+          import numpy as np
+          import sherpa_onnx
+          sys.path.insert(0,"model-qa")
+          from war_peace_bench import scores,digest,REFERENCE
+          started=time.monotonic()
+          recognizer=sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
+              model="work/model.int8.onnx",tokens="work/tokens.txt",
+              num_threads=4,sample_rate=16000,feature_dim=64,provider="cpu")
+          init=time.monotonic()-started
+          def decode(samples):
+              stream=recognizer.create_stream()
+              stream.accept_waveform(16000,samples)
+              recognizer.decode_stream(stream)
+              return stream.result.text
+          def segments(audio,seconds):
+              # Search for a low-energy 40ms block close to the desired cut,
+              # never overlap, drop samples, or consult reference words.
+              if seconds is None:
+                  return [(0,len(audio))]
+              target=seconds*16000
+              radius=16000
+              frame=640
+              spans=[]
+              start=0
+              while len(audio)-start>target+radius:
+                  nominal=start+target
+                  candidates=range(nominal-radius,nominal+radius+1,frame)
+                  cut=min(candidates,key=lambda x:(float(np.mean(audio[x-frame//2:x+frame//2]**2)),abs(x-nominal)))
+                  assert start<cut<=len(audio)
+                  spans.append((start,cut))
+                  start=cut
+              spans.append((start,len(audio)))
+              assert spans[0][0]==0 and spans[-1][1]==len(audio)
+              assert all(a[1]==b[0] for a,b in zip(spans,spans[1:]))
+              assert all(0<b-a<=target+radius for a,b in spans)
+              return spans
+          refs={"war-peace":REFERENCE.read_text(encoding="utf-8"),
+                "independent":pathlib.Path("work/independent.txt").read_text(),
+                "primary":"Музыка играет. Послушай песню сегодня. Это тест.",
+                "holdout":"Утром за окном светит солнце. Мы идём гулять в парк."}
+          rows={}
+          for name,reference in refs.items():
+              path=pathlib.Path("work",name+"-16k.wav")
+              with wave.open(str(path),"rb") as wav:
+                  assert (wav.getnchannels(),wav.getsampwidth(),wav.getframerate())==(1,2,16000)
+                  audio=np.frombuffer(wav.readframes(wav.getnframes()),dtype="<i2").astype(np.float32)/32768
+              duration=len(audio)/16000
+              assert 0<duration<=120
+              rows[name]={}
+              for size in (None,8,12,20):
+                  mode="whole" if size is None else str(size)+"s"
+                  start=time.monotonic()
+                  spans=segments(audio,size)
+                  parts=[{"start_ms":a*1000//16000,"end_ms":b*1000//16000,"text":decode(audio[a:b])} for a,b in spans]
+                  text=" ".join(p["text"] for p in parts)
+                  elapsed=time.monotonic()-start
+                  result={"fixture":name,"profile":mode,"audio_sha256":digest(path),
+                      "audio_seconds":duration,"init_seconds":init,"decode_seconds":elapsed,
+                      "peak_process_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                      "production_changed":False,"segments":parts,**scores(reference,text)}
+                  rows[name][mode]=result
+                  pathlib.Path("comparison",name+"-"+mode+".json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+                  print(name,mode,"edits",result["edits"],"/",result["reference_words"],"seconds",round(elapsed,3),flush=True)
+          # Select solely on literary development material; independent
+          # audio and short controls evaluate the frozen selected profile.
+          winner=min(("8s","12s","20s"),key=lambda x:(rows["war-peace"][x]["edits"],rows["war-peace"][x]["decode_seconds"]))
+          improved=rows["war-peace"][winner]["edits"]<rows["war-peace"]["whole"]["edits"]
+          independent=rows["independent"][winner]["edits"]<rows["independent"]["whole"]["edits"]
+          controls=all(rows[n][winner]["edits"]<=rows[n]["whole"]["edits"] for n in ("primary","holdout"))
+          report={"selected_on_development":winner,"development_improved":improved,"independent_improved":independent,"short_controls_not_worse":controls,"production_changed":False,
+                  "note":"Synthetic speech only; segment boundaries are not word timestamps."}
+          pathlib.Path("comparison/segmentation-summary.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GigaAM-segmentation
+          path: comparison/
+          if-no-files-found: error
