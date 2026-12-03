@@ -11,9 +11,9 @@ internal object TranscriptSearch {
     private data class Position(val line:Int,val ms:Long?,val text:String,val start:Int,val end:Int)
     private val token=Regex("[\\p{L}\\p{N}\\p{M}]+")
     private fun key(value:String)=Normalizer.normalize(value,Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('ё','е')
-    fun search(raw:String,query:String,limit:Int=50):Result {
+    fun search(raw:String,query:String,limit:Int=50,offset:Int=0):Result {
         require(raw.length<=LyricDocument.MAX_CHARS){"Текст превышает допустимый размер"}
-        require(query.length<=200&&limit in 1..100){"Слишком длинный запрос"}
+        require(query.length<=200&&limit in 1..100&&offset in 0..LyricDocument.MAX_CHARS){"Слишком длинный запрос"}
         val wanted=token.findAll(query).map{key(it.value)}.toList()
         require(wanted.size in 1..32){"Введите от 1 до 32 слов"}
         val prefix=IntArray(wanted.size)
@@ -41,7 +41,7 @@ internal object TranscriptSearch {
                 if(wanted[matched]==k)matched++
                 if(matched==wanted.size){
                     total++
-                    if(hits.size<limit){val start=recent[cursor]!!;val end=recent[(cursor+recent.size-1)%recent.size]!!;hits.add(Hit(start.line,start.ms,excerpt(start,end)))}
+                    if(total>offset&&hits.size<limit){val start=recent[cursor]!!;val end=recent[(cursor+recent.size-1)%recent.size]!!;hits.add(Hit(start.line,start.ms,excerpt(start,end)))}
                     matched=prefix[matched-1]
                 }
             }
