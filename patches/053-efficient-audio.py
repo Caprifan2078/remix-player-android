@@ -1274,3 +1274,48 @@ s=s[:start]+r'''    fun translate(lines:List<String>,source:String,target:String
 p.write_text(s)
 g=gradle.read_text();assert g.count("-QA146")==1;gradle.write_text(g.replace("-QA146","-QA147"))
 print("PASS: real model bytes and per-window audio progress, safe timing choices, explicit translation network modes")
+
+# QA148: avoid repeated inference on byte-identical decoded audio. Debug profile
+# and temporary model quality comparisons always perform a fresh inference.
+shutil.copyfile(Path(__file__).parent/'TranscriptReuse.kt',src/'TranscriptReuse.kt')
+p=src/'WhisperLocal.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="b6be3856ebb4a2a492ea318d94abb4864884396091c87e316f00220e8b12866b"
+edit(p,'object WhisperLocal {','object WhisperLocal {\n    private val lastTranscript=TranscriptReuse()')
+edit(p,'status(if(beam>1)"Whisper · точный поиск" else "Whisper · обычный поиск");handle=open(weights.absolutePath)',r'''val cacheKey=if(profile==null&&tmp!=null&&weights==model(c)){
+            status("Whisper "+spec.id+" · проверка ранее распознанного аудио")
+            TranscriptReuse.fingerprint(source)?.let{TranscriptReuse.Key(it,spec.sha,language,beam,false)}
+        }else null
+        cacheKey?.let{key->lastTranscript.get(key)?.let{raw->status("Whisper "+spec.id+" · повторное использование текста");return raw}}
+        status(if(beam>1)"Whisper · точный поиск" else "Whisper · обычный поиск");handle=open(weights.absolutePath)''')
+edit(p,'return WhisperSegments.lrc(WhisperSegments.merge(result)).also{require(it.isNotBlank()){ "Whisper не нашёл текст" }}','return WhisperSegments.lrc(WhisperSegments.merge(result)).also{require(it.isNotBlank()){ "Whisper не нашёл текст" };if(cacheKey!=null)lastTranscript.put(cacheKey,it)}')
+
+p=src/'MainActivity.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="5f3c81bac8753e3036b0083e0bffa832208d4fe5603af8a4f191b52675a06155"
+edit(p,'''        val language=if(t.title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
+        val duration=lyricSearchTargetMs()
+        if(duration<=0||controller?.currentMediaItem?.mediaId!=t.uri){toast("Дождитесь загрузки текущей композиции");return}
+        val known=knownText.orEmpty().lines().filter{it.isNotBlank()}.takeIf{it.size<=1000&&it.sumOf{line->line.length.toLong()}<=150000&&it.isNotEmpty()}''',r'''        val duration=lyricSearchTargetMs()
+        if(duration<=0||controller?.currentMediaItem?.mediaId!=t.uri){toast("Дождитесь загрузки текущей композиции");return}
+        val known=knownText.orEmpty().lines().filter{it.isNotBlank()}.takeIf{it.size<=1000&&it.sumOf{line->line.length.toLong()}<=150000&&it.isNotEmpty()}
+        val language=TranscriptReuse.language(t.title,known)''')
+edit(p,'actions.add("Определить песню по звуку · онлайн" to {identifyOnline()})\n            if(rawLyrics(track).isNotBlank())',r'''actions.add("Определить песню по звуку · онлайн" to {identifyOnline()})
+            if(!stemBusy&&!lyricsBusy){
+                actions.add("Модели распознавания · скачать / настроить" to {whisperModelDialog()})
+            }
+            if(rawLyrics(track).isNotBlank())''')
+edit(p,'row.addView(iconButton(R.drawable.remix_more,"Инструменты текста"){sheet("Текст и синхронизация",actions=actions)});body.addView(row)',r'''row.addView(iconButton(R.drawable.remix_more,"Инструменты текста"){
+            val advanced=actions.filter{(name,_)->name.startsWith("Импорт модели распознавания")||name.startsWith("Заменить модель распознавания")||name.startsWith("Vosk")||name.startsWith("Whisper ·")||name.startsWith("CTC ·")||name.startsWith("Сверить ")||name=="Модели распознавания · каталог"||name.startsWith("Определить песню по звуку")}
+            val essential=actions.filterNot{it in advanced}.distinctBy{it.first}
+            sheet("Текст и синхронизация",actions=essential+(if(advanced.isEmpty())emptyList()else listOf("Дополнительные инструменты…" to {sheet("Дополнительные инструменты текста",actions=advanced)})))
+        });body.addView(row)''')
+# Preserve the new explicit recording confirmation and exercise both steps.
+p=root/'app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="74a70021b9461fd0c990974423a167cbddac0b33f3867f1da1ee0442c629bf"
+edit(p,'''            clickSheetText("Использовать этот текст")
+            await("Confirmed synced text not saved"){stored()==fake.synced}''',r'''            clickSheetText("Использовать этот текст")
+            await("Recording confirmation is missing"){visible("Синхронизация текста")}
+            assertEquals("Candidate saved before recording confirmation",old,stored())
+            clickSheetText("Подтверждаю ту же запись · использовать тайминг")
+            await("Confirmed synced text not saved"){stored()==fake.synced}''')
+g=gradle.read_text();assert g.count("-QA147")==1;gradle.write_text(g.replace("-QA147","-QA148"))
+print("PASS: bounded PCM-keyed transcript reuse, explicit Russian recording language, grouped lyric tools and two-step acceptance regression")
