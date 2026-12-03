@@ -1,4 +1,4 @@
-import importlib.util,pathlib,tempfile,unittest
+import importlib.util,pathlib,tempfile,unittest,subprocess
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('startup_ui',pathlib.Path(__file__).with_name('startup-ui.py'))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
@@ -38,5 +38,27 @@ class Gate(unittest.TestCase):
     return b''
    with patch.object(m,'adb',fake),patch.object(m.time,'sleep',lambda _:None):
     with self.assertRaises(SystemExit):m.capture(dest,attempts=1)
+   self.assertFalse(dest.exists())
+ def test_transient_activity_manager_disconnect(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   dest=pathlib.Path(tmp)/'ui.xml';dest.write_bytes(b'STALE')
+   launches=0
+   def fake(*args):
+    nonlocal launches
+    if args[:3]==('shell','am','start'):
+     launches+=1
+     if launches<=2:raise subprocess.CalledProcessError(20,['adb',*args],output=b'Broken pipe (32)')
+    if args[:2]==('shell','uiautomator'):return b'UI hierarchy dumped to: /sdcard/remix-startup.xml'
+    if args[:2]==('exec-out','cat'):return GOOD
+    if args[:2]==('shell','pidof'):return b'1234'
+    return b''
+   with patch.object(m,'adb',fake),patch.object(m.time,'sleep',lambda _:None):
+    m.capture(dest,attempts=4)
+   self.assertEqual(launches,3);self.assertEqual(dest.read_bytes(),GOOD)
+ def test_persistent_activity_manager_disconnect_fails(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   dest=pathlib.Path(tmp)/'ui.xml';dest.write_bytes(GOOD)
+   with patch.object(m,'adb',side_effect=subprocess.CalledProcessError(20,['adb'])),patch.object(m.time,'sleep',lambda _:None):
+    with self.assertRaises(SystemExit):m.capture(dest,attempts=4)
    self.assertFalse(dest.exists())
 if __name__=='__main__':unittest.main()
