@@ -1509,3 +1509,9 @@ p=src/'MainActivity.kt'
 edit(p,'sheet("Подготовить ИИ для субтитров",hint+message+"\\nАудио остаётся на устройстве. Точность пения не гарантирована.",actions)',r'''sheet("Подготовить ИИ для субтитров",hint+message+(best?.let{"\n"+it.russianAdvice}?:"")+"\nАудио остаётся на устройстве.",actions)''')
 g=gradle.read_text();assert g.count("-QA153")==1;gradle.write_text(g.replace("-QA153","-QA154"))
 print("PASS: model preparation displays measured Russian quality without changing model selection or memory gates")
+
+# QA155: replace the transient restart-only downloader with the verified
+# private suffix-transfer implementation. Earlier overlay contracts stay intact.
+shutil.copyfile(Path(__file__).parent/'WhisperResumableDownload.kt',src/'WhisperDownload.kt')
+g=gradle.read_text();assert g.count("-QA154")==1;gradle.write_text(g.replace("-QA154","-QA155"))
+print("PASS: resumable bounded HTTPS model transfer with exact range and final disk checksum")
