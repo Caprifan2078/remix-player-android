@@ -15,6 +15,8 @@ for fixture in primary holdout; do
   ffmpeg -nostdin -v error -i "$work/$fixture.wav" -ac 1 -ar 16000 -c:a pcm_s16le "$work/$fixture-16k.wav"
   sha256sum "$work/$fixture-16k.wav" >> reference-results/fixtures.sha256
 done
+python3 model-qa/war_peace_bench.py selftest
+python3 model-qa/war_peace_bench.py prepare "$work" reference-results/war-peace
 for id in tiny base-q5_1 base small-q5_1; do
   case "$id" in
     tiny) revision=main; size=77691713; sha=be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21;;
@@ -56,6 +58,8 @@ for id in tiny base-q5_1 base small-q5_1; do
       done
     done
   fi
+  # Keep the existing short-fixture diagnostics and acceptance gates intact.
+  python3 model-qa/war_peace_bench.py decode "$cli" "$weights" "$id" "$work" reference-results/war-peace
   rm "$weights"
 done
 python3 model-qa/verify_reference.py reference-results | tee reference-results/summary.txt
