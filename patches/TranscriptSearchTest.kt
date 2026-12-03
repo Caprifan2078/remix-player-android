@@ -28,5 +28,11 @@ fun main(args:Array<String>){
     check(runCatching{TranscriptSearch.search("a","!!!")}.exceptionOrNull() is IllegalArgumentException)
     check(runCatching{TranscriptSearch.search("a".repeat(500001),"a")}.exceptionOrNull() is IllegalArgumentException)
     try{Thread.currentThread().interrupt();check(runCatching{TranscriptSearch.search(large,"Пьер")}.exceptionOrNull() is InterruptedException)}finally{Thread.interrupted()}
-    println("PASS: literary phrase, cross-line, exact word, timed/untimed, bounded hits, repeated text and cancellation")
+    repeat(2000){i->
+        val ms=i%10*1000L;val sec=i%10
+        val raw="[00:0$sec.000]<00:0$sec.000>Первое <00:0$sec.500>второе третье"
+        check(TranscriptSearch.search(raw,"второе третье").hits.single().ms==ms+500)
+        check(TranscriptSearch.search(raw,"третье").hits.single().ms==ms)
+    }
+    println("PASS: literary phrase, cross-line, exact word, timed/untimed, bounded hits, repeated text, cancellation and 4000 measured/fallback searches")
 }
