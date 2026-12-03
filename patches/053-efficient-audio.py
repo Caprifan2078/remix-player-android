@@ -1127,3 +1127,150 @@ g=gradle.read_text();assert g.count("-QA144")==1;gradle.write_text(g.replace("-Q
 
 # QA146: cancellation-safe CTC and bounded lyric editing.
 g=gradle.read_text();assert g.count("-QA145")==1;gradle.write_text(g.replace("-QA145","-QA146"))
+
+# QA147: physical-device report; actual per-window audio progress and exact download bytes.
+shutil.copyfile(Path(__file__).parent/'WorkProgress.kt',src/'WorkProgress.kt')
+p=src/'WhisperDownload.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="63f6f2d520004ff025b122605b977bf4b31ab5f4cc7878dd911bc92a435af8ee"
+s=p.read_text()
+start=s.index('    fun fetch(spec:WhisperModelSpec.Model')
+end=s.index('        require(!file.exists());var uri=source(spec)',start)
+s=s[:start]+'''    fun fetch(spec:WhisperModelSpec.Model,file:File,progress:(Int)->Unit){
+        var high=-1
+        fetchDetailed(spec,file){bytes,stage->
+            val value=if(stage==WorkProgress.DownloadStage.VERIFIED)100 else (bytes*99/spec.size).toInt()
+            if(value>high){high=value;progress(value)}
+        }
+    }
+    internal fun fetchDetailed(spec:WhisperModelSpec.Model,file:File,progress:(Long,WorkProgress.DownloadStage)->Unit){
+        require(spec in WhisperModelSpec.models&&!file.exists())
+        ModelDnsRetry.run {
+            progress(0,WorkProgress.DownloadStage.CONNECT)
+            fetchOnce(spec,file,progress)
+        }
+    }
+    private fun fetchOnce(spec:WhisperModelSpec.Model,file:File,progress:(Long,WorkProgress.DownloadStage)->Unit){
+'''+s[end:]
+assert s.count('last=p;progress(p)')==1
+s=s.replace('last=p;progress(p)','last=p;progress(total,WorkProgress.DownloadStage.TRANSFER)')
+assert s.count('require(total==spec.size){"Загрузка не завершена"}')==1
+s=s.replace('require(total==spec.size){"Загрузка не завершена"}','require(total==spec.size){"Загрузка не завершена"};progress(total,WorkProgress.DownloadStage.VERIFY)')
+assert s.count('progress(100);return')==1
+s=s.replace('progress(100);return','progress(total,WorkProgress.DownloadStage.VERIFIED);return')
+p.write_text(s)
+p=src/'WhisperLocal.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="57cc2cdc333a942025805426f1981d89c0b6b8597e277333e36691d599dc0687"
+edit(p,'    fun download(c:Context,spec:WhisperModelSpec.Model,progress:(Int)->Unit):String{',r'''    fun download(c:Context,spec:WhisperModelSpec.Model,progress:(Int)->Unit):String=
+        downloadInternal(c,spec){tmp->WhisperDownload.fetch(spec,tmp,progress)}
+    fun downloadStatus(c:Context,spec:WhisperModelSpec.Model,status:(String)->Unit):String=
+        downloadInternal(c,spec){tmp->
+            WhisperDownload.fetchDetailed(spec,tmp){bytes,stage->status(WorkProgress.download(spec.id,bytes,spec.size,stage))}
+            status("Whisper "+spec.id+" · активация модели")
+        }
+    private fun downloadInternal(c:Context,spec:WhisperModelSpec.Model,fetch:(File)->Unit):String{''')
+edit(p,'try{WhisperDownload.fetch(spec,tmp,progress);return activate(c,tmp)}finally{tmp.delete()}','try{fetch(tmp);return activate(c,tmp)}finally{tmp.delete()}')
+edit(p,'WhisperDownload.fetch(spec,tmp){status("Whisper "+spec.id+": "+it+"%")}','WhisperDownload.fetchDetailed(spec,tmp){bytes,stage->status(WorkProgress.download(spec.id,bytes,spec.size,stage))}')
+edit(p,';val block=FloatArray(16000*25);', ';val totalMs=source.length()*1000L/(if(direct)32000L else 176400L);val block=FloatArray(16000*25);')
+edit(p,'status("Whisper: ${(start+n)/16000} с")','status(WorkProgress.transcription(spec.id,(start+n)*1000L/16000,totalMs))')
+edit(p,';flush(false);return WhisperSegments.lrc',';flush(false);status("Whisper "+spec.id+" · объединение сегментов");return WhisperSegments.lrc')
+
+p=src/'MainActivity.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="8b4c2b1573dec1d73c9b53dd8e8119e56434044ee7f68fe812b0f3505d30a052"
+edit(p,'private var globalWorkRow:LinearLayout?=null;private var globalWorkText:TextView?=null;', 'private var globalWorkRow:LinearLayout?=null;private var globalWorkText:TextView?=null;private var globalWorkProgress:ProgressBar?=null;')
+edit(p,'val workRow=row();globalWorkRow=workRow;val workText=label("",13,accent);globalWorkText=workText;workText.maxLines=2;workRow.addView(workText,weight());workRow.addView(btn("Отмена"){cancelWork()});workRow.visibility=View.GONE;root.addView(workRow)',r'''val workBox=column();globalWorkRow=workBox
+        val workRow=row();val workText=label("",13,accent);globalWorkText=workText;workText.maxLines=3;workRow.addView(workText,weight());workRow.addView(btn("Отмена"){cancelWork()});workBox.addView(workRow)
+        val workProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;isIndeterminate=true;progressTintList=android.content.res.ColorStateList.valueOf(accent);indeterminateTintList=android.content.res.ColorStateList.valueOf(accent);contentDescription="Прогресс обработки"}
+        globalWorkProgress=workProgress;workBox.addView(workProgress,LinearLayout.LayoutParams(-1,dp(8)));workBox.visibility=View.GONE;root.addView(workBox)''')
+edit(p,'if(busyNow)setTextChanged(globalWorkText,stemStatus)',r'''if(busyNow){
+                setTextChanged(globalWorkText,stemStatus)
+                val percent=WorkProgress.percent(stemStatus)
+                globalWorkProgress?.let{bar->
+                    if(bar.isIndeterminate!=(percent==null))bar.isIndeterminate=percent==null
+                    if(percent!=null&&bar.progress!=percent)bar.progress=percent
+                }
+            }''')
+edit(p,'WhisperLocal.download(this,spec){updateWork("Whisper: $it%")}','WhisperLocal.downloadStatus(this,spec){updateWork(it)}')
+edit(p,'WhisperLocal.download(this,best){updateWork("Загрузка модели: $it%")}','WhisperLocal.downloadStatus(this,best){updateWork(it)}')
+edit(p,'stemWork("Загрузка Whisper…",{WhisperLocal.downloadStatus(this,spec)','stemWork("Whisper "+spec.id+" · подключение",{WhisperLocal.downloadStatus(this,spec)')
+edit(p,'stemWork("Подготовка субтитров · модель…",{WhisperLocal.downloadStatus(this,best)','stemWork("Whisper "+best.id+" · подключение",{WhisperLocal.downloadStatus(this,best)')
+edit(p,'body.addView(btn("Импортировать файл"){importLyricFile(t)})','body.addView(btn("Импортировать файл"){importLyricFile(t)});body.addView(btn("Модели распознавания · скачать / настроить"){whisperModelDialog()}.apply{isEnabled=!stemBusy})')
+edit(p,'val q=listOf(artist.trim(),title.trim(),if(lyrics)"текст песни" else "").filter{it.isNotBlank()}.joinToString(" ").take(420)',r'''val normalized=if(lyrics)LyricsMatch.discoveryQuery(LyricsMatch.originalQuery(LyricsMatch.query(title,artist))) else LyricsMatch.Query(title,artist)
+        val q=listOf(normalized.artist.trim(),normalized.title.trim(),if(lyrics)"текст песни" else "").filter{it.isNotBlank()}.joinToString(" ").take(420)''')
+edit(p,'LyricsMatch.TimingKind.UNKNOWN->"Синхронный · длительность не подтверждена"','LyricsMatch.TimingKind.UNKNOWN->"Тайминг не подходит / не подтверждён · только слова"')
+edit(p,'if(advice.kind==LyricsMatch.TimingKind.SAME_LENGTH){commit(synced);return}','// A close duration is not evidence that a remix has the original timeline.')
+edit(p,'actions.add("Использовать исходные тайминги без изменений" to {commit(synced)})',r'''if(advice.kind==LyricsMatch.TimingKind.SAME_LENGTH)actions.add("Подтверждаю ту же запись · использовать тайминг" to {if(lyricSearchTargetMs()==ms)commit(synced)else toast("Композиция изменилась")})
+        if(actions.isEmpty()){toast("У кандидата нет пригодного текста");return}''')
+# Same-length candidate offers only one explicit timing action; no duplicated ratio=1 button.
+edit(p,'if(ratio!=null)actions.add((if(advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)','if(ratio!=null&&advice.kind!=LyricsMatch.TimingKind.SAME_LENGTH)actions.add((if(advice.kind==LyricsMatch.TimingKind.KNOWN_SPEED)')
+edit(p,'private var translationBusy=false;', 'private val translationBusy get()=workGate.current()?.title?.startsWith("Перевод текста")==true;')
+s=p.read_text()
+start=s.index('    private fun chooseTranslation(t:Track,raw:String)')
+end=s.index('    private fun recognizeLyrics(t:Track)',start)
+s=s[:start]+r'''    private fun chooseTranslation(t:Track,raw:String){
+        if(stemBusy)return
+        val codes=LyricTranslation.languages.keys.toList()
+        sheet("Язык оригинала",actions=codes.map{source->
+            LyricTranslation.languages.getValue(source) to {
+                sheet("Перевести на…",actions=codes.filter{it!=source}.map{target->
+                    LyricTranslation.languages.getValue(target) to {
+                        sheet("Локальный перевод","Языковые модели занимают около 30 МБ каждая. Текст остаётся на устройстве.",listOf(
+                            "Скачать по Wi-Fi и перевести" to {translateLyrics(t,raw,source,target,true,false)},
+                            "Разрешить мобильную сеть" to {translateLyrics(t,raw,source,target,true,true)},
+                            "Только уже установленные модели" to {translateLyrics(t,raw,source,target,false,false)}
+                        ))
+                    }
+                })
+            }
+        })
+    }
+    private fun translateLyrics(t:Track,raw:String,source:String,target:String,download:Boolean,mobile:Boolean){
+        if(stemBusy||libraryIndex.get(t.uri)?.let{rawLyrics(it)}!=raw)return
+        val input=Lrc.parse(raw).map{WordLyrics.parse(it).text}
+        if(input.isEmpty()){toast("Сначала добавьте синхронизированный текст");return}
+        stemWork("Перевод текста · подготовка",{
+            LyricTranslation.translate(input,source,target,download,mobile){updateWork(it)}.also{require(PortableSettings.validateTranslation(raw,it)){"Некорректный перевод"}}
+        }){lines->
+            if(libraryIndex.get(t.uri)?.let{rawLyrics(it)}!=raw){toast("Текст изменился; перевод не сохранён");return@stemWork}
+            getSharedPreferences("translations",MODE_PRIVATE).edit().putString(translationKey(t,raw),JSONArray(lines).toString()).apply()
+            toast("Перевод сохранён")
+        }
+    }
+'''+s[end:]
+p.write_text(s)
+p=src/'LyricTranslation.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="a10dab87559de8134961e1db42098d61f415d058108524ffb942e265281657a4"
+s=p.read_text()
+start=s.index('    fun translate(')
+s=s[:start]+r'''    fun translate(lines:List<String>,source:String,target:String,download:Boolean,mobile:Boolean=false,status:(String)->Unit={}):List<String>{
+        require(lines.size in 1..2000);require(source!=target)
+        val s=TranslateLanguage.fromLanguageTag(source)?:error("Язык не поддерживается")
+        val t=TranslateLanguage.fromLanguageTag(target)?:error("Язык не поддерживается")
+        val client=Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(s).setTargetLanguage(t).build())
+        try{
+            if(download){
+                status(if(mobile)"Перевод · загрузка языковой модели" else "Перевод · загрузка по Wi-Fi")
+                val conditions=DownloadConditions.Builder()
+                if(!mobile)conditions.requireWifi()
+                try{Tasks.await(client.downloadModelIfNeeded(conditions.build()),10,TimeUnit.MINUTES)}
+                catch(e:InterruptedException){throw e}
+                catch(e:Exception){throw IllegalStateException("Не удалось скачать языковую модель. Проверьте сеть и свободное место; можно разрешить мобильную сеть.",e)}
+            }
+            val cache=hashMapOf<String,String>();val output=ArrayList<String>(lines.size)
+            for((i,line) in lines.withIndex()){
+                if(Thread.currentThread().isInterrupted)throw InterruptedException()
+                val translated=if(line.isBlank())"" else cache.getOrPut(line){
+                    try{Tasks.await(client.translate(line),30,TimeUnit.SECONDS)}
+                    catch(e:InterruptedException){throw e}
+                    catch(e:Exception){throw IllegalStateException(if(download)"Перевод не выполнен. Проверьте языковую модель и повторите." else "Офлайн-модель отсутствует или недоступна. Выберите загрузку языковой модели.",e)}
+                }
+                output.add(translated)
+                status("Перевод текста · ${i+1}/${lines.size} строк · ${(i+1)*100/lines.size}%")
+            }
+            return output
+        }finally{client.close()}
+    }
+}
+'''
+p.write_text(s)
+g=gradle.read_text();assert g.count("-QA146")==1;gradle.write_text(g.replace("-QA146","-QA147"))
+print("PASS: real model bytes and per-window audio progress, safe timing choices, explicit translation network modes")

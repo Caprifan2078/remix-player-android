@@ -1,5 +1,6 @@
 package app.remix.player
 fun main(){
+    videoRegression147()
     artistAliasIndexRegression()
     bilingualOriginalDiscovery()
     fun r(title:String,artist:String,sec:Long=200,synced:Boolean=true)=LyricsMatch.Candidate(title,artist,sec,synced)
@@ -212,4 +213,18 @@ private fun artistAliasIndexRegression(){
     check(old(big)==LyricsMatch.artistPlaylistLabels(big))
     try{Thread.currentThread().interrupt();check(runCatching{LyricsMatch.artistPlaylistLabels(big)}.exceptionOrNull() is InterruptedException)}finally{Thread.interrupted()}
     println("PASS: 2000 alias maps and stable ordering, 60000 repeated artists, cancellation")
+}
+
+private fun videoRegression147(){
+    val cases=mapOf("Часики (hardstyle)" to "Часики", "вверх-вниз [speed up-nightcore]" to "вверх-вниз", "Прощание Speed up 256 kbps" to "Прощание", "Glaza Official Video 256 kbps" to "Glaza", "Песня (remix) hardstyle" to "Песня", "Song (Part II)" to "Song (Part II)", "Hardstyle" to "Hardstyle", "505 (sped up)" to "505", "Я свободен [YaaTolyaa Remix]" to "Я свободен", "Song Nightcore (hardstyle)" to "Song", "Song (phonk)" to "Song", "Song (speed up)" to "Song", "Non Stop (Remix)" to "Non Stop")
+    for((title,expected) in cases)check(LyricsMatch.originalQuery(LyricsMatch.Query(title,"Artist")).title==expected)
+    repeat(2000){i->for((title,expected) in cases.filterKeys{it!="Hardstyle"}){
+        check(LyricsMatch.originalQuery(LyricsMatch.Query("$i $title","Artist")).title=="$i $expected")
+    }}
+    val q=LyricsMatch.Query("Я свободен [YaaTolyaa Remix]","Кипелов")
+    val original=LyricsMatch.Candidate("Я свободен","Кипелов",429,true)
+    check(LyricsMatch.choose(q,142,listOf(original))==null)
+    check(LyricsMatch.timingAdvice(429,142000,true,null).kind==LyricsMatch.TimingKind.UNKNOWN)
+    check(LyricsMatch.choose(LyricsMatch.Query("505 (sped up)","Arctic Monkeys"),216,listOf(LyricsMatch.Candidate("505","Arctic Monkeys",216,true)))==null)
+    println("PASS: reported filename variants, 24000 suffix regressions, no automatic original timing on remixes")
 }

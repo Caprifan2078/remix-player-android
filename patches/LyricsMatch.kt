@@ -121,15 +121,14 @@ internal object LyricsMatch {
     // Only trailing, explicitly version-marked brackets are removed for discovery.
     // Keep a named remix in the strict recording identity.
     private val namedVersion=Regex("(?iu)\\s*[\\[(][^\\[\\]()]{0,100}(?<![\\p{L}\\p{N}])(?:remix|mix|edit|bootleg|nightcore|slowed|sped[ -]?up|ремикс|микс)(?![\\p{L}\\p{N}])[^\\[\\]()]{0,100}[\\])]\\s*$")
+    private val extraVersion=Regex("""(?iu)\s*[\[(]\s*(?:hardstyle|phonk|speed[ -]?up|sped[ -]?up|nightcore|slowed|reverb|remix|version|ремикс|хардстайл)(?:[\s+&/·–—-]+(?:hardstyle|phonk|speed[ -]?up|sped[ -]?up|nightcore|slowed|reverb|remix|version|ремикс|хардстайл))*\s*[\])]\s*$""")
+    private val fileSuffix=Regex("""(?iu)\s+(?:\d{2,4}\s*k(?:bps|b/s)|official\s+(?:music\s+)?video|official\s+audio)\s*$""")
     fun originalQuery(q:Query):Query{
         var title=q.title
-        // Search the original separately for stacked filename tags. Strict
-        // recording identity remains untouched, so remixes cannot get false timings.
-        val suffix=rx9
-        repeat(5){val next=title.replace(suffix,"").trim();if(next.isNotBlank())title=next}
-        repeat(3){
-            val next=title.replace(namedVersion,"").replace(versionTag,"").trim(' ','-','·')
-            if(next.isNotBlank())title=next
+        repeat(12){
+            val next=title.replace(fileSuffix,"").replace(extraVersion,"").replace(namedVersion,"").replace(versionTag,"").replace(rx9,"").trim(' ','-','·','–','—')
+            if(next.isBlank()||next==title)return Query(title,q.artist)
+            title=next
         }
         return Query(title,q.artist)
     }
