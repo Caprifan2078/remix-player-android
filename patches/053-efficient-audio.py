@@ -1308,15 +1308,7 @@ edit(p,'row.addView(iconButton(R.drawable.remix_more,"Инструменты т�
             val essential=actions.filterNot{it in advanced}.distinctBy{it.first}
             sheet("Текст и синхронизация",actions=essential+(if(advanced.isEmpty())emptyList()else listOf("Дополнительные инструменты…" to {sheet("Дополнительные инструменты текста",actions=advanced)})))
         });body.addView(row)''')
-# Preserve the new explicit recording confirmation and exercise both steps.
-p=root/'app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt'
-assert hashlib.sha256(p.read_bytes()).hexdigest()=="74a70021b9461fd0c990974423a167cbddac0b33f3867f1da1ee0442c629bf"
-edit(p,'''            clickSheetText("Использовать этот текст")
-            await("Confirmed synced text not saved"){stored()==fake.synced}''',r'''            clickSheetText("Использовать этот текст")
-            await("Recording confirmation is missing"){visible("Синхронизация текста")}
-            assertEquals("Candidate saved before recording confirmation",old,stored())
-            clickSheetText("Подтверждаю ту же запись · использовать тайминг")
-            await("Confirmed synced text not saved"){stored()==fake.synced}''')
+# QA149: the canonical instrumentation test is updated in patches/; workflow copies it after this overlay.
 g=gradle.read_text();assert g.count("-QA147")==1;gradle.write_text(g.replace("-QA147","-QA148"))
 print("PASS: bounded PCM-keyed transcript reuse, explicit Russian recording language, grouped lyric tools and two-step acceptance regression")
 
@@ -1385,3 +1377,6 @@ edit(p,'    private fun lyricOffsetEditor(t:Track){',r'''    private fun lyricSp
     }
     private fun lyricOffsetEditor(t:Track){''')
 print("PASS: measured two-anchor retiming available in the lyric tools")
+
+# QA149: repair test staging order, preserve recording-confirmation safety.
+g=gradle.read_text();assert g.count("-QA148")==1;gradle.write_text(g.replace("-QA148","-QA149"))
