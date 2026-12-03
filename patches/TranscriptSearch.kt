@@ -25,12 +25,18 @@ internal object TranscriptSearch {
             if(a.line==b.line){val start=(a.start-45).coerceAtLeast(0);val end=(b.end+75).coerceAtMost(a.text.length);return (if(start>0)"…" else "")+a.text.substring(start,end).take(240)+(if(end<a.text.length||end-start>240)"…" else "")}
             return a.text.substring((a.start-30).coerceAtLeast(0)).take(120)+" / "+b.text.take((b.end+45).coerceAtMost(120))
         }
-        fun scan(text:String,line:Int,ms:Long?){
-            cancelled()
+        fun scan(text:String,line:Int,ms:Long?,words:List<WordLyrics.Word> = emptyList()){
+            cancelled();var spanIndex=0;var previousEnd=0
             for(m in token.findAll(text)){
                 if(++scanned%256==0)cancelled()
                 val k=key(m.value)
-                recent[cursor]=Position(line,ms,text,m.range.first,m.range.last+1);cursor=(cursor+1)%recent.size
+                while(spanIndex<words.size&&words[spanIndex].end<=m.range.first)spanIndex++
+                val span=words.getOrNull(spanIndex)
+                // A marker belongs to the first complete token in its measured span only.
+                // Later words in the span have no independently measured onset.
+                val measured=span?.takeIf{it.start>=previousEnd&&it.start<=m.range.first&&m.range.last<it.end}?.ms
+                previousEnd=m.range.last+1
+                recent[cursor]=Position(line,measured?:ms,text,m.range.first,previousEnd);cursor=(cursor+1)%recent.size
                 while(matched>0&&wanted[matched]!=k)matched=prefix[matched-1]
                 if(wanted[matched]==k)matched++
                 if(matched==wanted.size){
@@ -43,7 +49,7 @@ internal object TranscriptSearch {
         cancelled()
         val timed=Lrc.parse(raw)
         if(timed.isEmpty())raw.lineSequence().forEachIndexed{i,line->scan(line,i+1,null)}
-        else timed.forEachIndexed{i,line->scan(WordLyrics.parse(line).text,i+1,line.ms)}
+        else timed.forEachIndexed{i,line->val parsed=WordLyrics.parse(line);scan(parsed.text,i+1,line.ms,parsed.words)}
         cancelled();return Result(total,hits)
     }
 }
