@@ -1124,3 +1124,6 @@ print("PASS: verified low-heap metadata decompression limit and existing rollbac
 
 # QA145: invalidate stale intro ownership when an invalid pair is observed.
 g=gradle.read_text();assert g.count("-QA144")==1;gradle.write_text(g.replace("-QA144","-QA145"))
+
+# QA146: cancellation-safe CTC and bounded lyric editing.
+g=gradle.read_text();assert g.count("-QA145")==1;gradle.write_text(g.replace("-QA145","-QA146"))
