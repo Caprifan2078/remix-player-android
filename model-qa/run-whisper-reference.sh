@@ -96,3 +96,20 @@ for model in ("tiny","base-q5_1"):
  print(json.dumps(report,ensure_ascii=False))
  (root/model/"summary.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 PY
+
+# QA153: literary-only extension, without changing short-fixture gates.
+# Each additional model is already pinned in the Android catalogue.
+for id in small medium-q5_0 large-v3-turbo-q5_0 large-v3-q5_0; do
+  case "$id" in
+    small) revision=main; size=487601967; sha=1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b;;
+    medium-q5_0) revision=0b364b566045a405be7225ee1e415a073e04da77; size=539212467; sha=19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f;;
+    large-v3-turbo-q5_0) revision=0b364b566045a405be7225ee1e415a073e04da77; size=574041195; sha=394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2;;
+    large-v3-q5_0) revision=fb5ed9369c26eaf08392504d8446da431e0fffb9; size=1081140203; sha=d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1;;
+  esac
+  weights="$work/ggml-$id.bin"
+  curl --fail --location --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize "$size" -o "$weights" "https://huggingface.co/ggerganov/whisper.cpp/resolve/$revision/ggml-$id.bin"
+  test "$(stat -c %s "$weights")" = "$size"
+  printf '%s  %s\n' "$sha" "$weights" | sha256sum -c -
+  python3 model-qa/war_peace_bench.py decode "$cli" "$weights" "$id" "$work" reference-results/war-peace
+  rm "$weights"
+done

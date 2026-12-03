@@ -1482,3 +1482,24 @@ edit(p,'fun valid()=dialog.isShowing&&!isDestroyed&&lyricSearchCurrent(t,revisio
 edit(p,'Локально · слова или фраза. Метки времени используются только из сохранённого текста.','Локально · слова или фраза. Переход к метке слова, а если её нет — к началу строки.')
 g=gradle.read_text();assert g.count("-QA151")==1;gradle.write_text(g.replace("-QA151","-QA152"))
 print("PASS: explicit parser modes, measured-word navigation, accessible search input and cancellation cleanup")
+
+# QA153: bounded restart on transient transfer failures, retain on-disk
+# SHA-256, exact size, HTTPS host allowlist and activation checks.
+shutil.copyfile(Path(__file__).parent/'ModelTransferRetry.kt',src/'ModelTransferRetry.kt')
+p=src/'WhisperDownload.kt'
+edit(p,'''        ModelDnsRetry.run {
+            progress(0,WorkProgress.DownloadStage.CONNECT)
+            fetchOnce(spec,file,progress)
+        }''',r'''        try{
+            ModelTransferRetry.run(onRetry={
+                check(!file.exists()){"Не удалось удалить неполную модель"}
+                progress(0,WorkProgress.DownloadStage.RETRY)
+            }){
+                progress(0,WorkProgress.DownloadStage.CONNECT)
+                fetchOnce(spec,file,progress)
+            }
+        }catch(e:Throwable){file.delete();throw e}''')
+edit(p,'require(code==200){"HTTP $code"};val length=c.contentLengthLong','if(code!=200)throw ModelTransferRetry.HttpFailure(code);val length=c.contentLengthLong')
+edit(p,'require(total==spec.size){"Загрузка не завершена"};progress(total,WorkProgress.DownloadStage.VERIFY)','if(total!=spec.size)throw ModelTransferRetry.Truncated();progress(total,WorkProgress.DownloadStage.VERIFY)')
+g=gradle.read_text();assert g.count("-QA152")==1;gradle.write_text(g.replace("-QA152","-QA153"))
+print("PASS: bounded transient transfer retries with exact checksum and cleanup")
