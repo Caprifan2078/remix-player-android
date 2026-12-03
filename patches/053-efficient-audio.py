@@ -1524,3 +1524,18 @@ edit(p,'val target=OverlapCore.handoffPosition(p.currentPosition,p.duration)\n  
                 if(target<=main.currentPosition)return''')
 g=gradle.read_text();assert g.count("-QA155")==1;gradle.write_text(g.replace("-QA155","-QA156"))
 print("PASS: handoff forward correction bounded by observed audible intro and exact pair ownership")
+
+# QA157 UX refinement: semantically distinguish appearance, widget layouts
+# and audio version controls. Preserve the existing drawer destinations,
+# 24dp vector family and existing 48dp target sizing.
+draw=root/'app/src/main/res/drawable'
+for name,path in {
+    'remix_appearance':'M12,3 C6.8,3 3,6.8 3,12 C3,17.2 7.1,21 12,21 H13.4 C15.3,21 16.4,19.1 15.1,17.7 C14.2,16.7 14.7,15 16.3,15 H18 C20,15 21,13.4 21,11.5 C21,6.8 17.1,3 12,3 Z M7.5,10 A0.9,0.9 0 1 0 7.5,11.8 A0.9,0.9 0 1 0 7.5,10 M11,6.5 A0.9,0.9 0 1 0 11,8.3 A0.9,0.9 0 1 0 11,6.5 M16,7.5 A0.9,0.9 0 1 0 16,9.3 A0.9,0.9 0 1 0 16,7.5',
+    'remix_widget':'M4,4 H10 V10 H4 Z M14,4 H20 V20 H14 Z M4,14 H10 V20 H4 Z M16.5,8 H17.5 M16.5,12 H17.5 M16.5,16 H17.5'
+}.items():
+    (draw/(name+'.xml')).write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.65" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="'+path+'"/></vector>')
+p=src/'MainActivity.kt'
+edit(p,'btn("Оформление приложения"){closeDrawer();appearanceStyles()}.apply{decorateNav(this,R.drawable.remix_settings)}','btn("Оформление приложения"){closeDrawer();appearanceStyles()}.apply{decorateNav(this,R.drawable.remix_appearance)}')
+edit(p,'btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_versions)}','btn("Оформление виджетов"){closeDrawer();widgetStyles()}.apply{decorateNav(this,R.drawable.remix_widget)}')
+g=gradle.read_text();assert g.count("-QA156")==1;gradle.write_text(g.replace("-QA156","-QA157"))
+print("PASS: semantically distinct appearance and widget drawer icons; destinations unchanged")
