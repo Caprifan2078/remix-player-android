@@ -379,6 +379,8 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           kotlinc patches/CtcRetry.kt patches/CtcRetryTest.kt -include-runtime -d "$tmp/retry.jar"
           java -jar "$tmp/retry.jar"
+          kotlinc patches/CtcRetry.kt patches/RetryCancellationTest.kt -include-runtime -d "$tmp/retry-cancel.jar"
+          java -jar "$tmp/retry-cancel.jar"
       - name: One-touch subtitle handoff regression
         run: |
           tmp=$(mktemp -d)
