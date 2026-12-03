@@ -755,6 +755,15 @@ class MixerLyricsUiAcceptanceTest {
                 }finally{bmp.recycle()}
             }
             await("Visible player did not request waveform"){waveKey()!=null}
+            // A shown view can still be entirely below the scroll viewport.
+            // Verify the actual hit rectangles before taking the player screenshot.
+            await("Player shortcuts clipped by artwork on compact screen"){
+                val min=(48*c.resources.displayMetrics.density).toInt()-1
+                listOf("Текст песни","Версии композиции","Эффекты").all{desc->
+                    val v=control(desc);val rect=android.graphics.Rect()
+                    v!=null&&v.getGlobalVisibleRect(rect)&&rect.width()>=min&&rect.height()>=min
+                }
+            }
             capture("expanded-player")
             main{
                 for(desc in listOf("Случайный порядок воспроизведения","Предыдущая композиция","Следующая композиция","Режим повтора")){
