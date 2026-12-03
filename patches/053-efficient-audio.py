@@ -1570,3 +1570,21 @@ edit(p,'if(raw.isNotBlank()){val plain=label(raw,20,Color.WHITE);plain.setTextIs
         };return}''')
 g=gradle.read_text();assert g.count("-QA157")==1;gradle.write_text(g.replace("-QA157","-QA158"))
 print("PASS: plain translation input, rendering and portable validation share bounded line contract")
+
+# QA159: browse every occurrence in long saved transcripts with fixed memory.
+p=src/'MainActivity.kt'
+edit(p,'fun submit(){\n            val query=field.text.toString().trim()\n            task?.cancel(true);librarySearchIo.purge();val request=++generation;matches.removeAllViews()',r'''fun submit(offset:Int=0,previousQuery:String?=null){
+            val query=field.text.toString().trim()
+            val pageOffset=if(previousQuery==query)offset else 0
+            val pageSize=50
+            task?.cancel(true);librarySearchIo.purge();val request=++generation;matches.removeAllViews()''')
+edit(p,'val result=runCatching{TranscriptSearch.search(raw,query)}','val result=runCatching{TranscriptSearch.search(raw,query,limit=pageSize,offset=pageOffset)}')
+edit(p,'info.text=if(found.total==0)"Совпадений нет" else "Найдено: "+found.total+(if(found.total>found.hits.size)" · показано "+found.hits.size else "")',r'''info.text=if(found.total==0)"Совпадений нет" else if(found.hits.isEmpty())"Найдено: "+found.total else "Найдено: "+found.total+" · "+(pageOffset+1)+"–"+(pageOffset+found.hits.size)
+                        if(found.total>pageSize||pageOffset>0){
+                            val pages=row()
+                            pages.addView(btn("← Назад"){submit((pageOffset-pageSize).coerceAtLeast(0),query)}.apply{isEnabled=pageOffset>0},weight())
+                            pages.addView(btn("Далее →"){submit(pageOffset+pageSize,query)}.apply{isEnabled=pageOffset+found.hits.size<found.total&&found.hits.isNotEmpty()},weight())
+                            matches.addView(pages)
+                        }''')
+g=gradle.read_text();assert g.count("-QA158")==1;gradle.write_text(g.replace("-QA158","-QA159"))
+print("PASS: bounded transcript result paging with query reset and existing stale-result/cancellation guards")
