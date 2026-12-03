@@ -509,6 +509,8 @@ jobs:
           java -jar "$tmp/intro-owner.jar"
           kotlinc patches/WorkProgress.kt patches/WorkProgressTest.kt -include-runtime -d "$tmp/work-progress.jar"
           java -jar "$tmp/work-progress.jar"
+          kotlinc patches/LyricsMatch.kt patches/TranscriptReuse.kt patches/TranscriptReuseTest.kt -include-runtime -d "$tmp/transcript-reuse.jar"
+          java -jar "$tmp/transcript-reuse.jar"
       - name: Widget appearance and contrast regression
         run: |
           tmp=$(mktemp -d)
