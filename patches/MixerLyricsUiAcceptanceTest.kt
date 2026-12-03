@@ -888,6 +888,21 @@ class MixerLyricsUiAcceptanceTest {
                 assertTrue("Plain reference text must remain visible",texts().any{it.isShown&&it.text.toString().contains("Первое второе третье")})
             }
             capture("lyrics-automatic-sync-entry")
+            await("Translation action missing for plain lyrics"){button("Перевести текст")!=null}
+            val raw="Первое второе третье\nСледующая строка"
+            var id=""
+            main{id=p.currentMediaItem!!.mediaId}
+            val key=java.security.MessageDigest.getInstance("SHA-256").digest((id+"\u0000"+raw).toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}
+            val prefs=c.getSharedPreferences("translations",0)
+            try{
+                check(prefs.edit().putString(key,org.json.JSONArray(listOf("First second third","Next line")).toString()).commit())
+                click("Музыка");click("Текст")
+                await("Stored plain translation is not visible"){button("Убрать перевод")!=null&&texts().any{it.isShown&&it.text.toString().contains("First second third\nNext line")}}
+                capture("lyrics-plain-translation")
+                click("Убрать перевод")
+                await("Removing translation changed source or left translated text visible"){button("Убрать перевод")==null&&texts().any{it.isShown&&it.text.toString().contains(raw)}&&!prefs.contains(key)}
+                main{assertFalse(p.playWhenReady);assertEquals(id,p.currentMediaItem!!.mediaId)}
+            }finally{prefs.edit().remove(key).commit()}
         }
     }
     @Test fun manualWordTimingAndOffsetPreserveDraftUntilSave(){
