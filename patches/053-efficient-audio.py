@@ -1319,3 +1319,69 @@ edit(p,'''            clickSheetText("Использовать этот текс
             await("Confirmed synced text not saved"){stored()==fake.synced}''')
 g=gradle.read_text();assert g.count("-QA147")==1;gradle.write_text(g.replace("-QA147","-QA148"))
 print("PASS: bounded PCM-keyed transcript reuse, explicit Russian recording language, grouped lyric tools and two-step acceptance regression")
+
+# QA148: two measured anchors fix time drift, not just a constant offset.
+shutil.copyfile(Path(__file__).parent/'LyricRetiming.kt',src/'LyricRetiming.kt')
+p=src/'MainActivity.kt'
+edit(p,'if(Lrc.parse(rawLyrics(track)).isNotEmpty())actions.add(2,"Исправить задержку текста" to {lyricOffsetEditor(track)})',r'''if(Lrc.parse(rawLyrics(track)).isNotEmpty()){
+                    actions.add(2,"Исправить задержку текста" to {lyricOffsetEditor(track)})
+                    actions.add(3,"Исправить скорость текста по двум строкам" to {lyricSpeedEditor(track)})
+                }''')
+edit(p,'    private fun lyricOffsetEditor(t:Track){',r'''    private fun lyricSpeedEditor(t:Track){
+        if(stemBusy||lyricsBusy||MixerSession.active)return
+        val player=controller?:return
+        val before=rawLyrics(t);val revision=lyricRevision(t);val duration=player.duration
+        val cues=Lrc.parse(before)
+        if(duration<=0||player.currentMediaItem?.mediaId!=t.uri||!player.isCurrentMediaItemSeekable||cues.size !in 2..1000){toast("Нужен синхронный текст и открытая композиция");return}
+        val dialog=android.app.Dialog(this);val panel=lyricSearchPanel()
+        val header=row();header.addView(label("Исправление скорости текста",20,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
+        panel.addView(label("Для той же песни без вырезанных куплетов. Выберите две строки, желательно ближе к началу и концу. Во время воспроизведения отметьте реальное начало каждой.",14,muted))
+        val indices=intArrayOf(0,cues.lastIndex);val marks=arrayOfNulls<Long>(2)
+        val pickButtons=ArrayList<Button>();val markButtons=ArrayList<Button>()
+        val summary=label("",14,accent);val preview=label("",13,muted)
+        lateinit var finish:Button
+        fun valid()=lyricSearchCurrent(t,revision)&&rawLyrics(t)==before&&controller===player&&!MixerSession.active&&player.currentMediaItem?.mediaId==t.uri&&player.duration==duration
+        fun guarded(action:()->Unit){if(valid())action()else{dialog.dismiss();toast("Композиция или текст изменились")}}
+        fun anchors():Pair<LyricRetiming.Anchor,LyricRetiming.Anchor>?{
+            val a=marks[0]?:return null;val b=marks[1]?:return null
+            return LyricRetiming.Anchor(cues[indices[0]].ms,a) to LyricRetiming.Anchor(cues[indices[1]].ms,b)
+        }
+        fun refresh(){
+            for(i in 0..1){
+                val cue=cues[indices[i]]
+                pickButtons[i].text=(if(i==0)"Первая: " else "Вторая: ")+fmt(cue.ms)+" · "+WordLyrics.parse(cue).text.take(90)
+                markButtons[i].text=marks[i]?.let{"Отмечено "+LyricSync.stamp(it)+" · повторить"}?: "Отметить начало строки"
+            }
+            val pair=anchors();val factor=pair?.let{LyricRetiming.scale(it.first,it.second,duration)}
+            summary.text=when{pair==null->"Отмечено "+marks.count{it!=null}+" из 2";factor==null->"Нужны две последовательные строки с разницей не менее 5 секунд";else->"Скорость меток: "+String.format(java.util.Locale.US,"%.3f",1.0/factor)+"×"}
+            preview.text=if(factor==null)"" else "Будут скорректированы все метки слов и строк. При выходе за границы файла исходный текст сохранится."
+            finish.isEnabled=factor!=null
+        }
+        for(i in 0..1){
+            val pick=btn("Выбрать строку"){guarded{
+                val choices=cues.map{cue->fmt(cue.ms)+" · "+WordLyrics.parse(cue).text.take(120)}.toTypedArray()
+                android.app.AlertDialog.Builder(this,R.style.RemixAlert).setTitle("Выберите строку "+(i+1)).setItems(choices){_,j->guarded{indices[i]=j;marks[i]=null;refresh()}}.setNegativeButton("Отмена",null).show()
+            }}
+            pickButtons.add(pick);panel.addView(pick)
+            val mark=btn("Отметить начало строки"){guarded{marks[i]=player.currentPosition.coerceIn(0,duration);refresh()}}.apply{minimumHeight=dp(52);background=rounded(accent,12);setTextColor(bg)}
+            markButtons.add(mark);panel.addView(mark)
+        }
+        val seek=SeekBar(this).apply{
+            max=1000;progress=(player.currentPosition.coerceIn(0,duration)*1000/duration).toInt();contentDescription="Перемотка для отметки строки"
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onStartTrackingTouch(bar:SeekBar){}
+                override fun onProgressChanged(bar:SeekBar,value:Int,fromUser:Boolean){}
+                override fun onStopTrackingTouch(bar:SeekBar){guarded{player.seekTo(duration*bar.progress/1000)}}
+            })
+        };panel.addView(seek)
+        val controls=row();controls.addView(btn("−5 с"){guarded{player.seekTo((player.currentPosition-5000).coerceAtLeast(0))}},weight());controls.addView(btn("Пуск / пауза"){guarded{if(player.isPlaying)player.pause()else player.play()}},weight());controls.addView(btn("+5 с"){guarded{player.seekTo((player.currentPosition+5000).coerceAtMost(duration))}},weight());panel.addView(controls)
+        panel.addView(summary);panel.addView(preview)
+        finish=btn("Применить поправку"){guarded{
+            val pair=anchors()?:return@guarded
+            val adjusted=LyricRetiming.apply(before,pair.first,pair.second,duration)
+            if(adjusted==null){toast("Метки выходят за границы файла или неоднозначны. Уточните отметки.");return@guarded}
+            dialog.dismiss();saveLyricTiming(t,revision,before,adjusted)
+        }};panel.addView(finish);refresh();showLyricPanel(dialog,panel)
+    }
+    private fun lyricOffsetEditor(t:Track){''')
+print("PASS: measured two-anchor retiming available in the lyric tools")
