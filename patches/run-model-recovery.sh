@@ -9,3 +9,6 @@ java -jar "$tmp/pcm.jar"
 
 kotlinc "$1"/app/src/main/java/app/remix/player/ModelTransferRetry.kt patches/TransferRetryTest.kt -include-runtime -d "$tmp/transfer-retry.jar"
 java -jar "$tmp/transfer-retry.jar"
+
+kotlinc "$1"/app/src/main/java/app/remix/player/{ModelMemoryBudget,ModelCatalog,WhisperModelSpec,WhisperDownload,VerifiedDownload,WorkProgress,ModelTransferRetry}.kt patches/WhisperResumeTest.kt -include-runtime -d "$tmp/whisper-resume.jar"
+java -jar "$tmp/whisper-resume.jar"

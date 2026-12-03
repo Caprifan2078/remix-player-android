@@ -11,8 +11,8 @@ internal object WorkProgress {
     fun download(id:String,received:Long,total:Long,stage:DownloadStage):String {
         val amount="${mb(received.coerceIn(0,total.coerceAtLeast(0)))}/${mb(total)} МБ"
         return when(stage){
-            DownloadStage.RETRY->"Whisper $id · временный сбой сети · повторное подключение"
-            DownloadStage.CONNECT->"Whisper $id · подключение · 0/${mb(total)} МБ"
+            DownloadStage.RETRY->"Whisper $id · $amount · повторное подключение"
+            DownloadStage.CONNECT->"Whisper $id · подключение · $amount"
             DownloadStage.TRANSFER->"Whisper $id · $amount · ${ratio(received,total)?.coerceAtMost(99)?:0}%"
             DownloadStage.VERIFY->"Whisper $id · $amount · проверка SHA-256"
             DownloadStage.VERIFIED->"Whisper $id · $amount · файл проверен"
