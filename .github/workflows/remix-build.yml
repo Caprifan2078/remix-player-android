@@ -437,6 +437,8 @@ jobs:
           src="source/$PROJECT/app/src/main/java/app/remix/player"
           kotlinc "$src/WhisperSegments.kt" "source/$PROJECT/tests/OldWhisperSegments.kt" "$src/SubtitleCore.kt" "$src/StemCore.kt" "$src/AnalysisMono.kt" patches/WhisperMergeRegression.kt -include-runtime -d "$tmp/whisper-merge.jar"
           java -Xmx1g -jar "$tmp/whisper-merge.jar"
+          kotlinc "$src/WhisperSegments.kt" "$src/SubtitleCore.kt" "$src/StemCore.kt" "$src/AnalysisMono.kt" patches/BoundaryTest.kt -include-runtime -d "$tmp/whisper-boundary.jar"
+          java -jar "$tmp/whisper-boundary.jar"
       - name: Automatic subtitle model resource selection
         run: |
           tmp=$(mktemp -d)
