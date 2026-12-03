@@ -580,6 +580,18 @@ class MixerLyricsUiAcceptanceTest {
                 val a=activity()?:return null
                 return a.javaClass.getDeclaredField("screen").apply{isAccessible=true}.get(a) as? String
             }
+            open()
+            await("Appearance destinations missing"){button("Оформление приложения")!=null&&button("Оформление виджетов")!=null}
+            main{
+                val app=button("Оформление приложения")!!
+                val widget=button("Оформление виджетов")!!
+                assertNotNull(app.compoundDrawables[0]);assertNotNull(widget.compoundDrawables[0])
+                val min=(48*app.resources.displayMetrics.density).toInt()
+                assertTrue("Appearance touch target too short",app.height>=min&&widget.height>=min)
+            }
+            capture("drawer-appearance-icons")
+            main{assertTrue(control("Закрыть меню")!!.performClick())}
+            await("Drawer failed to close"){control("Закрыть меню")==null}
             for((entry,screen) in listOf("Версии" to "Версии","Студия" to "Студия","Текст" to "Текст","Онлайн" to "Загрузки","Настройки и память" to "Настройки","История" to "История")){
                 open()
                 await("Missing drawer entry: "+entry){button(entry)!=null}
