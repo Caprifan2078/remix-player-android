@@ -61,6 +61,13 @@ fun main(){
   for(host in listOf("us.aws.cdn.hf.co","cas-bridge.xethub.hf.co","cdn-lfs.hf.co"))check(WhisperDownload.redirect(src,"https://$host/model?token=abc").host==host)
   for(url in listOf("http://huggingface.co/file","https://huggingface.co.evil.example/file","https://evil.example/file","https://user@huggingface.co/file","https://huggingface.co:444/file","https://huggingface.co/file#fragment","https://127.0.0.1/file"))check(runCatching{WhisperDownload.redirect(src,url)}.isFailure)
  }
+ val literary=listOf(94,73,80,61,57,26,22,13)
+ check(WhisperModelSpec.models.map{it.literaryEdits}==literary)
+ for((model,edits) in WhisperModelSpec.models.zip(literary)){
+   check(model.russianAdvice.contains("$edits/98")&&model.russianAdvice.contains("Синтетическая речь")&&model.russianAdvice.contains("точность пения не гарантирована"))
+ }
+ check(WhisperModelSpec.models.filter{it.weakRussian}.all{it.russianAdvice.contains("Только черновик")})
+ println("PASS: actual eight-model QA153 literary errors, explicit scope and unchanged weak-model classification")
  val specs=WhisperModelSpec.models
  val base=WhisperModelSpec.bySize(59707625L)
  val small=WhisperModelSpec.bySize(190085487L)

@@ -18,26 +18,43 @@ object WhisperModelSpec {
         // QA36: full Base alone improved on the original phrase, with no regression on the holdout.
         fun fixedTemperature(language:String,hasStem:Boolean)=language=="ru"&&!hasStem&&id=="base"
         val weakRussian get()=id in listOf("tiny","base-q5_1","base")
-        val russianAdvice get()=when(id){
-            "tiny"->"QA91: не прошла порог качества русского. Только черновик"
-            "base-q5_1"->"QA91: не прошла порог качества русского. Только черновик"
-            "base"->"QA91: 3 правки из 7 слов RU. Только черновик"
-            "small-q5_1"->"QA91: 3 правки из 7 слов RU; PSS около 624 МиБ. На четырёх нерусских песнях WER 43% (оригинал)"
-            "small"->"QA91: 2 правки из 7 слов RU; PSS около 948 МиБ. Пение не проверено"
-            "medium-q5_0"->"QA91: 1 правка из 7 слов RU; PSS около 1265 МиБ. На четырёх нерусских песнях WER 31% (оригинал)"
-            "large-v3-turbo-q5_0"->"QA91: 0 правок из 7 слов RU; PSS около 1061 МиБ, 273 с на эмуляторе. QA95: WER 28–34% на ускоренных/замедленных нерусских песнях; 74% на оригиналах"
-            "large-v3-q5_0"->"QA91: 0 правок из 7 слов RU; PSS около 2107 МиБ, 316 с на эмуляторе. Пение не проверено"
-            else->"Точность русского не измерена"
+        /** Independent QA153 CPU diagnostic: 98 reference words, synthetic RU
+         * narration, identical 46.833-second waveform for all eight models.
+         * Not a phone speed test, live speech benchmark or singing guarantee. */
+        val literaryEdits:Int? get()=when(id){
+            "tiny"->94
+            "base-q5_1"->73
+            "base"->80
+            "small-q5_1"->61
+            "small"->57
+            "medium-q5_0"->26
+            "large-v3-turbo-q5_0"->22
+            "large-v3-q5_0"->13
+            else->null
+        }
+        val russianAdvice:String get(){
+            val short=when(id){
+                "tiny","base-q5_1"->"Не прошла порог короткой русской речи. Только черновик."
+                "base"->"3 ошибки из 7 слов короткого RU-теста. Только черновик."
+                "small-q5_1"->"3 ошибки из 7 слов короткого RU-теста."
+                "small"->"2 ошибки из 7 слов короткого RU-теста."
+                "medium-q5_0"->"1 ошибка из 7 слов короткого RU-теста."
+                "large-v3-turbo-q5_0","large-v3-q5_0"->"0 ошибок из 7 слов короткого RU-теста."
+                else->"Точность русского не измерена."
+            }
+            val edits=literaryEdits?:return short
+            val pct=java.lang.String.format(java.util.Locale.ROOT,"%.1f",edits*100.0/98)
+            return "$short Литературный тест QA153: $edits/98 ошибок (WER $pct%). Синтетическая речь; точность пения не гарантирована."
         }
         val description get()=when(id){
             "tiny"->"Быстрая проверка · на пении часто пропускает слова"
             "base-q5_1"->"Экономная Base · сжатые веса"
             "base"->"Полная Base · простые записи"
-            "small-q5_1"->"Баланс · сжатая Small"
-            "small"->"Полная Small · точнее на обычной речи, чем Base"
-            "medium-q5_0"->"Мощнее Small · медленная обработка"
-            "large-v3-turbo-q5_0"->"Сильный результат на короткой русской речи; пение зависит от записи"
-            "large-v3-q5_0"->"Тяжёлый режим · максимальный потенциал, без гарантии на пении"
+            "small-q5_1"->"Экономная Small · черновик сложной речи"
+            "small"->"Полная Small · черновик сложной речи"
+            "medium-q5_0"->"Меньше ошибок на литературном тесте · медленнее"
+            "large-v3-turbo-q5_0"->"Компромисс скорости и точности на тесте речи"
+            "large-v3-q5_0"->"Лучший результат литературного теста · тяжёлый режим"
             else->"Многоязычная модель"
         }
         val source get()="https://huggingface.co/ggerganov/whisper.cpp/blob/$revision/ggml-$id.bin"
