@@ -365,6 +365,9 @@ jobs:
           java -Xmx16m -jar "$tmp/session-bounds.jar"
           kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/LyricSync.kt" patches/LyricRetiming.kt patches/LyricRetimingTest.kt -include-runtime -d "$tmp/retiming.jar"
           java -jar "$tmp/retiming.jar"
+          src="source/$PROJECT/app/src/main/java/app/remix/player"
+          kotlinc "$src/AudioCore.kt" "$src/WordLyrics.kt" "$src/LyricDocument.kt" "$src/TranscriptSearch.kt" patches/TranscriptSearchTest.kt -include-runtime -d "$tmp/transcript-search.jar"
+          java -Xmx32m -jar "$tmp/transcript-search.jar" model-qa/war-peace-excerpts.txt
       - name: Application theme contrast and persistence policy
         run: |
           tmp=$(mktemp -d)
@@ -564,6 +567,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$GITHUB_WORKSPACE/host-logs"
+          if [ -f tests/Release39Test.kt ]; then nl -ba tests/Release39Test.kt | sed -n '1,45p'; fi
           bash tests/run-core.sh 2>&1 | tee "$GITHUB_WORKSPACE/host-logs/core.log"
       - name: Native and syntax checks
         if: success()

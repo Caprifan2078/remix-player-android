@@ -1406,3 +1406,55 @@ p=src/'MainActivity.kt'
 edit(p,'LyricsMatch.discoveryQuery(LyricsMatch.originalQuery(LyricsMatch.query(title,artist)))','LyricsMatch.discoveryQuery(LyricsMatch.discoveryOriginal(LyricsMatch.query(title,artist)))')
 g=gradle.read_text();assert g.count("-QA149")==1;gradle.write_text(g.replace("-QA149","-QA150"))
 print("PASS: conservative word seam handling, explicit sound cue filtering and remixer-aware browser search")
+
+# QA151: search saved text locally, with recording/revision-bound seek.
+shutil.copyfile(Path(__file__).parent/'TranscriptSearch.kt',src/'TranscriptSearch.kt')
+p=src/'MainActivity.kt'
+assert hashlib.sha256(p.read_bytes()).hexdigest()=="0432f00aefe3b5bdd26fad680a8146da8cfafb3d0919cbce437d3ce0564467d7"
+edit(p,'        row.addView(names,weight())\n        row.addView(iconButton(R.drawable.remix_more,"Инструменты текста")',r'''        row.addView(names,weight())
+        if(track!=null&&rawLyrics(track).isNotBlank())row.addView(iconButton(R.drawable.remix_search,"Найти в сохранённом тексте"){searchSavedText(track)})
+        row.addView(iconButton(R.drawable.remix_more,"Инструменты текста")''')
+edit(p,'    private fun lyricSearchTargetMs():Long=',r'''    private fun searchSavedText(t:Track){
+        val raw=rawLyrics(t);val revision=lyricRevision(t)
+        if(raw.isBlank()||!lyricSearchCurrent(t,revision))return
+        val dialog=android.app.Dialog(this);val panel=lyricSearchPanel()
+        val header=row();header.addView(label("Поиск по тексту",20,Color.WHITE,true),weight());header.addView(iconButton(R.drawable.remix_close,"Закрыть меню"){dialog.dismiss()});panel.addView(header)
+        panel.addView(label("Локально · слова или фраза. Метки времени используются только из сохранённого текста.",13,muted))
+        val field=EditText(this).apply{hint="Слово или фраза";setSingleLine();filters=arrayOf(android.text.InputFilter.LengthFilter(200));imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH}
+        panel.addView(field)
+        val info=label("",13,accent);val matches=column()
+        var task:java.util.concurrent.Future<*>?=null
+        var generation=0L
+        fun valid()=dialog.isShowing&&!isDestroyed&&lyricSearchCurrent(t,revision)&&rawLyrics(t)==raw
+        fun submit(){
+            val query=field.text.toString().trim()
+            task?.cancel(true);val request=++generation;matches.removeAllViews()
+            if(query.isBlank()){info.text="Введите слово или фразу";return}
+            info.text="Поиск…"
+            task=librarySearchIo.submit{
+                val result=runCatching{TranscriptSearch.search(raw,query)}
+                runOnUiThread{
+                    if(request!=generation||!dialog.isShowing||isDestroyed)return@runOnUiThread
+                    if(!valid()){dialog.dismiss();toast("Композиция или текст изменились");return@runOnUiThread}
+                    result.onSuccess{found->
+                        info.text=if(found.total==0)"Совпадений нет" else "Найдено: "+found.total+(if(found.total>found.hits.size)" · показано "+found.hits.size else "")
+                        for(hit in found.hits){
+                            val timestamp=hit.ms
+                            if(timestamp==null)matches.addView(label("Строка "+hit.line+" · "+hit.excerpt,16,Color.WHITE).apply{setTextIsSelectable(true)})
+                            else matches.addView(btn(fmt(timestamp)+" · "+hit.excerpt){
+                                if(!valid()||timestamp>lyricSearchTargetMs())toast("Композиция или метка недоступна")
+                                else{dialog.dismiss();seekLyrics(timestamp)}
+                            }.apply{gravity=Gravity.START or Gravity.CENTER_VERTICAL})
+                        }
+                    }.onFailure{info.text=it.message?:"Ошибка поиска"}
+                }
+            }
+        }
+        panel.addView(btn("Найти фразу"){submit()});panel.addView(info);panel.addView(matches)
+        field.setOnEditorActionListener{_,action,_->if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){submit();true}else false}
+        dialog.setOnDismissListener{generation++;task?.cancel(true)}
+        showLyricPanel(dialog,panel)
+    }
+    private fun lyricSearchTargetMs():Long=''')
+g=gradle.read_text();assert g.count("-QA150")==1;gradle.write_text(g.replace("-QA150","-QA151"))
+print("PASS: bounded offline phrase search, stored line timestamps and stale-result rejection")
