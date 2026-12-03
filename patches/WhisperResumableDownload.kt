@@ -86,7 +86,7 @@ object WhisperDownload {
                     require(hop<5){"Слишком много перенаправлений"}
                     uri=redirect(uri,c.getHeaderField("Location")?:error("Нет адреса перенаправления"));continue
                 }
-                if(code!=200&&code!=206)throw ModelTransferRetry.HttpFailure(code)
+                if(code!=200&&code!=206)throw ModelTransferRetry.HttpFailure(code,c.getHeaderField("Retry-After"))
                 val start=responseStart(code,offset,size,c.getHeaderField("Content-Range"),c.contentLengthLong,c.getHeaderField("Content-Encoding"))
                 require(file.length()==offset){"Временный файл изменился"}
                 var total=start;var last=-1
