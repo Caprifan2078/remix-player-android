@@ -21,5 +21,21 @@ fun main(){
         check(h.take("a","b",0)==null)
     }
     check(failures==0){"$failures stale ownership failures"}
-    println("PASS: 100000 invalid ownership checks + 20000 valid handoff assertions")
+    // Decoder seeks and muted buffering must not be mistaken for heard audio.
+    repeat(10000){i->
+        val p=1000L+i
+        h.clear()
+        h.note("a","b",p,.7f,true)
+        h.note("a","b",p+5000,0f,true)
+        h.note("a","b",p+9000,1f,false)
+        check(h.forwardTarget("a","b",0,p+9000)==p)
+        check(h.forwardTarget("a","b",0,p-100)==p-100)
+        check(h.forwardTarget("a","c",0,p+9000)==null)
+        check(h.forwardTarget("a","b",p-40,p+9000)==null)
+        check(h.forwardTarget("a","b",0,-1)==null)
+        check(h.forwardTarget("a","b",-1,p)==null)
+        check(h.take("a","b",0)==p)
+        check(h.forwardTarget("a","b",0,p+9000)==null)
+    }
+    println("PASS: 100000 invalid ownership checks + 20000 valid handoff assertions + 80000 audible correction checks")
 }
