@@ -156,7 +156,7 @@ class MixerLyricsUiAcceptanceTest {
                 assertTrue("List should recycle rows instead of constructing 300 views",l.childCount<60)
                 assertTrue("Long library must expose fast scroll",l.isFastScrollEnabled)
                 assertTrue(l.isVerticalScrollBarEnabled)
-                assertTrue("Dedicated fast-scroll gutter",l.paddingRight>=((32*c.resources.displayMetrics.density).toInt()-1))
+                assertFalse("Short artist playlist must not reserve a fast-scroll touch zone",l.isFastScrollEnabled)
                 val action=views(l.getChildAt(0)).first{it.contentDescription=="Действия с песней"}
                 val rowRect=android.graphics.Rect();val listRect=android.graphics.Rect()
                 assertTrue(action.getGlobalVisibleRect(rowRect));assertTrue(l.getGlobalVisibleRect(listRect))
@@ -214,7 +214,7 @@ class MixerLyricsUiAcceptanceTest {
             while(SystemClock.elapsedRealtime()<end&&!opened){
                 val window=inst.uiAutomation.rootInActiveWindow
                 opened=window?.findAccessibilityNodeInfosByText("QA second song")?.any{it.text?.toString()=="QA second song"&&it.isVisibleToUser}==true &&
-                    window.findAccessibilityNodeInfosByText("Действия с песней").none{it.isVisibleToUser}
+                    window.findAccessibilityNodeInfosByText("Редактировать сведения")?.any{it.isVisibleToUser}==true
                 if(!opened)SystemClock.sleep(100)
             }
             assertTrue("Actual tap on trailing menu did not open the song dialog",opened)
