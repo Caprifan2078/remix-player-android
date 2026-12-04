@@ -1703,3 +1703,16 @@ edit(p,r'''            val cache=hashMapOf<String,String>();val output=ArrayList
             }){ done->status("Перевод текста · $done/${lines.size} строк · ${done*100/lines.size}%") }''')
 p.write_text(p.read_text()+'\n'+(Path(__file__).parent/'qa-contextual-lyrics'/'ContextualLyricLines.kt').read_text())
 print('PASS: context blocks with exact line-count fallback')
+
+
+# Original-first catalogue discovery: explicit duration badge and actual memory status.
+p=src/'MainActivity.kt'
+edit(p,'if(identity&&r.synced!=null)accent else muted','if(identity&&advice.kind==LyricsMatch.TimingKind.SAME_LENGTH)lyricDurationGreen() else if(identity&&r.synced!=null)accent else muted')
+edit(p,'if(identity)accent else muted).apply{setPadding(0,dp(8),0,dp(10))})','if(identity&&advice.kind==LyricsMatch.TimingKind.SAME_LENGTH)lyricDurationGreen() else if(identity)accent else muted).apply{setPadding(0,dp(8),0,dp(10))})')
+edit(p,'    private fun previewLyricResult(t:Track,revision:Any?,r:LyricsLookup.Result,query:LyricsMatch.Query,back:()->Unit)',r'''    private fun lyricDurationGreen():Int=if(Color.red(bg)+Color.green(bg)+Color.blue(bg)>384)Color.rgb(0,112,54) else Color.rgb(100,220,146)
+    private fun previewLyricResult(t:Track,revision:Any?,r:LyricsLookup.Result,query:LyricsMatch.Query,back:()->Unit)''')
+edit(p,'if(identity)lyricTimingHint(advice) else "Совпадение песни не подтверждено · проверьте исполнителя"','if(identity&&advice.kind==LyricsMatch.TimingKind.SAME_LENGTH)"Длительность ±1 с · "+lyricTimingHint(advice) else if(identity)lyricTimingHint(advice) else "Совпадение песни не подтверждено · проверьте исполнителя"')
+edit(p,'if(identity)lyricTimingHint(advice) else "Совпадение песни не подтверждено. Можно вручную выбрать только слова."','if(identity&&advice.kind==LyricsMatch.TimingKind.SAME_LENGTH)"Длительность ±1 с · "+lyricTimingHint(advice) else if(identity)lyricTimingHint(advice) else "Совпадение песни не подтверждено. Можно вручную выбрать только слова."')
+edit(p,'        actions.add("Выбрать другую модель" to {whisperModelDialog()})',r'''        actions.add("Проверить память повторно" to {if(valid())prepareSubtitleModel(t,revision,before,ready)})
+        actions.add("Выбрать другую модель" to {whisperModelDialog()})''')
+edit(p,'hint+message+"\nАудио остаётся на устройстве. Точность пения не гарантирована."','hint+message+"\nОЗУ сейчас свободно: "+(mem.availMem/1048576)+" из "+(mem.totalMem/1048576)+" МБ. "+(if(mem.lowMemory)"Android сообщает о нехватке памяти. " else "")+"Свободно на диске: "+(filesDir.usableSpace/1048576)+" МБ.\nАудио остаётся на устройстве. Точность пения не гарантирована."')
