@@ -422,6 +422,8 @@ jobs:
         run: |
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/LyricsMatch.kt patches/LyricTimingIdentityTest.kt -include-runtime -d "$tmp/lyric-timing-identity.jar"
+          java -jar "$tmp/lyric-timing-identity.jar"
           kotlinc patches/LyricsMatch.kt patches/MetadataFingerprintTest.kt -include-runtime -d "$tmp/metadata.jar"
           java -jar "$tmp/metadata.jar"
       - name: Storage footprint and battery display regressions
