@@ -4,13 +4,23 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 
-/** One bounded, memory-only result. Reuse requires identical decoded PCM and decode settings. */
+/** Bounded memory-only LRU: at most eight results and 400,000 UTF-16 code units. Reuse requires identical decoded PCM and decode settings. */
 internal class TranscriptReuse {
     data class Key(val pcmSha:String,val modelSha:String,val language:String,val beam:Int,val vocals:Boolean)
-    private var last:Pair<Key,String>?=null
+    private val cache=LinkedHashMap<Key,String>(8,.75f,true)
+    private var characters=0
     private fun cancelled(){if(Thread.currentThread().isInterrupted)throw InterruptedException()}
-    @Synchronized fun get(key:Key):String?{cancelled();return last?.takeIf{it.first==key}?.second}
-    @Synchronized fun put(key:Key,raw:String){cancelled();last=if(raw.isNotBlank()&&raw.length<=200_000)key to raw else null}
+    @Synchronized fun get(key:Key):String?{cancelled();return cache[key]}
+    @Synchronized fun put(key:Key,raw:String){
+        cancelled()
+        cache.remove(key)?.let{characters-=it.length}
+        if(raw.isBlank()||raw.length>200_000)return
+        cache[key]=raw;characters+=raw.length
+        while(cache.size>8||characters>400_000){
+            val it=cache.entries.iterator();val oldest=it.next()
+            characters-=oldest.value.length;it.remove()
+        }
+    }
     companion object {
         fun fingerprint(file:File):String? {
             if(Thread.currentThread().isInterrupted)throw InterruptedException()
