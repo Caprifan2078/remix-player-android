@@ -91,13 +91,13 @@ object WhisperDownload {
                 require(file.length()==offset){"Временный файл изменился"}
                 var total=start;var last=-1
                 val directory=file.absoluteFile.parentFile?:error("Нет папки модели")
-                c.inputStream.buffered().use{input->
+                ModelTransferRetry.readNetwork{c.inputStream}.buffered().use{input->
                     FileOutputStream(file,start>0).buffered().use{out->
                         progress(start,WorkProgress.DownloadStage.TRANSFER)
                         val bytes=ByteArray(65536)
                         while(true){
                             cancelled()
-                            val n=input.read(bytes)
+                            val n=ModelTransferRetry.readNetwork{input.read(bytes)}
                             if(n<0)break
                             if(n==0)throw ModelTransferRetry.Truncated()
                             require(n.toLong()<=size-total&&directory.usableSpace>16L*1024*1024){"Недостаточно места или неверный размер"}
