@@ -18,5 +18,30 @@ fun main(){
     check(LyricsMatch.candidateTimingAdvice(q.copy(artist=""),right,112000,null).ratio==null)
     check(LyricsMatch.manualOrder(q,112000,null,listOf(sameLengthWrong,right))==listOf(1,0))
     check(LyricsMatch.timingIdentity(LyricsMatch.Query("Песня","Тату"),LyricsMatch.Candidate("Песня","t.A.T.u.",200,true)))
-    println("PASS 11 timing identity checks; wrong artist, unknown artist and wrong title cannot suggest tempo")
+    val cases=listOf(
+        Triple("Нас не догонят Speed Up",false,"Нас не догонят"),
+        Triple("Нас не догонят (Speed Up + Reverb)",false,"Нас не догонят"),
+        Triple("Нон-стоп - slowed + reverb",false,"Нон-стоп"),
+        Triple("Another Love sped-up + reverb",false,"Another Love"),
+        Triple("Song [Hardstyle Remix]",false,"Song"),
+        Triple("Artist (Remix)",true,"Artist"),
+        Triple("Artist Speed Up",true,"Artist"),
+        Triple("Speed Up",true,""),
+        Triple("Speed Up",false,"Speed Up"),
+        Triple("Remix Artist",true,"Remix Artist"),
+        Triple("Reverberation",false,"Reverberation"),
+        Triple("Song (Live)",false,"Song (Live)"),
+        Triple("Song (DJ Name Remix)",false,"Song (DJ Name Remix)"),
+        Triple("Song (ремикс) + реверб",false,"Song"),
+        Triple("Song (Nightcore) (Reverb)",false,"Song")
+    )
+    for ((value,empty,expected) in cases) check(DiscoveryVersionTags.strip(value,empty)==expected)
+    val version=LyricsMatch.Query("Нас не догонят (Speed Up + Reverb)","Тату Speed Up")
+    val first=java.net.URLDecoder.decode(LyricsMatch.discoveryPaths(version).first(),"UTF-8")
+    check(first=="search?track_name=Нас не догонят&artist_name=Тату")
+    check(LyricsMatch.choose(version,100,listOf(LyricsMatch.Candidate("Нас не догонят","Тату",100,true)))==null)
+    val original=LyricsMatch.Query("Нас не догонят","Тату")
+    for (seconds in listOf(99L,100L,101L))check(LyricsMatch.candidateTimingAdvice(original,LyricsMatch.Candidate("Нас не догонят","Тату",seconds,true),100000,null).kind==LyricsMatch.TimingKind.SAME_LENGTH)
+    check(LyricsMatch.candidateTimingAdvice(original,LyricsMatch.Candidate("Нас не догонят","Другой",100,true),100000,null).kind==LyricsMatch.TimingKind.UNKNOWN)
+    println("PASS 11 identity checks plus 21 discovery and timing checks")
 }
