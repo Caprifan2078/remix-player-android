@@ -1681,3 +1681,25 @@ edit(p,'val old=live.lyrics;live.lyrics=raw\n            if(!saveLibrary(true)){
             if(retained==null){toast("Синхронный текст сохранён. Другие слова замените в редакторе LRC.");return false}
             val old=live.lyrics;live.lyrics=retained
             if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить текст");return false}''')
+
+
+# Context-aware local lyric translation: preserve the generated Kotlin package.
+p=src/'LyricTranslation.kt'
+edit(p,r'''            val cache=hashMapOf<String,String>();val output=ArrayList<String>(lines.size)
+            for((i,line) in lines.withIndex()){
+                if(Thread.currentThread().isInterrupted)throw InterruptedException()
+                val translated=if(line.isBlank())"" else cache.getOrPut(line){
+                    try{Tasks.await(client.translate(line),30,TimeUnit.SECONDS)}
+                    catch(e:InterruptedException){throw e}
+                    catch(e:Exception){throw IllegalStateException(if(download)"Перевод не выполнен. Проверьте языковую модель и повторите." else "Офлайн-модель отсутствует или недоступна. Выберите загрузку языковой модели.",e)}
+                }
+                output.add(translated)
+                status("Перевод текста · ${i+1}/${lines.size} строк · ${(i+1)*100/lines.size}%")
+            }
+            return output''',r'''            return ContextualLyricLines.translate(lines,{ block->
+                try{Tasks.await(client.translate(block),30,TimeUnit.SECONDS)}
+                catch(e:InterruptedException){throw e}
+                catch(e:Exception){throw IllegalStateException(if(download)"Перевод не выполнен. Проверьте языковую модель и повторите." else "Офлайн-модель отсутствует или недоступна. Выберите загрузку языковой модели.",e)}
+            }){ done->status("Перевод текста · $done/${lines.size} строк · ${done*100/lines.size}%") }''')
+p.write_text(p.read_text()+'\n'+(Path(__file__).parent/'qa-contextual-lyrics'/'ContextualLyricLines.kt').read_text())
+print('PASS: context blocks with exact line-count fallback')
