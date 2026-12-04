@@ -1671,7 +1671,20 @@ edit(p,r'''            isVerticalScrollBarEnabled=true
             isFastScrollAlwaysVisible=true
             verticalScrollbarPosition=View.SCROLLBAR_POSITION_RIGHT
             scrollBarStyle=View.SCROLLBARS_INSIDE_INSET
-            setPadding(paddingLeft,paddingTop,maxOf(paddingRight,dp(32)),paddingBottom)''')
+            // Keep the gutter in the final padding assignment below.''')
+edit(p,'setPadding(0,0,0,dp(6));clipToPadding=false','setPadding(0,0,dp(32),dp(6));clipToPadding=false')
+# Android FastScroller intercepts edge touches even when all items fit on screen.
+# Retain a dedicated gutter on long lists, disable the fast thumb on short lists.
+edit(p,'''            isFastScrollEnabled=true
+            isFastScrollAlwaysVisible=true''','''            isFastScrollEnabled=false
+            isFastScrollAlwaysVisible=false''')
+edit(p,'''                libraryKey=key;matches=result;songs=visibleSongs(matches)''','''                libraryKey=key;matches=result;songs=visibleSongs(matches)
+                val fast=songs.size>=24
+                list.isFastScrollAlwaysVisible=false
+                list.isFastScrollEnabled=fast
+                list.setPadding(0,0,dp(if(fast)64 else 8),dp(6))
+                list.isFastScrollAlwaysVisible=fast''')
+edit(p,'''            songs=emptyList();matches=emptyMap();adapter.notifyDataSetChanged()''','''            songs=emptyList();matches=emptyMap();list.isFastScrollAlwaysVisible=false;list.isFastScrollEnabled=false;adapter.notifyDataSetChanged()''')
 edit(p,'if(t.uri==t.group||t.lyrics.isNotBlank())"" else libraryIndex.get(t.group)?.lyrics.orEmpty()','if(t.uri==t.group||t.tempoRatio==null)"" else libraryIndex.get(t.group)?.lyrics.orEmpty()')
 edit(p,'val old=live.lyrics;live.lyrics=raw\n        if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить синхронизацию");return}',r'''val retained=LyricVersionCache.preserveTiming(before,raw)
         if(retained==null){toast("Синхронный текст сохранён. Другие слова замените в редакторе LRC.");return}

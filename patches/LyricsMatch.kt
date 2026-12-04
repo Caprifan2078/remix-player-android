@@ -217,7 +217,7 @@ internal object LyricsMatch {
     /** Manual result order: identity first, then usable timings and duration. No auto attachment. */
     fun manualOrder(q:Query,targetMs:Long,knownRatio:Double?,rows:List<Candidate>):List<Int>{
         val base=discoveryOriginal(q)
-        val title=key(base.title);val artist=artistKey(base.artist)
+        val title=key(base.title);val artist=artistKey(DiscoveryVersionTags.strip(base.artist,allowEmpty=true))
         fun identity(r:Candidate):Int{
             val rt=key(originalQuery(Query(r.title,r.artist)).title);val ra=artistKey(r.artist)
             val titleOk=title.isNotBlank()&&(title==rt||cross(title,rt))
@@ -250,7 +250,7 @@ internal object LyricsMatch {
     /** Original words may be used for audio alignment, never as evidence of the same timeline.
      * A single unambiguous recording identity is required; conflicting variants stay manual. */
     fun originalTextCandidate(q:Query,rows:List<Candidate>):Int?{
-        val base=originalQuery(q);val title=key(base.title);val artist=artistKey(base.artist)
+        val base=originalQuery(q);val title=key(base.title);val artist=artistKey(DiscoveryVersionTags.strip(base.artist,allowEmpty=true))
         if(title.isBlank()||artist.isBlank())return null
         return rows.indices.filter{i->val r=rows[i];key(r.title)==title&&artistKey(r.artist)==artist}.singleOrNull()
     }
@@ -268,7 +268,7 @@ internal object LyricsMatch {
     }
     fun consensusReference(q:Query,rows:List<Candidate>,texts:List<String?>):String?{
         if(rows.size!=texts.size||rows.size>60)return null
-        val base=originalQuery(q);val title=key(base.title);val artist=artistKey(base.artist)
+        val base=originalQuery(q);val title=key(base.title);val artist=artistKey(DiscoveryVersionTags.strip(base.artist,allowEmpty=true))
         if(title.isBlank()||artist.isBlank())return null
         val matches=rows.indices.filter{key(rows[it].title)==title&&artistKey(rows[it].artist)==artist}
         if(matches.isEmpty())return null

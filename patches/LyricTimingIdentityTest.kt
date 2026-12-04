@@ -43,5 +43,16 @@ fun main(){
     val original=LyricsMatch.Query("Нас не догонят","Тату")
     for (seconds in listOf(99L,100L,101L))check(LyricsMatch.candidateTimingAdvice(original,LyricsMatch.Candidate("Нас не догонят","Тату",seconds,true),100000,null).kind==LyricsMatch.TimingKind.SAME_LENGTH)
     check(LyricsMatch.candidateTimingAdvice(original,LyricsMatch.Candidate("Нас не догонят","Другой",100,true),100000,null).kind==LyricsMatch.TimingKind.UNKNOWN)
-    println("PASS 11 identity checks plus 21 discovery and timing checks")
+    // Version metadata in artist is relaxed for text discovery only, never automatic timed attachment.
+    val plain=LyricsMatch.Candidate("Нас не догонят","Тату",150,false)
+    val unrelated=LyricsMatch.Candidate("Нас не догонят","Другой",100,true)
+    val rows=listOf(unrelated,plain)
+    val words="один два три четыре пять шесть"
+    check(LyricsMatch.manualOrder(version,100000,null,rows)==listOf(1,0))
+    check(LyricsMatch.originalTextCandidate(version,rows)==1)
+    check(LyricsMatch.consensusReference(version,rows,listOf("другие слова для этой песни",words))==words)
+    check(LyricsMatch.choose(version,100,listOf(plain.copy(seconds=100,synced=true)))==null)
+    check(LyricsMatch.originalTextCandidate(version.copy(artist="Speed Up"),rows)==null)
+    check(LyricsMatch.consensusReference(version,listOf(plain,plain),listOf(words,"раз два три четыре пять"))==null)
+    println("PASS identity, discovery, timing and six dirty-artist regression checks")
 }
