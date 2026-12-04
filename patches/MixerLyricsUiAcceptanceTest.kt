@@ -154,8 +154,13 @@ class MixerLyricsUiAcceptanceTest {
             main{
                 val l=list()!!
                 assertTrue("List should recycle rows instead of constructing 300 views",l.childCount<60)
-                assertFalse("Fast scroll thumb intercepts trailing song menu",l.isFastScrollEnabled)
-                assertFalse(l.isVerticalScrollBarEnabled)
+                assertTrue("Long library must expose fast scroll",l.isFastScrollEnabled)
+                assertTrue(l.isVerticalScrollBarEnabled)
+                assertTrue("Dedicated fast-scroll gutter",l.paddingRight>=((32*c.resources.displayMetrics.density).toInt()-1))
+                val action=views(l.getChildAt(0)).first{it.contentDescription=="Действия с песней"}
+                val rowRect=android.graphics.Rect();val listRect=android.graphics.Rect()
+                assertTrue(action.getGlobalVisibleRect(rowRect));assertTrue(l.getGlobalVisibleRect(listRect))
+                assertTrue("Long-list menu must not overlap scrollbar gutter",listRect.right-rowRect.right>=((24*c.resources.displayMetrics.density).toInt()-1))
                 assertFalse(texts().any{it.text.toString().contains("Перейти на страницу")})
                 l.setSelection(l.adapter.count-1)
             }
@@ -189,7 +194,7 @@ class MixerLyricsUiAcceptanceTest {
             await("Active row did not follow track change"){activeTitle()=="QA second song"}
             main{
                 val l=list()!!
-                assertFalse(l.isFastScrollEnabled)
+                assertTrue("Dedicated fast-scroll gutter",l.paddingRight>=((32*c.resources.displayMetrics.density).toInt()-1))
                 val active=(0 until l.childCount).map{l.getChildAt(it)}.first{it.isActivated}
                 val action=views(active).first{it.contentDescription=="Действия с песней"}
                 val rect=android.graphics.Rect()
@@ -880,7 +885,8 @@ class MixerLyricsUiAcceptanceTest {
         fun enc(s:String)=java.net.URLEncoder.encode(s,"UTF-8")
         assertTrue(paths.size<=6)
         assertEquals(paths.size,paths.distinct().size)
-        assertEquals("search?track_name="+enc(q.title)+"&artist_name="+enc(q.artist),paths.first())
+        assertEquals("search?track_name="+enc("Песня")+"&artist_name="+enc(q.artist),paths.first())
+        assertTrue(paths.contains("search?track_name="+enc(q.title)+"&artist_name="+enc(q.artist)))
         assertTrue(paths.contains("search?q="+enc("Автор Песня (remix)")))
         assertTrue(paths.contains("search?q="+enc("Автор Песня")))
         val plain=LyricsLookup.searchPaths(LyricsMatch.Query("Песня",""))
@@ -1094,7 +1100,7 @@ class MixerLyricsUiAcceptanceTest {
                 val track=methods.single{it.name=="current"&&it.parameterCount==0}.apply{isAccessible=true}.invoke(a)?:error("Missing current track")
                 val rev=methods.single{it.name=="lyricRevision"&&it.parameterCount==1}.apply{isAccessible=true}.invoke(a,track)
                 val back:()->Unit={}
-                methods.single{it.name=="previewLyricResult"&&it.parameterCount==4}.apply{isAccessible=true}.invoke(a,track,rev,fake,back)
+                methods.single{it.name=="previewLyricResult"&&it.parameterCount==5}.apply{isAccessible=true}.invoke(a,track,rev,fake,LyricsMatch.Query("QA UI synthetic","QA"),back)
             }
             main{openPreview()}
             fun visible(text:String)=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.any{it.text?.toString()==text&&it.isVisibleToUser}==true
