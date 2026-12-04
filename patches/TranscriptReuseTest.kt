@@ -4,6 +4,19 @@ fun main(){
     val file=File.createTempFile("pcm-cache",".pcm")
     try{
         file.writeBytes(ByteArray(2_000_000){(it%251).toByte()})
+        val missing=File(file.parentFile,file.name+".missing")
+        check(!missing.exists())
+        val vanished=object:File(missing.path){override fun length()=256L}
+        check(TranscriptReuse.fingerprint(vanished)==null)
+        val unreadable=object:File(missing.path){override fun length():Long=throw SecurityException("fixture")}
+        check(TranscriptReuse.fingerprint(unreadable)==null)
+        for(n in listOf(1,63,64,65,65535,65536,65537,2_000_000)){
+            val bytes=ByteArray(n){(it*37).toByte()}
+            file.writeBytes(bytes)
+            val expected=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
+            check(TranscriptReuse.fingerprint(file)==expected)
+        }
+        file.writeBytes(ByteArray(2_000_000){(it%251).toByte()})
         val first=TranscriptReuse.fingerprint(file)!!
         val cache=TranscriptReuse();val key=TranscriptReuse.Key(first,"model","ru",3,false)
         check(cache.get(key)==null)

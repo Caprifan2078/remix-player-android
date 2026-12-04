@@ -1,6 +1,8 @@
 package app.remix.player
 
 import java.io.File
+import java.io.IOException
+import java.io.InterruptedIOException
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -22,7 +24,20 @@ internal class TranscriptReuse {
         }
     }
     companion object {
-        fun fingerprint(file:File):String? {
+        // Cache identity is optional. Failed reads must not abort fresh recognition.
+        fun fingerprint(file:File):String? = try {
+            fingerprintChecked(file)
+        } catch (e:InterruptedIOException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedException("Audio fingerprint interrupted").apply{initCause(e)}
+        } catch (_:IOException) {
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            null
+        } catch (_:SecurityException) {
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            null
+        }
+        private fun fingerprintChecked(file:File):String? {
             if(Thread.currentThread().isInterrupted)throw InterruptedException()
             val size=file.length();val modified=file.lastModified()
             if(size !in 1..160_000_000L)return null
