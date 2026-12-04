@@ -484,6 +484,8 @@ jobs:
         run: |
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
+          kotlinc patches/LyricsMatch.kt patches/LibrarySearch.kt patches/VersionSearchAliasesTest.kt -include-runtime -d "$tmp/version-search.jar"
+          java -jar "$tmp/version-search.jar"
           kotlinc patches/LyricsMatch.kt patches/LibrarySearch.kt patches/OldLibrarySearch.kt patches/LibrarySearchLazyTest.kt -include-runtime -d "$tmp/lazy-search.jar"
           java -Xmx1g -jar "$tmp/lazy-search.jar"
       - name: Background library search cancellation and stale results
