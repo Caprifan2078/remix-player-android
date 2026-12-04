@@ -11,9 +11,12 @@ internal class LyricVersionCache(private val capacity:Int=4){
     @Synchronized fun resolve(uri:String,group:String,ratio:Double?,own:String,original:String):Document{
         val input=Input(group,ratio,own,original)
         cache[uri]?.takeIf{it.input==input}?.let{return it.document}
+        val canInherit=uri!=group&&ratio!=null&&ratio.isFinite()&&ratio in .4..1.8
         val raw=when{
+            own.isNotBlank()&&canInherit&&own.length<=LyricDocument.MAX_CHARS&&original.length<=LyricDocument.MAX_CHARS&&
+                Lrc.parse(own).isEmpty()&&Lrc.parse(original).isNotEmpty()&&sameWords(own,LyricDocument.plain(original))->TimeStretch.lyrics(original,ratio!!)
             own.isNotBlank()->own
-            uri!=group&&ratio!=null&&ratio.isFinite()&&ratio in .4..1.8->TimeStretch.lyrics(original,ratio)
+            canInherit->TimeStretch.lyrics(original,ratio!!)
             else->""
         }
         val doc=Document(raw,LyricDocument.revision(group,ratio,raw))
@@ -22,6 +25,16 @@ internal class LyricVersionCache(private val capacity:Int=4){
             while(cache.size>capacity)cache.remove(cache.keys.first())
         }else cache.remove(uri)
         return doc
+    }
+    companion object{
+        private fun sameWords(a:String,b:String)=a.replace("\r\n","\n").replace('\r','\n').trim()==b.replace("\r\n","\n").replace('\r','\n').trim()
+        /** Plain writes must not silently erase usable line or word markers.
+         * Matching words retain the exact document; differing words require
+         * explicit editing of the LRC or a genuinely aligned replacement. */
+        fun preserveTiming(before:String,proposed:String):String?{
+            if(Lrc.parse(before).isEmpty()||Lrc.parse(proposed).isNotEmpty())return proposed
+            return if(sameWords(LyricDocument.plain(before),proposed))before else null
+        }
     }
     /** For a manually linked version only: explicitly offer original words without timing. */
     fun originalWords(uri:String,group:String,own:String,original:String):String? =
