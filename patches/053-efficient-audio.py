@@ -1635,3 +1635,28 @@ edit(p,'        body.addView(tools)\n    }\n\n    private var loopStart:',r'''  
     private var loopStart:''')
 g=gradle.read_text();assert g.count("-QA159")==1;gradle.write_text(g.replace("-QA159","-QA160"))
 print("PASS: artwork uses measured player viewport and preserves scroll fallback")
+
+
+# QA161: physical-device report: never imply timeline identity from duration alone.
+p=src/'MainActivity.kt'
+edit(p,'previewLyricResult(t,rev,exact){showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)}','previewLyricResult(t,rev,exact,q){showLyricSearchResults(t,rev,title,artist,rows,found.incomplete)}')
+edit(p,'val order=LyricsMatch.manualOrder(LyricsMatch.query(title,artist),ms,known,rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)})',r'''val query=LyricsMatch.query(title,artist)
+        val candidates=rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.synced!=null)}
+        val order=LyricsMatch.manualOrder(query,ms,known,candidates)''')
+edit(p,'val r=rows[i];val advice=LyricsMatch.timingAdvice(r.seconds,ms,r.synced!=null,known)','val r=rows[i];val identity=LyricsMatch.timingIdentity(query,candidates[i]);val advice=LyricsMatch.candidateTimingAdvice(query,candidates[i],ms,known)')
+edit(p,'previewLyricResult(t,revision,r){showLyricSearchResults(t,revision,title,artist,rows,incomplete)}','previewLyricResult(t,revision,r,query){showLyricSearchResults(t,revision,title,artist,rows,incomplete)}')
+edit(p,'item.addView(label(lyricTimingHint(advice),13,if(r.synced!=null)accent else muted)','item.addView(label(if(identity)lyricTimingHint(advice) else "Совпадение песни не подтверждено · проверьте исполнителя",13,if(identity&&r.synced!=null)accent else muted)')
+edit(p,'private fun previewLyricResult(t:Track,revision:Any?,r:LyricsLookup.Result,back:()->Unit)','private fun previewLyricResult(t:Track,revision:Any?,r:LyricsLookup.Result,query:LyricsMatch.Query,back:()->Unit)')
+edit(p,'val advice=LyricsMatch.timingAdvice(r.seconds,lyricSearchTargetMs(),r.synced!=null,libraryIndex.get(t.uri)?.tempoRatio)',r'''val candidate=LyricsMatch.Candidate(r.title,r.artist,r.seconds,r.synced!=null)
+        val identity=LyricsMatch.timingIdentity(query,candidate)
+        val advice=LyricsMatch.candidateTimingAdvice(query,candidate,lyricSearchTargetMs(),libraryIndex.get(t.uri)?.tempoRatio)''')
+edit(p,'panel.addView(label(lyricTimingHint(advice),13,accent).apply{setPadding(0,dp(8),0,dp(10))})','panel.addView(label(if(identity)lyricTimingHint(advice) else "Совпадение песни не подтверждено. Можно вручную выбрать только слова.",13,if(identity)accent else muted).apply{setPadding(0,dp(8),0,dp(10))})')
+edit(p,'chooseLyricResult(t,revision,r)}','chooseLyricResult(t,revision,r,query)}')
+edit(p,'private fun chooseLyricResult(t:Track,revision:Any?,r:LyricsLookup.Result)','private fun chooseLyricResult(t:Track,revision:Any?,r:LyricsLookup.Result,query:LyricsMatch.Query)')
+edit(p,'val advice=LyricsMatch.timingAdvice(r.seconds,ms,synced!=null,known)',r'''val candidate=LyricsMatch.Candidate(r.title,r.artist,r.seconds,synced!=null)
+        if(!LyricsMatch.timingIdentity(query,candidate)){
+            if(plain.isBlank()){toast("У кандидата нет пригодного текста");return}
+            sheet("Проверьте песню","Название или исполнитель не совпадают с запросом. Тайминги использовать нельзя. Сохраните слова только если вручную подтвердили, что это нужная песня.",listOf("Подтверждаю слова · сохранить без таймингов" to {commit(plain)}))
+            return
+        }
+        val advice=LyricsMatch.candidateTimingAdvice(query,candidate,ms,known)''')
