@@ -156,7 +156,7 @@ class MixerLyricsUiAcceptanceTest {
                 assertTrue("List should recycle rows instead of constructing 300 views",l.childCount<60)
                 assertTrue("Long library must expose fast scroll",l.isFastScrollEnabled)
                 assertTrue(l.isVerticalScrollBarEnabled)
-                assertFalse("Short artist playlist must not reserve a fast-scroll touch zone",l.isFastScrollEnabled)
+                assertTrue("Dedicated fast-scroll gutter",l.paddingRight>=((32*c.resources.displayMetrics.density).toInt()-1))
                 val action=views(l.getChildAt(0)).first{it.contentDescription=="Действия с песней"}
                 val rowRect=android.graphics.Rect();val listRect=android.graphics.Rect()
                 assertTrue(action.getGlobalVisibleRect(rowRect));assertTrue(l.getGlobalVisibleRect(listRect))
@@ -194,7 +194,7 @@ class MixerLyricsUiAcceptanceTest {
             await("Active row did not follow track change"){activeTitle()=="QA second song"}
             main{
                 val l=list()!!
-                assertTrue("Dedicated fast-scroll gutter",l.paddingRight>=((32*c.resources.displayMetrics.density).toInt()-1))
+                assertFalse("Short artist playlist must not reserve a fast-scroll touch zone",l.isFastScrollEnabled)
                 val active=(0 until l.childCount).map{l.getChildAt(it)}.first{it.isActivated}
                 val action=views(active).first{it.contentDescription=="Действия с песней"}
                 val rect=android.graphics.Rect()
@@ -214,7 +214,7 @@ class MixerLyricsUiAcceptanceTest {
             while(SystemClock.elapsedRealtime()<end&&!opened){
                 val window=inst.uiAutomation.rootInActiveWindow
                 opened=window?.findAccessibilityNodeInfosByText("QA second song")?.any{it.text?.toString()=="QA second song"&&it.isVisibleToUser}==true &&
-                    window.findAccessibilityNodeInfosByText("Редактировать сведения")?.any{it.isVisibleToUser}==true
+                    window.findAccessibilityNodeInfosByText("Играть следующей…")?.any{it.text?.toString()=="Играть следующей…"&&it.isVisibleToUser}==true
                 if(!opened)SystemClock.sleep(100)
             }
             assertTrue("Actual tap on trailing menu did not open the song dialog",opened)
