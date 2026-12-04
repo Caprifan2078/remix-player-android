@@ -15,12 +15,14 @@ fun main(){
     )
     val search=LibrarySearch(tracks,Track::id,Track::group){listOf(it.name)}
     fun versions(q:String)=search.find(q).values.flatMap{it.versions}.map{it.id}.toSet()
-    for(q in listOf("speedup","speed up","sped-up","спидап","ускоренная")){
+    for(q in listOf("speedup","speed up","sped-up","спидап","ускоренная","ускоренный")){
         check(versions(q)==setOf("as","bs")){"Alias mismatch: $q -> "+versions(q)}
         check(versions("луна $q")==setOf("as")){"Original + version mismatch: $q"}
     }
     check(versions("луна найткор")==setOf("an"))
     check(versions("луна замедленная")==setOf("al"))
+    check(versions("луна замедленный")==setOf("al"))
+    check(versions("луна наиткор")==setOf("an"))
     check(versions("луна хардстайл ремикс")==setOf("ah"))
     check(versions("луна фонк")==setOf("ap"))
     check(search.find("speedway").keys==setOf("c"))
