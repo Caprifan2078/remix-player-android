@@ -308,6 +308,10 @@ jobs:
         run: |
           kotlinc patches/ModelTransferRetry.kt patches/RetryAfterPolicyTest.kt -include-runtime -d "$RUNNER_TEMP/retry-after.jar"
           java -jar "$RUNNER_TEMP/retry-after.jar"
+      - name: Interrupted HTTP model body regression
+        run: |
+          kotlinc patches/ModelTransferRetry.kt patches/WhisperResumableDownload.kt patches/qa-model-transfer/NetworkRegression.kt -include-runtime -d "$RUNNER_TEMP/model-transfer.jar"
+          java -jar "$RUNNER_TEMP/model-transfer.jar"
       - name: Static privacy and accessibility regression
         run: |
           python3 patches/quality-audit.py "source/$PROJECT"
