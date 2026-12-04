@@ -14,6 +14,19 @@ fun main(){
     check(cache.originalWords("remix","original","Мой текст",original)==null)
     check(cache.resolve("remix","original",1.25,"Мой текст",original).raw=="Мой текст")
     check(cache.resolve("remix","original",Double.NaN,"",original).raw.isEmpty())
+    val words=LyricDocument.plain(original)
+    check(cache.resolve("remix","original",1.25,words,original).raw==fast.raw)
+    check(cache.resolve("remix","original",null,words,original).raw==words)
+    check(cache.resolve("remix","original",1.25,"Other text",original).raw=="Other text")
+    check(cache.resolve("remix","original",1.25,original,original).raw==original)
+    check(cache.resolve("remix","original",1.25,words,original.replace("Следующая","Другая")).raw==words)
+    check(cache.resolve("original","original",1.25,words,original).raw==words)
+    check(LyricVersionCache.preserveTiming(original,words)==original)
+    check(LyricVersionCache.preserveTiming(original,words.replace("\n","\r\n"))==original)
+    check(LyricVersionCache.preserveTiming(original,"Другие слова")==null)
+    check(LyricVersionCache.preserveTiming(original,fast.raw)==fast.raw)
+    check(LyricVersionCache.preserveTiming("",words)==words)
+    println("PASS 11 timing preservation and safe inheritance checks")
     repeat(2000){i->
         val a="[00:04.000]Строка $i"
         val b="[00:08.000]Строка $i"
