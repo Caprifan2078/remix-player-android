@@ -1660,3 +1660,24 @@ edit(p,'val advice=LyricsMatch.timingAdvice(r.seconds,ms,synced!=null,known)',r'
             return
         }
         val advice=LyricsMatch.candidateTimingAdvice(query,candidate,ms,known)''')
+
+# QA162: visible native fast-scroll thumb; never mask known synchronized lyrics.
+p=src/'MainActivity.kt'
+edit(p,r'''            isVerticalScrollBarEnabled=true
+            isFastScrollEnabled=false
+            isVerticalScrollBarEnabled=false
+            isFastScrollAlwaysVisible=false''',r'''            isVerticalScrollBarEnabled=true
+            isFastScrollEnabled=true
+            isFastScrollAlwaysVisible=true
+            verticalScrollbarPosition=View.SCROLLBAR_POSITION_RIGHT
+            scrollBarStyle=View.SCROLLBARS_INSIDE_INSET''')
+edit(p,'if(t.uri==t.group||t.lyrics.isNotBlank())"" else libraryIndex.get(t.group)?.lyrics.orEmpty()','if(t.uri==t.group||t.tempoRatio==null)"" else libraryIndex.get(t.group)?.lyrics.orEmpty()')
+edit(p,'val old=live.lyrics;live.lyrics=raw\n        if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить синхронизацию");return}',r'''val retained=LyricVersionCache.preserveTiming(before,raw)
+        if(retained==null){toast("Синхронный текст сохранён. Другие слова замените в редакторе LRC.");return}
+        val old=live.lyrics;live.lyrics=retained
+        if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить синхронизацию");return}''')
+edit(p,'render();toast(if(Lrc.parse(raw).isEmpty())"Текст сохранён" else "Синхронизация сохранена")','render();toast(if(Lrc.parse(retained).isEmpty())"Текст сохранён" else "Синхронизация сохранена")')
+edit(p,'val old=live.lyrics;live.lyrics=raw\n            if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить текст");return false}',r'''val retained=LyricVersionCache.preserveTiming(rawLyrics(live),raw)
+            if(retained==null){toast("Синхронный текст сохранён. Другие слова замените в редакторе LRC.");return false}
+            val old=live.lyrics;live.lyrics=retained
+            if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить текст");return false}''')
