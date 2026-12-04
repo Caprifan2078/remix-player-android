@@ -16,6 +16,30 @@ fun main(){
         try{Thread.currentThread().interrupt();check(runCatching{cache.get(key)}.exceptionOrNull() is InterruptedException);check(runCatching{cache.put(key,"bad")}.exceptionOrNull() is InterruptedException);check(runCatching{TranscriptReuse.fingerprint(file)}.exceptionOrNull() is InterruptedException)}finally{Thread.interrupted()}
         check(cache.get(key)=="[00:00.000]Текст")
         cache.put(key,"x".repeat(200001));check(cache.get(key)==null)
+        val multi=TranscriptReuse()
+        val keys=(0..350).map{key.copy(pcmSha="pcm-$it")}
+        for(k in keys.take(8))multi.put(k,"lyrics-"+k.pcmSha)
+        check(multi.get(keys[0])=="lyrics-pcm-0")
+        multi.put(keys[8],"lyrics-pcm-8")
+        check(multi.get(keys[1])==null&&multi.get(keys[0])=="lyrics-pcm-0")
+        for(k in keys.drop(9))multi.put(k,"lyrics-"+k.pcmSha)
+        check(keys.take(343).all{multi.get(it)==null})
+        check(keys.takeLast(8).all{multi.get(it)=="lyrics-"+it.pcmSha})
+        val large=TranscriptReuse()
+        large.put(keys[0],"a".repeat(200000));large.put(keys[1],"b".repeat(200000))
+        check(large.get(keys[0])!=null)
+        large.put(keys[2],"c")
+        check(large.get(keys[1])==null&&large.get(keys[0])!=null)
+        large.put(keys[0],"x".repeat(200001))
+        check(large.get(keys[0])==null&&large.get(keys[2])=="c")
+        large.put(keys[2]," ");check(large.get(keys[2])==null)
+        val workers=java.util.concurrent.Executors.newFixedThreadPool(4)
+        try{
+            val tasks=(0..31).map{i->workers.submit{
+                repeat(1000){val k=keys[(i+it)%keys.size];multi.put(k,k.pcmSha);val v=multi.get(k);check(v==null||v==k.pcmSha)}
+            }}
+            tasks.forEach{it.get()}
+        }finally{workers.shutdownNow()}
         check(TranscriptReuse.language("aleksandr rybak fairytale na russkom",null)=="ru")
         check(TranscriptReuse.language("Miss Wanna-Die [rus]",null)=="ru")
         check(TranscriptReuse.language("Russia",null)=="auto")
