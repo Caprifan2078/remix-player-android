@@ -124,9 +124,9 @@ internal object LyricsMatch {
     private val extraVersion=Regex("""(?iu)\s*[\[(]\s*(?:hardstyle|phonk|speed[ -]?up|sped[ -]?up|nightcore|slowed|reverb|remix|version|ремикс|хардстайл)(?:[\s+&/·–—-]+(?:hardstyle|phonk|speed[ -]?up|sped[ -]?up|nightcore|slowed|reverb|remix|version|ремикс|хардстайл))*\s*[\])]\s*$""")
     private val fileSuffix=Regex("""(?iu)\s+(?:\d{2,4}\s*k(?:bps|b/s)|official\s+(?:music\s+)?video|official\s+audio)\s*$""")
     fun originalQuery(q:Query):Query{
-        var title=q.title
+        var title=DiscoveryVersionTags.strip(q.title)
         repeat(12){
-            val next=title.replace(fileSuffix,"").replace(extraVersion,"").replace(namedVersion,"").replace(versionTag,"").replace(rx9,"").trim(' ','-','·','–','—')
+            val next=DiscoveryVersionTags.strip(title.replace(fileSuffix,"").replace(extraVersion,"").replace(namedVersion,"").replace(versionTag,"").replace(rx9,"")).trim(' ','-','·','–','—')
             if(next.isBlank()||next==title)return Query(title,q.artist)
             title=next
         }
@@ -140,7 +140,7 @@ internal object LyricsMatch {
         val language=rx10
         val uploader=rx11
         val title=q.title.replace(language,"").trim().ifBlank{q.title}
-        val artist=q.artist.replace(uploader,"").trim()
+        val artist=DiscoveryVersionTags.strip(q.artist.replace(uploader,"").trim(),allowEmpty=true)
         return Query(title,artist)
     }
     /** A credited remixer can occupy the artist metadata field. Only recover
@@ -163,7 +163,7 @@ internal object LyricsMatch {
         fun structured(v:Query)="search?track_name="+enc(v.title)+(if(v.artist.isBlank())"" else "&artist_name="+enc(v.artist))
         fun generic(v:Query)="search?q="+enc(listOf(v.artist,v.title).filter{it.isNotBlank()}.joinToString(" "))
         val relaxed=discoveryQuery(original)
-        val primary=listOf(structured(q),structured(original),structured(relaxed),generic(q),generic(relaxed),generic(original)).distinct()
+        val primary=listOf(structured(relaxed),structured(original),structured(q),generic(relaxed),generic(q),generic(original)).distinct()
         val alternate=variants.map(::structured).filter{it !in primary}
         val titleOnly=if(original.artist.isNotBlank())listOf(structured(relaxed.copy(artist="")))else emptyList()
         // Reserve one bounded request for the original's bilingual identity, not
@@ -295,5 +295,22 @@ internal object LyricsMatch {
         if(!timed)return found.singleOrNull()
         val ranked=found.sortedBy{kotlin.math.abs(rows[it].seconds-seconds!!)}
         return if(ranked.size>1&&kotlin.math.abs(rows[ranked[0]].seconds-seconds!!)==kotlin.math.abs(rows[ranked[1]].seconds-seconds!!))null else ranked.first()
+    }
+}
+
+internal object DiscoveryVersionTags {
+    private const val tag = "(?:sped[ -]?up|speed[ -]?up|slowed(?:[ -]?down)?|nightcore|hardstyle|phonk|reverb|remix|bootleg|ремикс|ускоренная|замедленная|реверб)"
+    private val group = "(?:$tag(?:[\\s+&/·–—-]+$tag)*(?:\\s+version)?)"
+    private val bracket = Regex("(?iu)\\s*[\\[(]\\s*$group\\s*[\\])]\\s*$")
+    private val trailing = Regex("(?iu)(?:^|[\\s+&/·–—-]+)$group\\s*$")
+    fun strip(value:String, allowEmpty:Boolean=false):String {
+        var result=value.trim()
+        repeat(12){
+            val next=result.replace(bracket, "").replace(trailing, "").trim(' ', '-', '–', '—', '·', '+', '&', '/')
+            if(next==result)return result
+            if(next.isBlank()&&!allowEmpty)return value.trim()
+            result=next
+        }
+        return result
     }
 }
