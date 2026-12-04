@@ -1670,7 +1670,8 @@ edit(p,r'''            isVerticalScrollBarEnabled=true
             isFastScrollEnabled=true
             isFastScrollAlwaysVisible=true
             verticalScrollbarPosition=View.SCROLLBAR_POSITION_RIGHT
-            scrollBarStyle=View.SCROLLBARS_INSIDE_INSET''')
+            scrollBarStyle=View.SCROLLBARS_INSIDE_INSET
+            setPadding(paddingLeft,paddingTop,maxOf(paddingRight,dp(32)),paddingBottom)''')
 edit(p,'if(t.uri==t.group||t.lyrics.isNotBlank())"" else libraryIndex.get(t.group)?.lyrics.orEmpty()','if(t.uri==t.group||t.tempoRatio==null)"" else libraryIndex.get(t.group)?.lyrics.orEmpty()')
 edit(p,'val old=live.lyrics;live.lyrics=raw\n        if(!saveLibrary(true)){live.lyrics=old;reindex();toast("Не удалось сохранить синхронизацию");return}',r'''val retained=LyricVersionCache.preserveTiming(before,raw)
         if(retained==null){toast("Синхронный текст сохранён. Другие слова замените в редакторе LRC.");return}
