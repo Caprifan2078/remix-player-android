@@ -3,6 +3,7 @@ package app.remix.player
 import java.io.EOFException
 import java.io.IOException
 import java.net.ConnectException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
@@ -11,6 +12,12 @@ import java.net.UnknownHostException
 internal object ModelTransferRetry {
     class HttpFailure(val code:Int,val retryAfter:String?=null):IOException("HTTP $code")
     class Truncated:EOFException("Загрузка не завершена")
+    // Restrict recovery to HTTP response-body reads, never local file writes.
+    internal fun <T> readNetwork(block:()->T):T {
+        try{return block()}
+        catch(e:EOFException){cancelled();throw Truncated().apply{initCause(e)}}
+        catch(e:SocketException){cancelled();throw Truncated().apply{initCause(e)}}
+    }
     private val transientCodes=setOf(408,429,500,502,503,504)
     private fun retryable(e:Exception)=when(e){
         is HttpFailure->e.code in transientCodes
