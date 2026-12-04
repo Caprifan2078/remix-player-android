@@ -197,6 +197,23 @@ internal object LyricsMatch {
         if(kotlin.math.abs(seconds*1000L-targetMs)<=1000L)return TimingAdvice(TimingKind.SAME_LENGTH,1.0)
         return TimingAdvice(TimingKind.POSSIBLE_SPEED,estimated)
     }
+    /** Candidate discovery is broader than permission to reuse a timeline.
+     * A same-name song by another artist, or unknown metadata, must never
+     * imply that changing playback speed will synchronize its lyrics. */
+    fun timingIdentity(q:Query,r:Candidate):Boolean{
+        val base=discoveryQuery(discoveryOriginal(q))
+        val rt=discoveryQuery(originalQuery(Query(r.title,r.artist)))
+        val title=key(base.title);val candidateTitle=key(rt.title)
+        val artist=artistKey(base.artist);val candidateArtist=artistKey(rt.artist)
+        return title.isNotBlank()&&artist.isNotBlank()&&candidateArtist.isNotBlank()&&
+            (title==candidateTitle||cross(title,candidateTitle))&&
+            (artist==candidateArtist||cross(artist,candidateArtist))
+    }
+    fun candidateTimingAdvice(q:Query,r:Candidate,targetMs:Long,knownRatio:Double?):TimingAdvice{
+        if(!r.synced)return TimingAdvice(TimingKind.PLAIN)
+        if(!timingIdentity(q,r))return TimingAdvice(TimingKind.UNKNOWN)
+        return timingAdvice(r.seconds,targetMs,true,knownRatio)
+    }
     /** Manual result order: identity first, then usable timings and duration. No auto attachment. */
     fun manualOrder(q:Query,targetMs:Long,knownRatio:Double?,rows:List<Candidate>):List<Int>{
         val base=discoveryOriginal(q)
@@ -216,7 +233,7 @@ internal object LyricsMatch {
             return (rt==key(q.title)||cross(key(q.title),rt))&&(ra==artist||cross(artist,ra))
         }
         return rows.indices.sortedWith(compareByDescending<Int>{exactVersion(rows[it])}.thenByDescending{identity(rows[it])}
-            .thenBy{when(timingAdvice(rows[it].seconds,targetMs,rows[it].synced,knownRatio).kind){
+            .thenBy{when(candidateTimingAdvice(q,rows[it],targetMs,knownRatio).kind){
                 TimingKind.SAME_LENGTH,TimingKind.KNOWN_SPEED->0
                 TimingKind.POSSIBLE_SPEED->1
                 TimingKind.UNKNOWN->2
