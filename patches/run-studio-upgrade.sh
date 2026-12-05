@@ -28,3 +28,5 @@ java -cp "$tmp/eq-bands.jar" app.remix.player.EqSmoothFrequencyTestKt
 
 kotlinc "$root"/app/src/main/java/app/remix/player/WaveDiskCache.kt patches/qa-wave-cache-race/{Context,Uri,Provider,WaveReader,RaceTest}.kt -include-runtime -d "$tmp/wave-cache-race.jar"
 java -jar "$tmp/wave-cache-race.jar"
+
+python3 patches/qa-wave-ui-cache/run-ui-cache.py "$root"

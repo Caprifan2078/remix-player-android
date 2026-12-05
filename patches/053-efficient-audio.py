@@ -1749,3 +1749,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-effective-eq'/'patc
 
 # Revalidate source identity before publishing completed disk waveform results.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-cache-race'/'patch-cache.py'),str(root)],check=True)
+
+# Remove URI-only Activity cache; all waveform reuse validates provider metadata off the UI thread.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-ui-cache'/'patch-ui-cache.py'),str(root)],check=True)
