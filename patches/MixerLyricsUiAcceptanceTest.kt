@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Button
+import android.widget.SeekBar
 import android.text.Spanned
 import android.text.style.UnderlineSpan
 import androidx.core.content.FileProvider
@@ -510,7 +511,23 @@ class MixerLyricsUiAcceptanceTest {
         fixture {
             click("▶ Слушать микс")
             await("Click did not start the actual audio track"){MixerSession.active&&MixerSession.position()>44100&&button("Ⅱ Пауза микса")!=null}
-            main{val solo=texts().filterIsInstance<Button>().firstOrNull{it.contentDescription=="Только Ударные"}?:error("Solo control not found");assertTrue(solo.performClick())}
+            main{
+                val all=texts().filterIsInstance<Button>()
+                val solo=all.firstOrNull{it.contentDescription=="Только Ударные"}?:error("Solo control not found")
+                val mute=all.firstOrNull{it.contentDescription=="Включить или выключить Ударные"}?:error("Mute control not found")
+                val slider=activity()?.window?.decorView?.let{views(it).filterIsInstance<SeekBar>().firstOrNull{v->v.contentDescription=="Громкость: Ударные"}}?:error("Track slider not found")
+                assertEquals("Соло",solo.text.toString())
+                assertEquals("Выключить",mute.text.toString())
+                assertNotSame("Track actions must not share the slider row",slider.parent,solo.parent)
+                assertSame(solo.parent,mute.parent)
+                val sliderPos=IntArray(2);val actionPos=IntArray(2)
+                slider.getLocationOnScreen(sliderPos);solo.getLocationOnScreen(actionPos)
+                assertTrue("Track actions must sit below the slider",actionPos[1]>=sliderPos[1]+slider.height)
+                val minHeight=(48*c.resources.displayMetrics.density).toInt()
+                assertTrue("Solo target below 48dp",solo.height>=minHeight)
+                assertTrue("Mute target below 48dp",mute.height>=minHeight)
+                assertTrue(solo.performClick())
+            }
             await("Solo did not change live gains"){MixerSession.request?.gains?.contentEquals(floatArrayOf(1f,0f,0f,0f))==true}
             var before=0L;main{before=MixerSession.position()}
             shell("input keyevent 3")

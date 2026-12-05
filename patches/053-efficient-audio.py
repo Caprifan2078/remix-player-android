@@ -1930,3 +1930,11 @@ private fun cancellationTests(){
     println("PASS: cancellation at five entry paths, unchanged interrupt flag and clean retry")
 }
 ''')
+
+# Keep per-track controls localized and give them a dedicated, full-width touch row.
+p=src/'MainActivity.kt'
+edit(p,'''        })};r.addView(slider,weight());r.addView(btn("Solo"){gains.fill(0f);gains[i]=1f;updatePreview(gains);render()}.apply{contentDescription="Только ${StemCore.names[i]}"});r.addView(btn(if(gains[i]>0)"Mute" else "Unmute"){gains[i]=if(gains[i]>0)0f else 1f;updatePreview(gains);render()}.apply{contentDescription="Включить или выключить ${StemCore.names[i]}"});panel.addView(r);body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})}''',r'''        })};r.addView(slider,weight());panel.addView(r)
+        val actions=row()
+        actions.addView(btn("Соло"){gains.fill(0f);gains[i]=1f;updatePreview(gains);render()}.apply{contentDescription="Только ${StemCore.names[i]}"},weight())
+        actions.addView(btn(if(gains[i]>0)"Выключить" else "Включить"){gains[i]=if(gains[i]>0)0f else 1f;updatePreview(gains);render()}.apply{contentDescription="Включить или выключить ${StemCore.names[i]}"},weight())
+        panel.addView(actions);body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})}''')
