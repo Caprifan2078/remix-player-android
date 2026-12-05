@@ -6,7 +6,7 @@ fun main(){
     val turbo=models.single{it.id=="large-v3-turbo-q5_0"}
     check(medium in WhisperModelSpec.musicOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE)){"Medium is excluded from explicit Turbo comparison"}
     val mib=1024L*1024L
-    val order=listOf("large-v3-turbo-q5_0","medium-q5_0","large-v3-q5_0","small","small-q5_1")
+    val order=listOf("medium-q5_0","small-q5_1","large-v3-turbo-q5_0","large-v3-q5_0","small")
     var count=0
     for(current in models){
         val rams=(listOf(0L,Long.MAX_VALUE)+models.flatMap{listOf(it.minFreeRam-1,it.minFreeRam,it.minFreeRam+1)}).distinct()
