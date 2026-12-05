@@ -1734,3 +1734,6 @@ edit(p,r'''hint+message+(best?.let{"\n"+it.russianAdvice}?:"")+"\nАудио о�
 # Live EQ changes preserve old and new filter state during the bounded ramp.
 import subprocess
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-smooth-eq'/'patch-eq.py'),str(root)],check=True)
+
+# Waveform integrity and theme colors follow the exact final generated source.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-integrity'/'patch-wave.py'),str(root)],check=True)

@@ -15,3 +15,6 @@ python3 patches/qa-smooth-eq/run-eq.py "$root"
 
 kotlinc patches/WidgetPolicy.kt patches/qa-smooth-eq/ProviderTest.kt -include-runtime -d "$tmp/widget-provider.jar"
 java -jar "$tmp/widget-provider.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{WaveBins,AppPalette}.kt patches/qa-wave-integrity/WaveIntegrityTest.kt -include-runtime -d "$tmp/wave-integrity.jar"
+java -jar "$tmp/wave-integrity.jar"
