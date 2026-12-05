@@ -1746,3 +1746,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-widget-visual'/'pat
 
 # Ignore unavailable EQ frequencies in both headroom and live filter selection.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-effective-eq'/'patch-bands.py'),str(root)],check=True)
+
+# Revalidate source identity before publishing completed disk waveform results.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-cache-race'/'patch-cache.py'),str(root)],check=True)
