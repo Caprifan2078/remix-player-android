@@ -1801,3 +1801,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patc
 
 # Fine-adjust already measured block anchors, validate actual transform before saving.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-block-timing'/'patch-precision.py'),str(root)],check=True)
+
+# Upgrade valid catalogue LRC with matching explicit Lyricsfile word starts.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-catalogue-words'/'patch-catalogue.py'),str(root)],check=True)
