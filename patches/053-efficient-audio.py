@@ -1795,3 +1795,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-block-timing'/'patc
 
 # Import explicit cue and inline word times from local subtitle documents.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-subtitle-import'/'patch-import.py'),str(root)],check=True)
+
+# Coordinate-aware control height; keep familiar order and scroll fallback.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patch-height.py'),str(root)],check=True)

@@ -65,3 +65,6 @@ java -jar "$tmp/expanded-portal.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/{AudioCore,WordLyrics,LyricSync,SubtitleFileImport}.kt patches/qa-subtitle-import/ImportTest.kt -include-runtime -d "$tmp/subtitle-import.jar"
 java -jar "$tmp/subtitle-import.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/PlayerUiSafety.kt patches/qa-player-focus/TransportHeightTest.kt -include-runtime -d "$tmp/transport-height.jar"
+java -jar "$tmp/transport-height.jar"

@@ -826,6 +826,8 @@ class MixerLyricsUiAcceptanceTest {
                     v!=null&&v.getGlobalVisibleRect(rect)&&rect.width()>=min&&rect.height()>=min
                 }
             }
+            // Capture before the strict bounds assertions, so a failed run still has visual evidence.
+            capture("expanded-player")
             main{
                 val meta=texts().single{it.isShown&&it.contentDescription=="Текущий эффект"};val shortcut=control("Текст песни")!!
                 val timeline=shown().filterIsInstance<WaveSeekBar>().single();val transport=control("Воспроизвести")!!
@@ -836,9 +838,8 @@ class MixerLyricsUiAcceptanceTest {
                 assertTrue("Gap after shortcuts too large",t.top-a.bottom<=((36*c.resources.displayMetrics.density).toInt()+2))
                 assertTrue("Primary transport clipped",b.height()>=((48*c.resources.displayMetrics.density).toInt()-1))
                 val viewport=android.graphics.Rect();assertTrue(activity()!!.window.decorView.getGlobalVisibleRect(viewport))
-                assertTrue("Primary control still too close to navigation bar",b.centerY()<viewport.top+(viewport.height()*.86f).toInt())
+                assertTrue("Primary control still too close to navigation bar: play=$b viewport=$viewport",b.centerY()<viewport.top+(viewport.height()*.86f).toInt())
             }
-            capture("expanded-player")
             main{
                 for(desc in listOf("Случайный порядок воспроизведения","Предыдущая композиция","Следующая композиция","Режим повтора")){
                     val v=control(desc) as? Button?:error("Transport control missing: "+desc)
@@ -1228,6 +1229,52 @@ class MixerLyricsUiAcceptanceTest {
             assertTrue("In-app lyric query form must contain prefilled title, artist and search action",ready)
             capture("lyrics-search-form")
             shell("input keyevent 4")
+        }
+    }
+    @Test fun importedVttWordTimesAndBlockEditorPersistOnAndroid(){
+        val vtt="WEBVTT\n\n00:01.000 --> 00:03.900\nПервое <00:02.000>второе <00:03.000>третье\n\n00:04.000 --> 00:06.900\nСтрока два\n\n00:07.000 --> 00:09.900\nСтрока три\n\n00:10.000 --> 00:12.000\nСтрока четыре\n\n00:24.000 --> 00:27.000\nФинал"
+        val imported=SubtitleFileImport.decode(vtt.toByteArray(),"fixture.vtt",durationMs=30000)
+        assertEquals(5,imported.cues);assertEquals(2,imported.wordMarkers)
+        fixture(customLyrics=imported.raw){p->
+            click("Текст")
+            fun seekTo(ms:Long){main{p.pause();p.seekTo(ms)};await("Expected paused audio position $ms"){!p.isPlaying&&p.currentPosition==ms}}
+            seekTo(2500)
+            await("Imported explicit word marker not rendered"){
+                texts().any{v->val text=v.text as? Spanned?:return@any false
+                    text.toString().startsWith("Первое второе третье")&&text.getSpans(0,text.length,UnderlineSpan::class.java).any{span->text.subSequence(text.getSpanStart(span),text.getSpanEnd(span)).toString().trim()=="второе"}}
+            }
+            capture("imported-vtt-karaoke")
+            seekTo(0)
+            var mediaId=""
+            main{mediaId=p.currentMediaItem!!.mediaId;assertTrue(views(activity()!!.window.decorView).first{it.isShown&&it.contentDescription=="Инструменты текста"}.performClick())}
+            clickSheetText("Исправить отдельный блок строк")
+            fun dialogAction(text:String){
+                val until=SystemClock.elapsedRealtime()+8000
+                while(SystemClock.elapsedRealtime()<until){
+                    val root=inst.uiAutomation.rootInActiveWindow
+                    val action=root?.findAccessibilityNodeInfosByText(text)?.firstOrNull{it.text?.toString()==text&&it.isClickable&&it.isVisibleToUser&&it.isEnabled}
+                    if(action!=null&&action.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))return
+                    fun scroll(n:android.view.accessibility.AccessibilityNodeInfo?):Boolean{
+                        if(n==null)return false
+                        if(n.isScrollable&&n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))return true
+                        for(i in 0 until n.childCount)if(scroll(n.getChild(i)))return true
+                        return false
+                    }
+                    scroll(root);SystemClock.sleep(120)
+                }
+                fail("Block action unavailable: $text")
+            }
+            seekTo(1500);dialogAction("Отметить начало строки")
+            seekTo(7500);dialogAction("Отметить начало строки")
+            capture("lyric-block-editor")
+            dialogAction("Сохранить блок")
+            val expected=LyricBlockTiming.apply(imported.raw,LyricRetiming.Anchor(1000,1500),LyricRetiming.Anchor(10000,7500),30000)!!
+            await("Block correction not persisted"){
+                val rows=org.json.JSONArray(c.getSharedPreferences("library",0).getString("tracks","[]"))
+                (0 until rows.length()).map{rows.getJSONObject(it)}.any{it.optString("uri")==mediaId&&it.optString("lyrics")==expected}
+            }
+            assertEquals(24000L,Lrc.parse(expected).last().ms)
+            main{assertFalse(p.playWhenReady);assertEquals(mediaId,p.currentMediaItem!!.mediaId)}
         }
     }
     @Test fun karaokeActualWordSpansSeekAndFollowToggle(){
