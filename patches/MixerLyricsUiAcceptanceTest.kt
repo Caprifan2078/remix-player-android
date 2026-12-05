@@ -154,18 +154,56 @@ class MixerLyricsUiAcceptanceTest {
             main{
                 val l=list()!!
                 assertTrue("List should recycle rows instead of constructing 300 views",l.childCount<60)
-                assertTrue("Long library must expose fast scroll",l.isFastScrollEnabled)
-                assertTrue(l.isVerticalScrollBarEnabled)
-                assertTrue("Dedicated fast-scroll gutter",l.paddingRight>=((32*c.resources.displayMetrics.density).toInt()-1))
-                val action=views(l.getChildAt(0)).first{it.contentDescription=="Действия с песней"}
+                assertFalse("Native overlay must not intercept row menus",l.isFastScrollEnabled)
+                val rail=views(activity()!!.window.decorView).filterIsInstance<LibraryScrollRail>().single{it.isShown}
+                val lr=android.graphics.Rect();val rr=android.graphics.Rect()
+                assertTrue(l.getGlobalVisibleRect(lr));assertTrue(rail.getGlobalVisibleRect(rr))
+                assertTrue("Scroll rail must be outside list hit surface",rr.left>=lr.right)
+                assertTrue("Rail must have a nonempty touch surface",rr.width()>0&&rr.height()>0)
+                val density=c.resources.displayMetrics.density
+                fun dp(n:Int)=(n*density).toInt()
+                assertFalse("Fast scroll permanently consumes visual space",l.isFastScrollAlwaysVisible)
+                assertEquals(View.SCROLLBARS_INSIDE_OVERLAY,l.scrollBarStyle)
+                assertTrue("Oversized empty space on right",l.paddingRight<=1)
+                val row=l.getChildAt(0)
+                val action=views(row).first{it.contentDescription=="Действия с песней"}
                 val rowRect=android.graphics.Rect();val listRect=android.graphics.Rect()
                 assertTrue(action.getGlobalVisibleRect(rowRect));assertTrue(l.getGlobalVisibleRect(listRect))
-                assertTrue("Long-list menu must not overlap scrollbar gutter",listRect.right-rowRect.right>=((24*c.resources.displayMetrics.density).toInt()-1))
+                assertTrue("Menu must retain 48dp touch target",rowRect.width()>=dp(48)-1)
+                assertTrue("Trailing menu too far from list edge",listRect.right-rowRect.right<=dp(30)+2)
+                assertTrue("Rows must fill library width",row.width>=l.width-dp(26)-2)
+                if(c.resources.configuration.fontScale<=1.15f)assertTrue("Track row excessive height",row.height<=dp(88))
                 assertFalse(texts().any{it.text.toString().contains("Перейти на страницу")})
-                l.setSelection(l.adapter.count-1)
             }
+            // Drag/tap the actual separate rail to reach the final row.
+            lateinit var railRect:android.graphics.Rect
+            main{railRect=android.graphics.Rect();assertTrue(views(activity()!!.window.decorView).filterIsInstance<LibraryScrollRail>().single{it.isShown}.getGlobalVisibleRect(railRect))}
+            shell("input tap "+railRect.centerX()+" "+(railRect.bottom-2))
             await("The last song must be accessible without page buttons"){texts().any{it.isShown&&it.text.toString()=="QA Continuous 299"}}
             capture("library-continuous-end")
+            // Actual pointer input on long-library trailing menu, not performClick.
+            lateinit var menuRect:android.graphics.Rect
+            main{
+                val l=list()!!;val row=(0 until l.childCount).map{l.getChildAt(it)}.first{v->views(v).filterIsInstance<TextView>().any{it.text.toString()=="QA Continuous 299"}}
+                menuRect=android.graphics.Rect();assertTrue(views(row).first{it.contentDescription=="Действия с песней"}.getGlobalVisibleRect(menuRect))
+                assertTrue(menuRect.height()>=((48*c.resources.displayMetrics.density).toInt()-1))
+            }
+            shell("input tap "+menuRect.centerX()+" "+menuRect.centerY())
+            val deadline=SystemClock.elapsedRealtime()+5000;var opened=false
+            while(SystemClock.elapsedRealtime()<deadline&&!opened){
+                val w=inst.uiAutomation.rootInActiveWindow
+                opened=w?.findAccessibilityNodeInfosByText("QA Continuous 299")?.any{it.text?.toString()=="QA Continuous 299"&&it.isVisibleToUser}==true&&w.findAccessibilityNodeInfosByText("Играть следующей…").any{it.isVisibleToUser}
+                if(!opened)SystemClock.sleep(100)
+            }
+            capture(if(opened)"library-long-row-menu" else "library-long-row-menu-failed")
+            if(!opened){
+                val root=inst.uiAutomation.rootInActiveWindow
+                val labels=mutableListOf<String>()
+                fun collect(n:android.view.accessibility.AccessibilityNodeInfo?,depth:Int=0){if(n==null||depth>8||labels.size>100)return;n.text?.let{labels.add(it.toString())};for(i in 0 until n.childCount)collect(n.getChild(i),depth+1)}
+                collect(root);println("QA menu tap bounds=$menuRect labels=$labels")
+            }
+            assertTrue("Long-list menu did not open after real tap",opened)
+            shell("input keyevent 4")
             click("Сортировка")
             clickSheetText("Последние добавленные")
             await("Newest-added sort should place the last imported row first"){list()?.firstVisiblePosition==0&&texts().any{it.isShown&&it.text.toString()=="QA Continuous 299"}}
@@ -723,6 +761,25 @@ class MixerLyricsUiAcceptanceTest {
             main{assertEquals(0,p.currentMediaItemIndex);assertFalse(p.playWhenReady)}
         }
     }
+    @Test fun primaryPlayerControlsWorkThroughRealTouches(){
+        fixture(twoTracks=true){p->
+            click("Музыка")
+            fun control(desc:String)=activity()?.window?.decorView?.let{views(it).firstOrNull{v->v.isShown&&v.isClickable&&matchesDescription(v.contentDescription,desc)}}
+            fun tap(desc:String){
+                val rect=android.graphics.Rect()
+                await("Missing visible touch target $desc"){val v=control(desc);v!=null&&v.getGlobalVisibleRect(rect)&&rect.height()>=((48*c.resources.displayMetrics.density).toInt()-1)}
+                shell("input tap "+rect.centerX()+" "+rect.centerY())
+            }
+            tap("Открыть экран воспроизведения")
+            tap("Воспроизвести");await("Play did not start"){p.isPlaying&&p.currentPosition>250}
+            tap("Следующая композиция");await("Next did not advance"){p.currentMediaItemIndex==1&&p.isPlaying}
+            tap("Предыдущая композиция");await("Previous did not return"){p.currentMediaItemIndex==0&&p.isPlaying}
+            tap("Пауза");await("Pause did not stop"){!p.playWhenReady&&!p.isPlaying}
+            tap("Назад к музыке");await("Mini-player lost after return"){control("Открыть экран воспроизведения")!=null}
+            tap("Открыть экран воспроизведения");await("Duplicate full transport after reentry"){views(activity()!!.window.decorView).filterIsInstance<WaveSeekBar>().count{it.isShown}==1}
+            capture("primary-player-controls")
+        }
+    }
     @Test fun compactLibraryAndExpandedPlayerHaveOneTitleAndVisibleSeek(){
         fixture { p->
             click("Музыка")
@@ -768,6 +825,18 @@ class MixerLyricsUiAcceptanceTest {
                     val v=control(desc);val rect=android.graphics.Rect()
                     v!=null&&v.getGlobalVisibleRect(rect)&&rect.width()>=min&&rect.height()>=min
                 }
+            }
+            main{
+                val meta=texts().single{it.isShown&&it.contentDescription=="Текущий эффект"};val shortcut=control("Текст песни")!!
+                val timeline=shown().filterIsInstance<WaveSeekBar>().single();val transport=control("Воспроизвести")!!
+                val m=android.graphics.Rect();val a=android.graphics.Rect();val t=android.graphics.Rect();val b=android.graphics.Rect()
+                assertTrue(meta.getGlobalVisibleRect(m));assertTrue(shortcut.getGlobalVisibleRect(a));assertTrue(timeline.getGlobalVisibleRect(t));assertTrue(transport.getGlobalVisibleRect(b))
+                assertTrue("Keep familiar shortcuts between song information and timeline",m.bottom<=a.top&&a.bottom<=t.top)
+                assertTrue("Timeline must remain above primary transport",t.bottom<=b.top)
+                assertTrue("Gap after shortcuts too large",t.top-a.bottom<=((36*c.resources.displayMetrics.density).toInt()+2))
+                assertTrue("Primary transport clipped",b.height()>=((48*c.resources.displayMetrics.density).toInt()-1))
+                val viewport=android.graphics.Rect();assertTrue(activity()!!.window.decorView.getGlobalVisibleRect(viewport))
+                assertTrue("Primary control still too close to navigation bar",b.centerY()<viewport.top+(viewport.height()*.86f).toInt())
             }
             capture("expanded-player")
             main{
@@ -893,6 +962,23 @@ class MixerLyricsUiAcceptanceTest {
         assertTrue(plain.size<=6)
         assertTrue(plain.contains("search?q="+enc("Песня")))
         assertEquals(plain.size,plain.distinct().size)
+    }
+    @Test fun emptyLyricsKeepsCatalogueAndOptionalToolsSeparate(){
+        val prefs=c.getSharedPreferences("play_options",0);val had=prefs.contains("auto_lyrics");val prior=prefs.getBoolean("auto_lyrics",true)
+        try{
+            check(prefs.edit().putBoolean("auto_lyrics",false).commit())
+            fixture(customLyrics=""){p->
+                click("Текст")
+                await("Primary catalogue action missing"){button("Найти текст песни")!=null&&button("Вставить текст")!=null&&button("Импортировать")!=null}
+                main{
+                    assertNull(button("Модели распознавания · скачать / настроить"));assertNull(button("Добавить субтитры"));assertFalse(p.playWhenReady)
+                    val insert=button("Вставить текст")!!;val imported=button("Импортировать")!!
+                    assertSame(insert.parent,imported.parent);assertTrue(insert.height>=48*c.resources.displayMetrics.density-1);assertTrue(imported.height>=48*c.resources.displayMetrics.density-1)
+                    assertTrue(views(activity()!!.window.decorView).any{it.isShown&&it.contentDescription=="Инструменты текста"})
+                }
+                capture("lyrics-empty-simplified")
+            }
+        }finally{prefs.edit().apply{if(had)putBoolean("auto_lyrics",prior)else remove("auto_lyrics")}.commit()}
     }
     @Test fun plainLyricsExposeOneTapAutomaticSync(){
         fixture(plainLyrics=true){p->

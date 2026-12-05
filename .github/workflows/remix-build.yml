@@ -106,6 +106,7 @@ jobs:
             source/RemixPlayer_v0.66/app/src/androidTest/java/
             source/RemixPlayer_v0.66/app/src/main/AndroidManifest.xml
             source/RemixPlayer_v0.66/app/build.gradle.kts
+            source/RemixPlayer_v0.66/tests/WhisperModel62Test.kt
           retention-days: 7
           if-no-files-found: error
       - uses: actions/setup-java@v4
