@@ -1,0 +1,3 @@
+package android.os
+object Process {const val THREAD_PRIORITY_BACKGROUND=10;fun setThreadPriority(priority:Int){}}
+object SystemClock {fun elapsedRealtime():Long=10000L}

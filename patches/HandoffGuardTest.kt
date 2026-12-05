@@ -18,5 +18,20 @@ fun main(){
             HandoffGuard.Action.WAIT->check(t<1800)
         }
     }
+    val heard=HeardIntro()
+    heard.note("a","b",1300,0f,true);check(heard.take("a","b",0)==null)
+    heard.note("a","b",1300,.3f,false);check(heard.take("a","b",0)==null)
+    heard.note("a","b",1300,.3f,true);heard.note("a","b",1200,.8f,true)
+    check(heard.take("a","b",0)==1300L)
+    check(heard.take("a","b",0)==null)
+    heard.note("a","b",1300,.3f,true);check(heard.take("a","c",0)==null)
+    heard.note("a","b",1300,.3f,true);check(heard.take("a","b",1400)==null)
+    heard.note("a","b",1300,.3f,true);heard.clear();check(heard.take("a","b",0)==null)
+    repeat(20000){
+        val floor=rng.nextLong(1,5000);val current=rng.nextLong(0,6000)
+        heard.note("out","next",floor,.5f,true)
+        check(heard.take("out","next",current)==floor.takeIf{it>current+40})
+    }
+    println("PASS: 20000 audible intro floor cases; no backward seek and no stale queue or explicit seek carryover")
     println("PASS: reproduced old unaligned blend; 50000 handoff cases, no backward corrective seek")
 }

@@ -12,14 +12,15 @@ replace('    private fun chooseGenreBatch(){',r'''    private fun chooseSmartMix
         if(stemBusy)return
         val candidates=visibleSongs().take(200)
         if(candidates.size<2)return toast("Нужны хотя бы две песни в текущем фильтре")
-        android.app.AlertDialog.Builder(this).setTitle("Умные плейлисты · офлайн").setItems(arrayOf("Smart Mix · совместимые переходы","Радио · похожие на первую выбранную песню")){_,mode->
+        android.app.AlertDialog.Builder(this).setTitle("Умные плейлисты · офлайн").setItems((listOf("Smart Mix · совместимые переходы","Радио · похожие на первую выбранную песню")+MoodRadio.Mode.values().map{it.label}).toTypedArray()){_,mode->
+            val mood=MoodRadio.Mode.values().getOrNull(mode-2)
             val checked=BooleanArray(candidates.size)
             android.app.AlertDialog.Builder(this).setTitle("Выберите 2–20 песен").setMultiChoiceItems(candidates.map{"${it.title} · ${it.artist}"}.toTypedArray(),checked){_,i,v->checked[i]=v}
-                .setNegativeButton("Отмена",null).setNeutralButton("Первые 20"){_,_->runSmartMix(candidates.take(20),mode==1)}
-                .setPositiveButton("Анализировать"){_,_->val chosen=candidates.filterIndexed{i,_->checked[i]};if(chosen.size in 2..20)runSmartMix(chosen,mode==1)else toast("Выберите 2–20 песен")}.show()
+                .setNegativeButton("Отмена",null).setNeutralButton("Первые 20"){_,_->runSmartMix(candidates.take(20),mode==1,mood)}
+                .setPositiveButton("Анализировать"){_,_->val chosen=candidates.filterIndexed{i,_->checked[i]};if(chosen.size in 2..20)runSmartMix(chosen,mode==1,mood)else toast("Выберите 2–20 песен")}.show()
         }.setNegativeButton("Отмена",null).show()
     }
-    private fun runSmartMix(songs:List<Track>,radio:Boolean){
+    private fun runSmartMix(songs:List<Track>,radio:Boolean,mood:MoodRadio.Mode?=null){
         if(stemBusy||songs.size !in 2..20)return
         val snapshot=songs.map{it.uri to reports[it.uri]}
         val titles=songs.associate{it.uri to it.title}
@@ -32,12 +33,12 @@ replace('    private fun chooseGenreBatch(){',r'''    private fun chooseSmartMix
             }
             SmartMix.arrange(entries,seed,radio)
         }){rows->
-            if(rows.size<2){toast("Недостаточно измеренных данных: выберите другую первую песню")}
+            if(rows.size<2){toast("Недостаточно измеренных данных: выберите другие песни")}
             else{
                 val measured=rows.count{SmartMix.measured(it)}
-                val kind=if(radio)"Радио" else "Smart Mix"
+                val kind=mood?.label?:if(radio)"Радио" else "Smart Mix"
                 val preview=rows.mapIndexed{i,e->"${i+1}. ${titles[e.id].orEmpty()} · ${e.bpm?.toInt()?.let{"$it BPM"}?:"BPM ?"} · ${e.key?:"тональность ?"}"}.joinToString("\n")
-                val field=EditText(this).apply{setSingleLine();setText("$kind · ${titles[seed].orEmpty().take(54)}");selectAll()}
+                val field=EditText(this).apply{setSingleLine();setText(if(mood!=null)"$kind · локальная подборка" else "$kind · ${titles[seed].orEmpty().take(54)}");selectAll()}
                 val panel=column();panel.addView(label("Измерено $measured из ${songs.size}. Офлайн-оценка темпа, тональности и уровня; не автоматический beatmatch. Исходная очередь не изменится.",14,muted));panel.addView(label(preview,14,Color.WHITE));panel.addView(field)
                 val scroll=ScrollView(this);scroll.addView(panel)
                 android.app.AlertDialog.Builder(this).setTitle("Новый умный плейлист").setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->

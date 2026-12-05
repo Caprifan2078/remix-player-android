@@ -10,3 +10,36 @@ java -cp "$tmp/studio.jar" app.remix.player.LeadColorTestKt
 java -cp "$tmp/studio.jar" app.remix.player.GenreKickTestKt
 java -cp "$tmp/studio.jar" app.remix.player.AudioPerformanceTestKt
 java -cp "$tmp/studio.jar" app.remix.player.ExtendedPhraseTestKt
+
+python3 patches/qa-smooth-eq/run-eq.py "$root"
+
+kotlinc patches/WidgetPolicy.kt patches/qa-smooth-eq/ProviderTest.kt -include-runtime -d "$tmp/widget-provider.jar"
+java -jar "$tmp/widget-provider.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{WaveBins,AppPalette}.kt patches/qa-wave-integrity/WaveIntegrityTest.kt -include-runtime -d "$tmp/wave-integrity.jar"
+java -jar "$tmp/wave-integrity.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{BookmarkQueueWindow,QueueSnapshot,LibraryCore,TimeStretch,StemCore,AudioCore}.kt patches/qa-bookmark-window/BookmarkWindowTest.kt -include-runtime -d "$tmp/bookmark-window.jar"
+java -jar "$tmp/bookmark-window.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{PlayerExtras,AudioPassPolicy,SmoothEqualizer}.kt patches/qa-effective-eq/{EqFrequencyTest,EqSmoothFrequencyTest}.kt -include-runtime -d "$tmp/eq-bands.jar"
+java -cp "$tmp/eq-bands.jar" app.remix.player.EqFrequencyTestKt
+java -cp "$tmp/eq-bands.jar" app.remix.player.EqSmoothFrequencyTestKt
+
+kotlinc "$root"/app/src/main/java/app/remix/player/WaveDiskCache.kt patches/qa-wave-cache-race/{Context,Uri,Provider,WaveReader,RaceTest}.kt -include-runtime -d "$tmp/wave-cache-race.jar"
+java -jar "$tmp/wave-cache-race.jar"
+
+python3 patches/qa-wave-ui-cache/run-ui-cache.py "$root"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/WaveBins.kt patches/qa-wave-integrity/OverlapBinsTest.kt -include-runtime -d "$tmp/wave-overlap.jar"
+java -jar "$tmp/wave-overlap.jar"
+
+python3 patches/qa-audible-handoff/run-initial.py "$root"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/ReplayGainCore.kt patches/qa-replaygain/ReplayGainCoreTest.kt -include-runtime -d "$tmp/replaygain-core.jar"
+java -jar "$tmp/replaygain-core.jar"
+kotlinc "$root"/app/src/main/java/app/remix/player/{ReplayGainCore,ReplayGainSink}.kt patches/qa-replaygain/{Common,UnstableApi,AudioSink,Id3,Vorbis,SinkHostTest}.kt -include-runtime -d "$tmp/replaygain-sink.jar"
+java -jar "$tmp/replaygain-sink.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/WhisperModelSpec.kt patches/qa-music-comparison/MusicComparisonTest.kt -include-runtime -d "$tmp/music-comparison.jar"
+java -jar "$tmp/music-comparison.jar"

@@ -8,10 +8,14 @@ def replace(old,new):
     assert s.count(old)==1,(old[:150],s.count(old))
     s=s.replace(old,new)
 replace('    private fun nowPlaying(){',r'''    private val waveCache=android.util.LruCache<String,FloatArray>(16)
+    private val waveDecodeGate=WaveDecodeGate()
     private val waveIo=java.util.concurrent.ThreadPoolExecutor(0,1,15L,java.util.concurrent.TimeUnit.SECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(1),java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
     private var waveJob:java.util.concurrent.Future<*>?=null
     private var waveKey:String?=null
     private var waveEpoch=0L
+    private var waveRetryUri:String?=null
+    private var waveFailures=0
+    private var waveRetryAt=0L
     private lateinit var quickEffectsRow:LinearLayout
     private val quickEffectButtons=linkedMapOf<Preset,Button>()
     private var quickEffectState:Preset?=null
@@ -53,18 +57,34 @@ replace('    private fun nowPlaying(){',r'''    private val waveCache=android.ut
         updateQuickEffects()
         if(!::seek.isInitialized)return
         val t=if(uiStarted&&screen=="Плеер"&&!MixerSession.active&&!stemBusy)current()else null
-        if(t==null){if(waveKey!=null)cancelWave();return}
-        if(waveKey==t.uri)return
-        cancelWave();waveKey=t.uri
+        if(t==null){waveDecodeGate.reset();waveRetryUri=null;waveFailures=0;waveRetryAt=0L;if(waveKey!=null)cancelWave();return}
+        if(waveRetryUri!=t.uri){waveRetryUri=t.uri;waveFailures=0;waveRetryAt=0L}
+        val p=controller?:return
+        if(waveKey==t.uri){
+            if(waveJob!=null&&p.playbackState==Player.STATE_BUFFERING){cancelWave();waveDecodeGate.reset()}
+            return
+        }
+        if(waveKey!=null)cancelWave()
         val bar=seek as WaveSeekBar
-        waveCache.get(t.uri)?.let{bar.setWaveform(it);return}
+        waveCache.get(t.uri)?.let{waveKey=t.uri;bar.setWaveform(it);return}
+        if(waveFailures>=2||android.os.SystemClock.elapsedRealtime()<waveRetryAt)return
+        val ready=p.currentMediaItem?.mediaId==t.uri&&p.playbackState==Player.STATE_READY
+        if(!waveDecodeGate.allow(t.uri,ready,p.playWhenReady,p.isPlaying,android.os.SystemClock.elapsedRealtime()))return
+        cancelWave();waveKey=t.uri
         val generation=waveEpoch;val uri=t.uri;val app=applicationContext
         waveJob=waveIo.submit{
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-            val result=runCatching{WaveReader.read(app,Uri.parse(uri))}.getOrNull()
+            fun stillVisible()=!isDestroyed&&generation==waveEpoch&&uiStarted&&screen=="Плеер"&&current()?.uri==uri&&!MixerSession.active&&!stemBusy
+            // Reuse the decoder's existing 250 ms preview callback, never cache partial arrays.
+            val result=runCatching{WaveReader.read(app,Uri.parse(uri)){values,ready->
+                if(!Thread.currentThread().isInterrupted)runOnUiThread{
+                    if(stillVisible())bar.setWaveformPreview(values,ready)
+                }
+            }}.getOrNull()
             if(!Thread.currentThread().isInterrupted)runOnUiThread{
-                if(!isDestroyed&&generation==waveEpoch&&uiStarted&&screen=="Плеер"&&current()?.uri==uri&&!MixerSession.active){
-                    if(result!=null){waveCache.put(uri,result);bar.setWaveform(result)}
+                if(stillVisible()){
+                    if(result!=null){waveCache.put(uri,result);bar.setWaveform(result);waveFailures=0;waveRetryAt=0L}
+                    else{waveFailures++;waveRetryAt=android.os.SystemClock.elapsedRealtime()+5000L;if(waveFailures<2){waveKey=null;waveDecodeGate.reset()}}
                     waveJob=null
                 }
             }
