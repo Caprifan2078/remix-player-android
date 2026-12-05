@@ -54,7 +54,8 @@ class WidgetStyleActivity:Activity(){
             ?:((info?.minWidth?:dp(180))/density).toInt()
         val height=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf{it>0}
             ?:((info?.minHeight?:dp(64))/density).toInt()
-        previewSize=WidgetPolicy.previewSize(width,height,info?.provider?.className==PulseMiniWidget::class.java.name)
+        val provider=info?.provider?.className
+        previewSize=WidgetPolicy.previewSize(width,height,provider==PulseMiniWidget::class.java.name,provider==PulseSpeedWidget::class.java.name)
         value=WidgetAppearanceStore.read(this,widgetId)
         if(savedInstanceState!=null)value=WidgetAppearance.parse(savedInstanceState.getInt("palette",value.palette),savedInstanceState.getString("format"),savedInstanceState.getBoolean("art",value.artwork),savedInstanceState.getBoolean("battery",value.battery))
         window.statusBarColor=0xff121019.toInt();window.navigationBarColor=0xff121019.toInt()

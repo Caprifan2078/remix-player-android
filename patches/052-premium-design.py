@@ -313,3 +313,9 @@ edit(p,'            visible(R.id.widget_seek_track,canSeek)','''            visi
             v.setTextViewText(R.id.widget_times,WidgetAppearance.timeLabel(s.positionMs,s.durationMs))
             v.setTextColor(R.id.widget_times,mutedColor)''')
 print("PASS: artwork-aware widget decoding, clean idle title and bounded Studio playback timestamps")
+
+# Align provider-specific preview with legacy launcher selection, and show coherent demo timing.
+p=src/'PulseWidget.kt'
+edit(p,'''val size=WidgetPolicy.size(width,options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,160))
+                val selected=if(mini)WidgetPolicy.Size.COMPACT else if(speedOnly&&size==WidgetPolicy.Size.STUDIO)WidgetPolicy.Size.MIX else size''','''val selected=WidgetPolicy.providerSize(width,options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,160),mini,speedOnly)''')
+edit(p,'State("preview","Midnight Drive","Remix Player",true,true,true,true,"Nightcore + Bass",1.35f,true,420,parts=BatteryComponents.Reading(left=91,right=82,case=43,split=true))','State("preview","Midnight Drive","Remix Player",true,true,true,true,"Nightcore + Bass",1.35f,true,420,parts=BatteryComponents.Reading(left=91,right=82,case=43,split=true),positionMs=84000L,durationMs=200000L)')

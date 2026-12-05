@@ -6,10 +6,15 @@ internal object WidgetPolicy {
         width>=230&&height>=160->Size.MIX
         else->Size.COMPACT
     }
+    /** Provider-specific cap shared by legacy rendering and the style preview. */
+    fun providerSize(width:Int,height:Int,mini:Boolean,speedOnly:Boolean):Size{
+        val available=size(width,height)
+        return if(mini)Size.COMPACT else if(speedOnly&&available==Size.STUDIO)Size.MIX else available
+    }
     /** Representative preview at the same layout tier as the current launcher slot. */
-    fun previewSize(width:Int,height:Int,mini:Boolean):Pair<Int,Int>{
+    fun previewSize(width:Int,height:Int,mini:Boolean,speedOnly:Boolean=false):Pair<Int,Int>{
         val w=width.coerceIn(120,280)
-        return when(if(mini)Size.COMPACT else size(width,height)){
+        return when(providerSize(width,height,mini,speedOnly)){
             Size.COMPACT->w to 64
             Size.MIX->w to 160
             Size.STUDIO->w to 208
