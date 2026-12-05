@@ -12,7 +12,7 @@ import java.net.UnknownHostException
 internal object ModelTransferRetry {
     class HttpFailure(val code:Int,val retryAfter:String?=null):IOException("HTTP $code")
     class Truncated:EOFException("Загрузка не завершена")
-    // Restrict recovery to HTTP response-body reads, never local file writes.
+    // Restrict recovery to HTTP response reads, never local file writes.
     internal fun <T> readNetwork(block:()->T):T {
         try{return block()}
         catch(e:EOFException){cancelled();throw Truncated().apply{initCause(e)}}

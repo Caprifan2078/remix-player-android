@@ -81,7 +81,7 @@ object WhisperDownload {
                 c.instanceFollowRedirects=false;c.connectTimeout=15000;c.readTimeout=20000
                 c.setRequestProperty("Accept-Encoding","identity")
                 if(offset>0)c.setRequestProperty("Range","bytes=$offset-")
-                val code=c.responseCode
+                val code=ModelTransferRetry.readNetwork{c.responseCode}
                 if(code in listOf(301,302,303,307,308)){
                     require(hop<5){"Слишком много перенаправлений"}
                     uri=redirect(uri,c.getHeaderField("Location")?:error("Нет адреса перенаправления"));continue
