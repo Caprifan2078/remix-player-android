@@ -78,3 +78,7 @@ java -jar "$tmp/catalogue-words.jar"
 # Compare the bounded long-transcript index with the exact preceding implementation.
 kotlinc "$root"/app/src/main/java/app/remix/player/{WhisperSegments,SubtitleCore,StemCore,AnalysisMono}.kt "$root/tests/WhisperSegmentsBeforeIndex.kt" "$root/tests/WhisperMergeIndexTest.kt" -include-runtime -d "$tmp/whisper-index.jar"
 java -jar "$tmp/whisper-index.jar"
+
+# Keep transcript reuse and translated-title language policy in the permanent host regression suite.
+kotlinc "$root"/app/src/main/java/app/remix/player/{LyricsMatch,AudioCore,WordLyrics,LyricDocument,LibraryLyricsPlan,TranscriptReuse}.kt patches/TranscriptReuseTest.kt -include-runtime -d "$tmp/transcript-reuse.jar"
+java -jar "$tmp/transcript-reuse.jar"
