@@ -1786,3 +1786,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patc
 
 # User preference: familiar player order, existing transport lifted without redesign.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patch-raise-transport.py'),str(root)],check=True)
+
+# Explicit library-wide catalogue review, preserving existing timing and player layout.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-batch-lyrics'/'patch-batch.py'),str(root)],check=True)

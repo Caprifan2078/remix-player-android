@@ -52,3 +52,8 @@ java -jar "$tmp/phone-memory.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/PlayerUiSafety.kt patches/qa-player-focus/PlayerFocusTest.kt -include-runtime -d "$tmp/player-focus.jar"
 java -jar "$tmp/player-focus.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{LyricsMatch,AudioCore,WordLyrics,LyricDocument,LibraryLyricsPlan}.kt patches/qa-batch-lyrics/LibraryLyricsPlanTest.kt -include-runtime -d "$tmp/library-lyrics-plan.jar"
+java -jar "$tmp/library-lyrics-plan.jar"
+kotlinc "$root"/app/src/main/java/app/remix/player/LyricsMatch.kt patches/qa-batch-lyrics/SearchFallbackTest.kt -include-runtime -d "$tmp/bilingual-manual-search.jar"
+java -jar "$tmp/bilingual-manual-search.jar"
