@@ -57,3 +57,8 @@ kotlinc "$root"/app/src/main/java/app/remix/player/{LyricsMatch,AudioCore,WordLy
 java -jar "$tmp/library-lyrics-plan.jar"
 kotlinc "$root"/app/src/main/java/app/remix/player/LyricsMatch.kt patches/qa-batch-lyrics/SearchFallbackTest.kt -include-runtime -d "$tmp/bilingual-manual-search.jar"
 java -jar "$tmp/bilingual-manual-search.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{LyricRetiming,LyricSync,LyricBlockTiming}.kt patches/qa-block-timing/BlockTest.kt -include-runtime -d "$tmp/block-timing.jar"
+java -jar "$tmp/block-timing.jar"
+kotlinc "$root"/app/src/main/java/app/remix/player/MusicPortal.kt patches/qa-block-timing/PortalTest.kt -include-runtime -d "$tmp/expanded-portal.jar"
+java -jar "$tmp/expanded-portal.jar"
