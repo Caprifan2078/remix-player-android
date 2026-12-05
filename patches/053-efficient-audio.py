@@ -1938,3 +1938,39 @@ edit(p,'''        })};r.addView(slider,weight());r.addView(btn("Solo"){gains.fil
         actions.addView(btn("Соло"){gains.fill(0f);gains[i]=1f;updatePreview(gains);render()}.apply{contentDescription="Только ${StemCore.names[i]}"},weight())
         actions.addView(btn(if(gains[i]>0)"Выключить" else "Включить"){gains[i]=if(gains[i]>0)0f else 1f;updatePreview(gains);render()}.apply{contentDescription="Включить или выключить ${StemCore.names[i]}"},weight())
         panel.addView(actions);body.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})}''')
+
+
+# QA154: separate Russian speech quality from the model's suitability for song comparison.
+# Tiny/Base/Small remain installable, but are explicitly draft-only for Russian speech.
+p=src/'WhisperModelSpec.kt'
+edit(p,'        val weakRussian get()=id in listOf("tiny","base-q5_1","base")',r'''        /** Draft-only Russian speech tier, based on QA153 literary WER and on-device RU smoke results. */
+        val weakRussian get()=id in listOf("tiny","base-q5_1","base","small-q5_1","small")''')
+edit(p,'"small-q5_1"->"3 ошибки из 7 слов короткого RU-теста."','"small-q5_1"->"3 ошибки из 7 слов короткого RU-теста. Только черновик."')
+edit(p,'"small"->"2 ошибки из 7 слов короткого RU-теста."','"small"->"2 ошибки из 7 слов короткого RU-теста. Только черновик."')
+edit(p,'"small-q5_1"->"Экономная Small · черновик сложной речи"','"small-q5_1"->"Экономная Small · черновик RU"')
+edit(p,'"small"->"Полная Small · черновик сложной речи"','"small"->"Полная Small · черновик RU"')
+edit(p,'''    fun musicOptions(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):List<Model> {
+        if(current !in models)return emptyList()
+        return musicComparisonOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
+            .filter{!it.weakRussian&&it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
+    }''',r'''    /** Song candidates are ranked by music evidence; Russian speech tier is unrelated. */
+    fun musicOptions(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):List<Model> {
+        if(current !in models)return emptyList()
+        return musicComparisonOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
+            .filter{it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
+    }''')
+p=src/'WhisperLocal.kt'
+edit(p,'require(available&&spec in WhisperModelSpec.models&&!spec.weakRussian)','require(available&&spec in WhisperModelSpec.models)')
+p=root/'tests/WhisperModel62Test.kt'
+edit(p,'    val smallQ=models.single{it.id=="small"}','')
+edit(p,'    val turbo=models.single{it.id=="large-v3-turbo-q5_0"}','''    val turbo=models.single{it.id=="large-v3-turbo-q5_0"}
+    check(models.filter{it.weakRussian}.map{it.id}==listOf("tiny","base-q5_1","base","small-q5_1","small"))''')
+edit(p,'check(WhisperModelSpec.qualityOptions(base,8L*1024*mib,false,8L*1024*mib).size==5)','check(WhisperModelSpec.qualityOptions(base,8L*1024*mib,false,8L*1024*mib).map{it.id}==listOf("large-v3-turbo-q5_0","medium-q5_0","large-v3-q5_0"))')
+edit(p,'check(WhisperModelSpec.qualityOptions(base,2L*1024*mib,false,8L*1024*mib).map{it.id}==listOf("small","small-q5_1"))','check(WhisperModelSpec.qualityOptions(base,2L*1024*mib,false,8L*1024*mib).isEmpty())')
+edit(p,'check(WhisperModelSpec.qualityOptions(base,2L*1024*mib,false,250*mib).map{it.id}==listOf("small-q5_1"))','check(WhisperModelSpec.qualityOptions(base,2L*1024*mib,false,250*mib).isEmpty())')
+edit(p,'check(WhisperModelSpec.qualityRetry(base,2L*1024*mib,false,8L*1024*mib)==smallQ)','check(WhisperModelSpec.qualityRetry(base,2L*1024*mib,false,8L*1024*mib)==null)')
+edit(p,'    check(WhisperModelSpec.recommend(8L*1024*mib,false,8L*1024*mib,null)==turbo)','''    check(WhisperModelSpec.recommend(8L*1024*mib,false,8L*1024*mib,null)==turbo)
+    check(WhisperModelSpec.recommendRussian(8L*1024*mib,false,8L*1024*mib,null)==turbo)
+    check(WhisperModelSpec.recommendRussian(2L*1024*mib,false,8L*1024*mib,null)==null)
+    check(WhisperModelSpec.recommendRussian(2700*mib,false,8L*1024*mib,null)?.id=="medium-q5_0")''')
+edit(p,'check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,false,Long.MAX_VALUE).size==5)','check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,false,Long.MAX_VALUE).map{it.id}==listOf("medium-q5_0","small-q5_1","large-v3-turbo-q5_0","large-v3-q5_0","small"))')
