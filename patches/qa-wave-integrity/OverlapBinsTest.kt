@@ -23,12 +23,42 @@ fun main(){
             for(i in 0 until 16){if(i in first..7)check(preview[i].isNaN())else check(preview[i]==.125f)}
             cases++
         }
-        // Partial overlap followed by new frames must also remain untrusted.
+        // Identical recent peaks remain valid; an older overlap outside bounded history does not.
         val partial=WaveBins(1_000_000,rate,16)
         feed(partial,0,rate/2);feed(partial,rate/4,rate-rate/4)
-        check(partial.finish()==null)
-        check(partial.preview()!!.first.withIndex().all{(i,x)->if(i in 4..7)x.isNaN() else x==.125f})
+        val unknownUntil=(rate/2-8192).coerceAtLeast(rate/4)
+        check((partial.finish()!=null)==(unknownUntil==rate/4))
+        val expectedUnknown=(4..7).filter{i->i.toLong()*rate/16<unknownUntil&&unknownUntil>rate/4}
+        check(partial.preview()!!.first.withIndex().all{(i,x)->if(i in expectedUnknown)x.isNaN() else x==.125f})
+        // A lower conflicting peak must not silently overwrite an earlier observation.
+        val lower=WaveBins(1_000_000,rate,16)
+        feed(lower,0,rate/2,true);feed(lower,rate/2-1,1);feed(lower,rate/2,rate-rate/2)
+        check(lower.finish()==null&&lower.preview()!!.first[7].isNaN())
+        cases++
         cases++
     }
-    println("PASS: $cases overlap cases, 48 complete controls, exact unaffected bins")
+    val random=kotlin.random.Random(133)
+    repeat(1000){case->
+        val rate=8000;val bins=160;val values=ShortArray(rate){random.nextInt(-32768,32768).toShort()}
+        val w=WaveBins(1_000_000,rate,bins);val expected=FloatArray(bins);val damaged=BooleanArray(bins)
+        for(i in values.indices)expected[i/50]=maxOf(expected[i/50],kotlin.math.abs(values[i].toInt())/32768f)
+        var end=0;var prior=0
+        while(end<rate){
+            val start=if(end==0)0 else maxOf(prior,end-random.nextInt(0,512))
+            val next=minOf(rate,end+random.nextInt(1,768))
+            val corrupt=if(case%2==1&&start<end)random.nextInt(start,end)else -1
+            val b=ByteBuffer.allocate((next-start)*2).order(ByteOrder.nativeOrder())
+            for(i in start until next){
+                val value=if(i==corrupt){damaged[i/50]=true;if(values[i].toInt()==0)1.toShort()else 0.toShort()}else values[i]
+                b.putShort(value)
+            }
+            b.flip();w.add(b,1,false,start*125L);check(!b.hasRemaining());prior=start;end=next
+        }
+        val finished=w.finish()
+        if(damaged.none{it})check(finished!!.contentEquals(expected))else check(finished==null)
+        val preview=w.preview()!!.first
+        for(i in expected.indices)if(damaged[i])check(preview[i].isNaN())else check(preview[i]==expected[i])
+    }
+    println("PASS: 1000 independent per-frame reference cases with monotone overlapping chunks and exact peak conflicts")
+    println("PASS: $cases overlap cases, 48 complete controls plus identical overlap and lower-conflict controls, exact unaffected bins")
 }

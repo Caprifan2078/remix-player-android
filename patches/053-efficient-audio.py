@@ -1755,3 +1755,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-ui-cache'/'pat
 
 # Preserve ordinary rows in mixed timestamped lyrics.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-mixed-lyrics'/'patch-mixed.py'),str(root)],check=True)
+
+# Prove identical overlapping peaks instead of rejecting all repeated timestamps.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-integrity'/'prove-overlap.py'),str(root)],check=True)
