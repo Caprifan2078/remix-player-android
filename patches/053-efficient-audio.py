@@ -1761,3 +1761,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-integrity'/'pr
 
 # Require a recent audible intro before initial crossfade promotion.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-audible-handoff'/'patch-initial.py'),str(root)],check=True)
+
+# Invalidate queued/displayed partial waveform on mid-decode source replacement.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-ui-cache'/'patch-preview.py'),str(root)],check=True)

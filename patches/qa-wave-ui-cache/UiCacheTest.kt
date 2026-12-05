@@ -38,6 +38,23 @@ fun main(){
         a.close();r.modified=3;a.open();a.close();a.drain();check(a.peaks()==null);check(WaveReader.reads==4)
         show(.3f);check(WaveReader.reads==5)
         a.close();r.modified=4;a.open();a.tick();a.drain();check(a.peaks()?.firstOrNull()==.4f);check(WaveReader.reads==6)
+        // Run both queued and already-displayed previews, with a completed, partial or failed decode.
+        for(displayed in listOf(false,true))for(mode in 0..2){
+            a.close();r.modified=100+mode.toLong()+if(displayed)10 else 0
+            WaveReader.emitPreview=true;WaveReader.incomplete=mode==1;WaveReader.fail=mode==2
+            WaveReader.onRead={
+                if(displayed){a.drainUi();check(a.peaks()!=null){"Preview must be visible before replacement"}}
+                r.modified+=50
+            }
+            a.open();a.drain()
+            check(a.peaks()==null){"Stale preview after replacement: displayed=$displayed mode=$mode"}
+        }
+        // A genuine incomplete read with unchanged identity must retain its useful preview.
+        a.close();r.modified=300;WaveReader.onRead=null;WaveReader.fail=false;WaveReader.incomplete=true
+        a.open();a.drain();check(a.peaks()?.firstOrNull()==.9f){"Unchanged partial waveform discarded"}
+        a.close();r.modified=301;WaveReader.incomplete=false;WaveReader.fail=false;WaveReader.emitPreview=false
+        show(.9f)
+        println("PASS: six stale preview order/outcome combinations; unchanged partial and fresh recovery controls")
         println("PASS: same URI replacement, validated disk reuse, missing metadata, 64 idle ticks, cancel/reopen, queued work and worker-only metadata")
     }finally{dir.deleteRecursively()}
 }

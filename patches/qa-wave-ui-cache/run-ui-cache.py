@@ -28,7 +28,8 @@ class ActualWaveUi(val applicationContext:Context){
     private fun updateTransportLayout(){}
     private val uiTasks=java.util.ArrayDeque<()->Unit>()
     private fun runOnUiThread(task:()->Unit){uiTasks.add(task)}
-    fun drain(){waveIo.drain();while(uiTasks.isNotEmpty())uiTasks.removeFirst()()}
+    fun drainUi(){while(uiTasks.isNotEmpty())uiTasks.removeFirst()()}
+    fun drain(){waveIo.drain();drainUi()}
     fun open(){screen="Плеер";syncWave()}
     fun close(){screen="Музыка";syncWave()}
     fun tick(){syncWave()}
