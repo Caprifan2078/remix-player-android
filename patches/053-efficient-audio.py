@@ -1779,3 +1779,7 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-phone-recovery'/'pa
 import shutil
 shutil.copyfile(Path(__file__).parent/'qa-phone-recovery'/'SubtitlePreparation.kt',root/'app/src/main/java/app/remix/player/SubtitlePreparation.kt')
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-phone-recovery'/'patch-layout.py'),str(root)],check=True)
+
+# Primary transport follows metadata, with a separate non-overlapping library scroll rail.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patch-player-focus.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patch-rail.py'),str(root)],check=True)

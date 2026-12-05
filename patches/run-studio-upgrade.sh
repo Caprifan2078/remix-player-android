@@ -49,3 +49,6 @@ java -jar "$tmp/phone-recovery.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/{SubtitlePreparation,SubtitleModelPolicy,WhisperModelSpec}.kt patches/qa-phone-recovery/SubtitlePreparationTest.kt -include-runtime -d "$tmp/phone-memory.jar"
 java -jar "$tmp/phone-memory.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/PlayerUiSafety.kt patches/qa-player-focus/PlayerFocusTest.kt -include-runtime -d "$tmp/player-focus.jar"
+java -jar "$tmp/player-focus.jar"
