@@ -117,6 +117,28 @@ class StudioAcceptanceTest {
         }finally{ids.forEach{WidgetAppearanceStore.remove(c,it)}}
         assertEquals(WidgetAppearance.Config(),WidgetAppearanceStore.read(c,ids[0]))
     }
+    @Test fun widgetPreviewAndDedicatedFormatsKeepTheirSize(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val density=c.resources.displayMetrics.density
+            fun dp(v:Int)=(v*density+.5f).toInt()
+            for((width,height) in listOf(160 to 64,180 to 64,230 to 160,280 to 208,360 to 240)){
+                for(mini in listOf(false,true)){
+                    val (w,h)=WidgetPolicy.previewSize(width,height,mini)
+                    assertEquals(if(mini)WidgetPolicy.Size.COMPACT else WidgetPolicy.size(width,height),WidgetPolicy.size(w,h))
+                    val config=WidgetAppearance.Config(format=WidgetAppearance.Format.COVER)
+                    val v=PulseWidget.previewAppearance(c,config,w,h).apply(c,android.widget.FrameLayout(c))
+                    val art=v.findViewById<android.view.View>(R.id.widget_art)
+                    if(h>=160)assertEquals(dp(if(h>=208)80 else 60),art.layoutParams.width)
+                    assertEquals(if(h>=160)android.view.View.VISIBLE else android.view.View.GONE,art.visibility)
+                    val battery=PulseWidget.testAppearance(c,w,h,WidgetAppearance.Config(format=WidgetAppearance.Format.BATTERY)).apply(c,android.widget.FrameLayout(c))
+                    val row=battery.findViewById<android.view.View>(R.id.widget_output_row)
+                    assertEquals(if(h>=160)android.view.View.VISIBLE else android.view.View.GONE,row.visibility)
+                    if(h>=160)assertEquals(dp(if(h>=208)42 else 24),row.layoutParams.height)
+                }
+            }
+        }
+    }
     @Test fun expandedWidgetLargeFontPreservesAccessibleMetadata(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{

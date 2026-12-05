@@ -115,7 +115,7 @@ edit(p,'        fun refresh(context:Context){SystemMediaControls.refreshAttached
             if(id in widgetIds(context,manager)){render(context,manager,id);requestCover(context)}
         }
         fun installedWidgets(context:Context):List<Int> = widgetIds(context,AppWidgetManager.getInstance(context))
-        internal fun previewAppearance(context:Context,config:WidgetAppearance.Config):RemoteViews=build(context,State("preview","Midnight Drive","Remix Player",true,true,true,true,"Nightcore + Bass",1.35f,true,420,parts=BatteryComponents.Reading(left=91,right=82,case=43,split=true)),WidgetPolicy.Size.STUDIO,true,config)
+        internal fun previewAppearance(context:Context,config:WidgetAppearance.Config,width:Int,height:Int):RemoteViews=build(context,State("preview","Midnight Drive","Remix Player",true,true,true,true,"Nightcore + Bass",1.35f,true,420,parts=BatteryComponents.Reading(left=91,right=82,case=43,split=true)),WidgetPolicy.size(width,height),width>=180,config)
         internal fun testAppearance(context:Context,width:Int,height:Int,config:WidgetAppearance.Config):RemoteViews=build(context,State("qa-track","QA Track","QA Artist",true,true,true,true,"Nightcore + Bass",1.35f,true,420,parts=BatteryComponents.Reading(left=91,right=82,case=43,split=true)),WidgetPolicy.size(width,height),width>=180,config)''')
 s=p.read_text()
 start=s.index('        private fun render(context:Context,manager:AppWidgetManager,id:Int){')
@@ -136,8 +136,8 @@ p.write_text(s[:start]+segment+s[end:])
 edit(p,'private fun build(context:Context,s:State,size:WidgetPolicy.Size,compactTransport:Boolean=true):RemoteViews{','private fun build(context:Context,s:State,size:WidgetPolicy.Size,compactTransport:Boolean=true,config:WidgetAppearance.Config=WidgetAppearance.Config()):RemoteViews{')
 edit(p,'            val studio=size==WidgetPolicy.Size.STUDIO','            val studio=size==WidgetPolicy.Size.STUDIO\n            val rows=WidgetAppearance.rows(config,expanded,studio)\n            val colors=WidgetAppearance.palettes[config.palette]\n            val accentColor=android.graphics.Color.parseColor(colors.accent)\n            val textColor=android.graphics.Color.parseColor(colors.text)\n            val mutedColor=android.graphics.Color.parseColor(colors.muted)\n            val baseColor=android.graphics.Color.parseColor(colors.base)\n            val backgrounds=intArrayOf(R.drawable.widget_theme_0,R.drawable.widget_theme_1,R.drawable.widget_theme_2,R.drawable.widget_theme_3,R.drawable.widget_theme_4,R.drawable.widget_theme_5)\n            val chips=intArrayOf(R.drawable.widget_chip_0,R.drawable.widget_chip_1,R.drawable.widget_chip_2,R.drawable.widget_chip_3,R.drawable.widget_chip_4,R.drawable.widget_chip_5)\n            val active=intArrayOf(R.drawable.widget_active_0,R.drawable.widget_active_1,R.drawable.widget_active_2,R.drawable.widget_active_3,R.drawable.widget_active_4,R.drawable.widget_active_5)')
 edit(p,'val v=RemoteViews(context.packageName,if(expanded)R.layout.pulse_widget_expanded else R.layout.pulse_widget)',r'''val layout=if(!expanded)R.layout.pulse_widget else when(config.format){
-                WidgetAppearance.Format.COVER->R.layout.pulse_widget_cover
-                WidgetAppearance.Format.BATTERY->R.layout.pulse_widget_battery
+                WidgetAppearance.Format.COVER->if(studio)R.layout.pulse_widget_cover else R.layout.pulse_widget_expanded
+                WidgetAppearance.Format.BATTERY->if(studio)R.layout.pulse_widget_battery else R.layout.pulse_widget_expanded
                 WidgetAppearance.Format.EFFECTS->R.layout.pulse_widget_effects
                 else->R.layout.pulse_widget_expanded
             }
@@ -206,7 +206,7 @@ for file in (res/'layout').glob('*pulse_widget*.xml'):
     idx=list(layout).index(parts)
     layout.remove(parts)
     outrow=ET.Element('FrameLayout')
-    setv(outrow,id='@+id/widget_output_row',layout_width='match_parent',layout_height='24dp',visibility='gone')
+    setv(outrow,id='@+id/widget_output_row',layout_width='match_parent',layout_height='42dp' if file.name=='pulse_widget_battery.xml' else '24dp',visibility='gone')
     setv(output,layout_width='match_parent',layout_height='match_parent',layout_marginEnd='0dp',background='@android:color/transparent',gravity='center',drawablePadding='4dp')
     setv(parts,layout_width='match_parent',layout_height='match_parent')
     outrow.append(output);outrow.append(parts);layout.insert(idx,outrow)
@@ -234,9 +234,11 @@ for file in (res/'layout').glob('*pulse_widget*.xml'):
         setv(right[0],layout_height='0dp',layout_weight='1',gravity='center_vertical')
         setv(right[1],layout_height='40dp')
         for child in right[1]:setv(child,layout_height='40dp',padding='8dp')
-        setv(find(layout,'widget_art'),layout_width='60dp',layout_height='60dp')
-        setv(find(layout,'widget_title'),textSize='14sp',maxLines='1')
-        setv(find(layout,'widget_artist'),textSize='11sp')
+        cover_mode=file.name=='pulse_widget_cover.xml'
+        art_size='80dp' if cover_mode else '60dp'
+        setv(find(layout,'widget_art'),layout_width=art_size,layout_height=art_size)
+        setv(find(layout,'widget_title'),textSize='16sp' if cover_mode else '14sp',maxLines='1')
+        setv(find(layout,'widget_artist'),textSize='12sp' if cover_mode else '11sp')
     for n,label,desc in [('widget_speed80','Slow+Rev','Slowed + Reverb'),('widget_speed100','Original','Оригинал'),('widget_speed125','Fast+Bass','Sped Up + Bass'),('widget_speed150','Night+Bass','Nightcore + Bass')]:
         setv(find(layout,n),text=label,contentDescription=desc,textSize='10sp')
     ET.indent(layout,space='  ');tree.write(file,encoding='utf-8',xml_declaration=True)
