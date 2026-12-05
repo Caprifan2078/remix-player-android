@@ -23,6 +23,7 @@ adb logcat -c
 status=0
 scope="${REMIX_MODEL_SCOPE:-full}"
 [[ "$scope" == full || "$scope" == weak ]] || exit 2
+python3 model-qa/verify_benchmark.py --selftest
 if [[ "$scope" == full ]]; then
 for test in actualFourStemDemucs actualSixStemDemucs actualAstClassifier actualWhisperTinySpeech; do
   log="model-results/$test.txt"
