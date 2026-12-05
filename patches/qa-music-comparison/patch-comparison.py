@@ -45,18 +45,21 @@ edit(p,'Сравните вокал и оригинальный микс. Вре
 print('PASS: explicit comparison includes resource-fit alternatives; honest music evidence; auto choice unchanged')
 
 
-# Match the explicit comparison assertion, allowing formatting differences.
-# Do not remove any test or silently accept unknown model membership.
+
+# Both the early narrow and expanded test contracts occur in the overlay chain.
+# Keep the assertion and reject unrecognized model membership.
 import re
+def fix(s):
+    rules=[('turbo', [('large-v3-q5_0',),('medium-q5_0','large-v3-q5_0','small','small-q5_1')], ('medium-q5_0','small-q5_1','large-v3-q5_0','small')),('models.last()', [(),('large-v3-turbo-q5_0','medium-q5_0','small','small-q5_1')], ('medium-q5_0','small-q5_1','large-v3-turbo-q5_0','small'))]
+    for arg,old,new in rules:
+        call=r'WhisperModelSpec\s*\.\s*musicOptions\s*\(\s*'+re.escape(arg)+r'\s*,\s*Long\s*\.\s*MAX_VALUE\s*,\s*false\s*,\s*Long\s*\.\s*MAX_VALUE\s*\)'
+        pattern=r'('+call+r')(?:\s*\.\s*map\s*\{\s*it\s*\.\s*id\s*\}\s*==\s*(?:listOf\s*\(\s*((?:"[a-z0-9_\-]+"\s*,?\s*)*)\)|emptyList\s*\(\s*\))|\s*\.\s*isEmpty\s*\(\s*\))'
+        def replace(m):
+            previous=tuple(re.findall(r'"([a-z0-9_\-]+)"',m.group(2) or ''))
+            assert previous in old or previous==new,(arg,previous)
+            return m.group(1)+'.map{it.id}==listOf('+','.join('"'+x+'"' for x in new)+')'
+        s,count=re.subn(pattern,replace,s)
+        assert count==1,(arg,count)
+    return s
 p=Path(sys.argv[1])/'tests/WhisperModel62Test.kt'
-s=p.read_text()
-for arg,expected in [('turbo',['medium-q5_0','small-q5_1','large-v3-q5_0','small']),('models.last()',['medium-q5_0','small-q5_1','large-v3-turbo-q5_0','small'])]:
-    call=r'WhisperModelSpec\s*\.\s*musicOptions\s*\(\s*'+re.escape(arg)+r'\s*,\s*Long\s*\.\s*MAX_VALUE\s*,\s*false\s*,\s*Long\s*\.\s*MAX_VALUE\s*\)\s*\.\s*map\s*\{\s*it\s*\.\s*id\s*\}\s*==\s*listOf\s*\('
-    pattern=r'('+call+r')((?:\s*"[a-z0-9_\-]+"\s*,?)+)(\s*\))'
-    def replace(m):
-        previous=re.findall(r'"([a-z0-9_\-]+)"',m.group(2))
-        assert sorted(previous)==sorted(expected),(arg,previous)
-        return m.group(1)+','.join('"'+x+'"' for x in expected)+m.group(3)
-    s,count=re.subn(pattern,replace,s)
-    assert count==1,(p,arg,count)
-p.write_text(s)
+s=p.read_text();p.write_text(fix(s))
