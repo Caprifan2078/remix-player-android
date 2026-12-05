@@ -234,7 +234,8 @@ class StudioAcceptanceTest {
     @Test fun waveformFallbackIsVisibleAndTracksPosition(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{
-            val view=WaveSeekBar(c);view.max=1000;view.progress=500
+            val palette=AppPalette.default
+            val view=WaveSeekBar(c,palette);view.max=1000;view.progress=500
             val density=c.resources.displayMetrics.density
             val width=(300*density).toInt();val height=(48*density).toInt()
             view.measure(android.view.View.MeasureSpec.makeMeasureSpec(width,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(height,android.view.View.MeasureSpec.EXACTLY))
@@ -243,16 +244,16 @@ class StudioAcceptanceTest {
             val canvas=android.graphics.Canvas(bitmap)
             val left=view.paddingLeft;val right=width-view.paddingRight;val middle=(left+right)/2;val y=(view.paddingTop+height-view.paddingBottom)/2
             try{
-                canvas.drawColor(0xff101019.toInt());view.draw(canvas)
-                assertEquals("Fallback played track",0xffc0b0ff.toInt(),bitmap.getPixel((left+middle)/2,y))
-                assertEquals("Fallback remaining track",0xff70677e.toInt(),bitmap.getPixel((middle+right)/2,y))
-                assertEquals("Fallback playhead",0xffe8dfff.toInt(),bitmap.getPixel(middle,y))
-                view.setWaveform(FloatArray(160){.5f});canvas.drawColor(0xff101019.toInt());view.draw(canvas)
-                assertEquals("Waveform playhead",0xffe8dfff.toInt(),bitmap.getPixel(middle,y))
-                view.progress=250;canvas.drawColor(0xff101019.toInt());view.draw(canvas)
-                assertEquals("Updated playhead",0xffe8dfff.toInt(),bitmap.getPixel(left+(right-left)/4,y))
-                view.setWaveform(null);view.progress=750;canvas.drawColor(0xff101019.toInt());view.draw(canvas)
-                assertEquals("Fallback after clearing waveform",0xffe8dfff.toInt(),bitmap.getPixel(left+(right-left)*3/4,y))
+                canvas.drawColor(palette.bg);view.draw(canvas)
+                assertEquals("Fallback played track",palette.accent,bitmap.getPixel((left+middle)/2,y))
+                assertEquals("Fallback remaining track",palette.future,bitmap.getPixel((middle+right)/2,y))
+                assertEquals("Fallback playhead",palette.accent,bitmap.getPixel(middle,y))
+                view.setWaveform(FloatArray(160){.5f});canvas.drawColor(palette.bg);view.draw(canvas)
+                assertEquals("Waveform playhead",palette.accent,bitmap.getPixel(middle,y))
+                view.progress=250;canvas.drawColor(palette.bg);view.draw(canvas)
+                assertEquals("Updated playhead",palette.accent,bitmap.getPixel(left+(right-left)/4,y))
+                view.setWaveform(null);view.progress=750;canvas.drawColor(palette.bg);view.draw(canvas)
+                assertEquals("Fallback after clearing waveform",palette.accent,bitmap.getPixel(left+(right-left)*3/4,y))
             }finally{bitmap.recycle()}
         }
     }
