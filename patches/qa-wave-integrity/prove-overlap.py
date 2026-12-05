@@ -31,11 +31,30 @@ s=s[:a]+'''            // A gap starts a new contiguous history; older repeats a
                 val scratch=shorts?:ShortArray(8192).also{shorts=it}
                 shortView!!.get(scratch,0,samples)
                 var k=0
-                for(f in 0 until n){
-                    var value=0
-                    repeat(channels){val v=abs(scratch[k++].toInt());if(v>value)value=v}
-                    val normalized=value/32768f
-                    if(accept(frame+f,normalized,index)&&normalized>peak)peak=normalized
+                if(frame>=end){
+                    // New contiguous frames need no overlap comparison. Keep the same
+                    // exact normalized history and reduce peak only once per chunk.
+                    var highest=0
+                    var slot=frame.toInt() and (recent.size-1)
+                    for(f in 0 until n){
+                        var value=0
+                        when(channels){
+                            1->value=abs(scratch[k++].toInt())
+                            2->value=maxOf(abs(scratch[k++].toInt()),abs(scratch[k++].toInt()))
+                            else->repeat(channels){val v=abs(scratch[k++].toInt());if(v>value)value=v}
+                        }
+                        recent[slot]=value/32768f
+                        slot=(slot+1) and (recent.size-1)
+                        if(value>highest)highest=value
+                    }
+                    peak=maxOf(peak,highest/32768f)
+                }else{
+                    for(f in 0 until n){
+                        var value=0
+                        repeat(channels){val v=abs(scratch[k++].toInt());if(v>value)value=v}
+                        val normalized=value/32768f
+                        if(accept(frame+f,normalized,index)&&normalized>peak)peak=normalized
+                    }
                 }
             }
 '''+s[b:]
