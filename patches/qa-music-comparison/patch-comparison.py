@@ -13,11 +13,12 @@ edit(p,'''    // Candidate order from speech evidence and resource cost, not a s
         val rank=order.indexOf(current.id)
         return russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
             .filter{!it.weakRussian&&order.indexOf(it.id)<rank&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
-    }''','''    // Explicit temporary comparison: model size does not establish accuracy on songs.
-    // Keep the original resource and Russian speech gates, without changing auto selection.
+    }''','''    // QA87 song comparison: measured candidates first by edits on the same corpus;
+    // unmeasured candidates follow in previous relative order. No auto selection change.
+    private val musicComparisonOrder=listOf("medium-q5_0","small-q5_1","large-v3-turbo-q5_0","large-v3-q5_0","small")
     fun musicOptions(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):List<Model> {
         if(current !in models)return emptyList()
-        return russianOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
+        return musicComparisonOrder.mapNotNull{id->models.firstOrNull{it.id==id}}
             .filter{!it.weakRussian&&it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}
     }''')
 edit(p,'        val description get()=when(id){','''        /** QA87 diagnostic, run 47472043517: four licensed songs, three speeds,
@@ -40,5 +41,5 @@ edit(p,'''        val actions=options.mapIndexed{index,spec->
 edit(p,'spec.russianAdvice+" (синтетическая речь, не пение).\\n"+reason(state)','spec.russianAdvice+"\\n"+spec.musicAdvice+"\\n"+reason(state)')
 edit(p,'(прошла базовый тест речи; пение не проверено)','(прошла базовый тест русской речи; русский вокал не измерен)')
 edit(p,'sheet(spec.title,spec.russianAdvice+"\\nВременная загрузка: "','sheet(spec.title,spec.russianAdvice+"\\n"+spec.musicAdvice+"\\nВременная загрузка: "')
-edit(p,'Сравните вокал и оригинальный микс. Временные модели не заменяют установленную. Точность пения пока не подтверждена.','Сравните разные модели, вокал и оригинальный микс. Размер модели не гарантирует точность. Временные модели не заменяют установленную. Проверяйте полученный текст.')
+edit(p,'Сравните вокал и оригинальный микс. Временные модели не заменяют установленную. Точность пения пока не подтверждена.','Сначала альтернативы с результатами одного теста песен QA87 (EN/FR/DE/ES), по числу ошибок; затем модели без сопоставимого теста. Это порядок сравнения, не прогноз качества русского вокала. Сравните вокал и оригинальный микс. Временные модели не заменяют установленную.')
 print('PASS: explicit comparison includes resource-fit alternatives; honest music evidence; auto choice unchanged')
