@@ -35,3 +35,8 @@ kotlinc "$root"/app/src/main/java/app/remix/player/WaveBins.kt patches/qa-wave-i
 java -jar "$tmp/wave-overlap.jar"
 
 python3 patches/qa-audible-handoff/run-initial.py "$root"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/ReplayGainCore.kt patches/qa-replaygain/ReplayGainCoreTest.kt -include-runtime -d "$tmp/replaygain-core.jar"
+java -jar "$tmp/replaygain-core.jar"
+kotlinc "$root"/app/src/main/java/app/remix/player/{ReplayGainCore,ReplayGainSink}.kt patches/qa-replaygain/{Common,UnstableApi,AudioSink,Id3,Vorbis,SinkHostTest}.kt -include-runtime -d "$tmp/replaygain-sink.jar"
+java -jar "$tmp/replaygain-sink.jar"

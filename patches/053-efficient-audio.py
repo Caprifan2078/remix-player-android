@@ -1764,3 +1764,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-audible-handoff'/'p
 
 # Invalidate queued/displayed partial waveform on mid-decode source replacement.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-ui-cache'/'patch-preview.py'),str(root)],check=True)
+
+# ReplayGain is bound to the decoded output format of each player, before transport gain.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-replaygain'/'patch-replaygain.py'),str(root)],check=True)
