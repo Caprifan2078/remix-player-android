@@ -548,6 +548,8 @@ jobs:
           java -jar "$tmp/work-progress.jar"
           kotlinc patches/LyricsMatch.kt patches/TranscriptReuse.kt patches/TranscriptReuseTest.kt -include-runtime -d "$tmp/transcript-reuse.jar"
           java -jar "$tmp/transcript-reuse.jar"
+          kotlinc patches/LyricsMatch.kt patches/TranscriptReuse.kt patches/qa-lyric-language/LanguageTest.kt -include-runtime -d "$tmp/lyric-language.jar"
+          java -jar "$tmp/lyric-language.jar"
       - name: Widget appearance and contrast regression
         run: |
           tmp=$(mktemp -d)
