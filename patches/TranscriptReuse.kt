@@ -63,7 +63,15 @@ internal class TranscriptReuse {
             // Conflicting language evidence must not force the original language.
             if(!known.isNullOrEmpty())return if(en)"auto" else LyricsMatch.referenceLanguage(known)
             if(en)return "en"
-            return if(ru||title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
+            var letters=0;var cyrillic=0
+            for(ch in normalized)if(ch.isLetter()){
+                letters++
+                if(ch in 'А'..'я'||ch=='Ё'||ch=='ё')cyrillic++
+            }
+            // One Cyrillic character in an otherwise Latin title is not reliable language evidence.
+            // Short, fully Cyrillic titles such as "Я" remain valid Russian hints.
+            val russianTitle=letters>0&&(cyrillic==letters||cyrillic>=3&&cyrillic*100L>=letters*60L)
+            return if(ru||russianTitle)"ru" else "auto"
         }
     }
 }
