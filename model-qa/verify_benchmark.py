@@ -66,7 +66,7 @@ def verify(data, model, language="en"):
     transcript=data.get("transcript")
     if not isinstance(transcript,str) or not transcript.strip():
         raise ValueError("Empty transcript")
-    actual=re.findall(r"[^\\W\\d_]+",transcript.lower(),re.UNICODE)
+    actual=re.findall(r"[^\W\d_]+",transcript.lower(),re.UNICODE)
     errors=distance(expected,actual)
     wer=data.get("wer")
     if data["edits"]!=errors or type(wer) not in (int,float) or not math.isfinite(wer) or abs(wer-errors/len(expected))>1e-8:
