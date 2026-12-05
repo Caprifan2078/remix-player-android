@@ -24,9 +24,9 @@ edit(p,'''        names.addView(label(t.title,23,Color.WHITE,true).apply{maxLine
 edit(p,'''            val target=PlayerUiSafety.playerArtworkSide(side,viewport,reserved,dp(100).coerceAtLeast(1))''','''            // Leave room beneath controls, not another gap between controls and the song.
             // Small/large-font screens retain the existing minimum-artwork scroll fallback.
             val target=PlayerUiSafety.playerArtworkSide(side,viewport,reserved+dp(40),dp(100).coerceAtLeast(1))''')
-# Fix obsolete expectations in the original host suite, not recognition thresholds.
+# Sole owner of these two host assertions; match the explicit QA87 comparison order.
 p=root/'tests/WhisperModel62Test.kt'
 edit(p,'''    check(WhisperModelSpec.musicOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE).map{it.id}==listOf("large-v3-q5_0"))
-    check(WhisperModelSpec.musicOptions(models.last(),Long.MAX_VALUE,false,Long.MAX_VALUE).isEmpty())''','''    check(WhisperModelSpec.musicOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE).map{it.id}==listOf("medium-q5_0","large-v3-q5_0","small","small-q5_1"))
-    check(WhisperModelSpec.musicOptions(models.last(),Long.MAX_VALUE,false,Long.MAX_VALUE).map{it.id}==listOf("large-v3-turbo-q5_0","medium-q5_0","small","small-q5_1"))''')
+    check(WhisperModelSpec.musicOptions(models.last(),Long.MAX_VALUE,false,Long.MAX_VALUE).isEmpty())''','''    check(WhisperModelSpec.musicOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE).map{it.id}==listOf("medium-q5_0","small-q5_1","large-v3-q5_0","small"))
+    check(WhisperModelSpec.musicOptions(models.last(),Long.MAX_VALUE,false,Long.MAX_VALUE).map{it.id}==listOf("medium-q5_0","small-q5_1","large-v3-turbo-q5_0","small"))''')
 print('PASS: original control order, raised transport, unchanged model policy')
