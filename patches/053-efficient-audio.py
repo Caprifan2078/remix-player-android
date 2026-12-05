@@ -1890,3 +1890,43 @@ fun main(){
     println("PASS: 1000 randomized window sets and 11700 repetitive segments, identical boundaries, text and word timing")
 }
 ''')
+
+# Respect cancellation during all final transcript processing phases.
+p=src/'WhisperSegments.kt'
+edit(p,'    private val soundCues=', '    private fun checkCancelled(){check(!Thread.currentThread().isInterrupted){"Whisper transcription cancelled"}}\n    private val soundCues=')
+edit(p,'        require(offsetMs in 0..900000','        checkCancelled()\n        require(offsetMs in 0..900000')
+edit(p,'mapNotNull{line->val p=line.split','mapNotNull{line->checkCancelled();val p=line.split')
+edit(p,'        require(windows.size<=50','        checkCancelled()\n        require(windows.size<=50')
+edit(p,'w.segments.map{s->val mid=','w.segments.map{s->checkCancelled();val mid=')
+edit(p,'            check(!Thread.currentThread().isInterrupted)\n            val duplicates=','            checkCancelled()\n            val duplicates=')
+edit(p,'        for((i,c) in ordered.withIndex()){','        for((i,c) in ordered.withIndex()){\n            checkCancelled()')
+edit(p,'        return result.map{it.segment}.sortedBy{it.startMs}','        return result.map{it.segment}.sortedBy{it.startMs}.also{checkCancelled()}')
+edit(p,'fun lrc(segments:List<Segment>):String { val ordered=','fun lrc(segments:List<Segment>):String { checkCancelled();val ordered=')
+edit(p,'return ordered.mapIndexed{index,seg->val matches=','return ordered.mapIndexed{index,seg->checkCancelled();val matches=')
+edit(p,'}.joinToString("\\n") }','}.joinToString("\\n").also{checkCancelled()} }')
+p=root/'tests/WhisperMergeIndexTest.kt'
+edit(p,'fun main(){','fun main(){\n    cancellationTests()')
+with p.open('a') as f:
+    f.write(r'''
+private fun interrupted(label:String, action:()->Unit){
+    Thread.currentThread().interrupt()
+    try {
+        check(runCatching(action).exceptionOrNull() is IllegalStateException){"$label: ignored cancellation"}
+        check(Thread.currentThread().isInterrupted){"$label: consumed cancellation"}
+    } finally {Thread.interrupted()}
+}
+private fun cancellationTests(){
+    val segment=WhisperSegments.Segment(0,1000,"Война и мир",listOf(0,300,600))
+    val window=WhisperSegments.Window(0,1000,listOf(segment))
+    interrupted("parse") {WhisperSegments.parse("0\t100\tВойна и мир\t0,30,60",0,1000)}
+    interrupted("merge empty") {WhisperSegments.merge(emptyList())}
+    interrupted("merge populated") {WhisperSegments.merge(listOf(window))}
+    interrupted("lrc") {WhisperSegments.lrc(listOf(segment))}
+    interrupted("lrc empty") {WhisperSegments.lrc(emptyList())}
+    val parsed=WhisperSegments.parse("0\t100\tВойна и мир\t0,30,60",0,1000)
+    check(parsed==listOf(segment))
+    check(WhisperSegments.merge(listOf(window))==parsed)
+    check(WhisperSegments.lrc(parsed)=="[00:00.000]<00:00.000>Война <00:00.300>и <00:00.600>мир")
+    println("PASS: cancellation at five entry paths, unchanged interrupt flag and clean retry")
+}
+''')
