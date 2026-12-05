@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -uo pipefail
 status=0
-bash patches/startup-smoke.sh "$2" || status=1
-# Run interactive accessibility audit while the empty library is actually foregrounded.
-python3 patches/startup-ui.py smoke-output/ui.xml || status=1
-python3 patches/check-transport-ui.py smoke-output/ui.xml | tee smoke-output/accessibility.log || status=1
+# Startup already captures a fresh library hierarchy after Home -> relaunch.
+# Audit that foreground snapshot; a third launch can race the emulator launcher.
+if bash patches/startup-smoke.sh "$2" && [ -s smoke-output/relaunch.xml ]; then
+    python3 patches/check-transport-ui.py smoke-output/relaunch.xml | tee smoke-output/accessibility.log || status=1
+else
+    echo 'FAIL: startup did not produce an accepted relaunch hierarchy; accessibility audit not run' >&2
+    status=1
+fi
 bash "$1/tests/android-playback.sh" "$3" || status=1
 # Direct instrumentation now verifies real mixer buttons, service, position, pause and lyrics spans.
 # uiautomator dump waits for idle, and cannot capture a continuously updating playback screen.

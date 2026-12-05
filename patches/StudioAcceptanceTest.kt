@@ -139,6 +139,29 @@ class StudioAcceptanceTest {
             }
         }
     }
+    @Test fun compactWidgetTitleAndPrimaryTransportGeometry(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val cfg=android.content.res.Configuration(c.resources.configuration).apply{fontScale=1f}
+            val context=c.createConfigurationContext(cfg)
+            val density=context.resources.displayMetrics.density
+            fun dp(n:Int)=(n*density+.5f).toInt()
+            for((w,h) in listOf(180 to 64,230 to 160,280 to 208)){
+                val view=PulseWidget.previewAppearance(context,WidgetAppearance.Config(2,WidgetAppearance.Format.AUTO),w,h).apply(context,android.widget.FrameLayout(context))
+                view.measure(android.view.View.MeasureSpec.makeMeasureSpec(dp(w),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(dp(h),android.view.View.MeasureSpec.EXACTLY))
+                view.layout(0,0,dp(w),dp(h))
+                val title=view.findViewById<android.widget.TextView>(R.id.widget_title)
+                val play=view.findViewById<android.view.View>(R.id.widget_play)
+                assertEquals(play.width,play.height)
+                assertTrue(play.hasOnClickListeners())
+                if(w==180){
+                    assertTrue(title.width>=dp(63))
+                    assertTrue(title.lineCount in 1..2)
+                    assertTrue((0 until title.lineCount).all{title.layout.getEllipsisCount(it)==0})
+                }
+            }
+        }
+    }
     @Test fun renderWidgetPreviewsForVisualReview(){
         val inst=InstrumentationRegistry.getInstrumentation()
         data class Shot(val name:String,val width:Int,val height:Int,val palette:Int,val format:WidgetAppearance.Format)
@@ -211,7 +234,8 @@ class StudioAcceptanceTest {
     @Test fun waveformFallbackIsVisibleAndTracksPosition(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{
-            val view=WaveSeekBar(c);view.max=1000;view.progress=500
+            val palette=AppPalette.default
+            val view=WaveSeekBar(c,palette);view.max=1000;view.progress=500
             val density=c.resources.displayMetrics.density
             val width=(300*density).toInt();val height=(48*density).toInt()
             view.measure(android.view.View.MeasureSpec.makeMeasureSpec(width,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(height,android.view.View.MeasureSpec.EXACTLY))
@@ -220,16 +244,16 @@ class StudioAcceptanceTest {
             val canvas=android.graphics.Canvas(bitmap)
             val left=view.paddingLeft;val right=width-view.paddingRight;val middle=(left+right)/2;val y=(view.paddingTop+height-view.paddingBottom)/2
             try{
-                canvas.drawColor(0xff101019.toInt());view.draw(canvas)
-                assertEquals("Fallback played track",0xffc0b0ff.toInt(),bitmap.getPixel((left+middle)/2,y))
-                assertEquals("Fallback remaining track",0xff70677e.toInt(),bitmap.getPixel((middle+right)/2,y))
-                assertEquals("Fallback playhead",0xffe8dfff.toInt(),bitmap.getPixel(middle,y))
-                view.setWaveform(FloatArray(160){.5f});canvas.drawColor(0xff101019.toInt());view.draw(canvas)
-                assertEquals("Waveform playhead",0xffe8dfff.toInt(),bitmap.getPixel(middle,y))
-                view.progress=250;canvas.drawColor(0xff101019.toInt());view.draw(canvas)
-                assertEquals("Updated playhead",0xffe8dfff.toInt(),bitmap.getPixel(left+(right-left)/4,y))
-                view.setWaveform(null);view.progress=750;canvas.drawColor(0xff101019.toInt());view.draw(canvas)
-                assertEquals("Fallback after clearing waveform",0xffe8dfff.toInt(),bitmap.getPixel(left+(right-left)*3/4,y))
+                canvas.drawColor(palette.bg);view.draw(canvas)
+                assertEquals("Fallback played track",palette.accent,bitmap.getPixel((left+middle)/2,y))
+                assertEquals("Fallback remaining track",palette.future,bitmap.getPixel((middle+right)/2,y))
+                assertEquals("Fallback playhead",palette.accent,bitmap.getPixel(middle,y))
+                view.setWaveform(FloatArray(160){.5f});canvas.drawColor(palette.bg);view.draw(canvas)
+                assertEquals("Waveform playhead",palette.accent,bitmap.getPixel(middle,y))
+                view.progress=250;canvas.drawColor(palette.bg);view.draw(canvas)
+                assertEquals("Updated playhead",palette.accent,bitmap.getPixel(left+(right-left)/4,y))
+                view.setWaveform(null);view.progress=750;canvas.drawColor(palette.bg);view.draw(canvas)
+                assertEquals("Fallback after clearing waveform",palette.accent,bitmap.getPixel(left+(right-left)*3/4,y))
             }finally{bitmap.recycle()}
         }
     }

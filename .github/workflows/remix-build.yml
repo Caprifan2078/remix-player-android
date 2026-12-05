@@ -328,7 +328,9 @@ jobs:
       - name: Measured offline transition energy regression
         run: bash patches/run-transition-energy.sh "source/$PROJECT"
       - name: Startup hierarchy gate regression
-        run: python3 patches/test-startup-ui.py
+        run: |
+          python3 patches/test-startup-ui.py
+          python3 patches/test-deep-emulator.py
       - name: Finite neural stem checkpoint regression
         run: bash patches/run-stem-finite.sh "source/$PROJECT"
       - name: Model download cancellation and verified completion
