@@ -1,6 +1,7 @@
 package app.remix.player
 
 import androidx.media3.common.Player
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 
 /** Explicit navigation can leave a failed decoder in STATE_IDLE. Prepare only
@@ -33,6 +34,17 @@ internal object PlaybackRecovery {
             if(player.playbackState==Player.STATE_IDLE)player.prepare()
             player.play()
         }
+    }
+    /** Replace the active version with the play intent suspended until its mapped seek. */
+    fun replaceVersion(player:Player,index:Int,item:MediaItem,target:Long):Boolean {
+        if(index !in 0 until player.mediaItemCount||player.currentMediaItemIndex!=index)return false
+        val playing=player.playWhenReady
+        if(playing)player.pause()
+        player.replaceMediaItem(index,item)
+        player.seekTo(index,target.coerceAtLeast(0))
+        player.prepare()
+        if(playing)player.play()
+        return true
     }
     fun errorText(code:Int):String=when(code){
         3001,3002->"Не удалось прочитать аудиофайл"
