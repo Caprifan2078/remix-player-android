@@ -3,9 +3,10 @@ import java.net.URI
 fun main(){
  val mibQa39=1024L*1024
  check(WhisperModelSpec.recommendRussian(1024*mibQa39,false,8*1024*mibQa39,"tiny")==null)
- check(WhisperModelSpec.recommendRussian(2*1024*mibQa39,false,8*1024*mibQa39,"tiny")?.id=="small")
+ check(WhisperModelSpec.recommendRussian(2*1024*mibQa39,false,8*1024*mibQa39,"tiny")==null)
+ check(WhisperModelSpec.recommendRussian(2700*mibQa39,false,8*1024*mibQa39,"tiny")?.id=="medium-q5_0")
  check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,false,0,"base")==null)
- check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,false,0,"small")?.id=="small")
+ check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,false,0,"small")==null)
  check(WhisperModelSpec.recommendRussian(8*1024*mibQa39,true,8*1024*mibQa39,null)==null)
  check(!WhisperModelSpec.DecodeProfile(1,false).directPcm)
  println("PASS: conservative Russian quality recommendation and diagnostic PCM default")
@@ -67,7 +68,7 @@ fun main(){
    check(model.russianAdvice.contains("$edits/98")&&model.russianAdvice.contains("Синтетическая речь")&&model.russianAdvice.contains("точность пения не гарантирована"))
  }
  check(WhisperModelSpec.models.filter{it.weakRussian}.all{it.russianAdvice.contains("Только черновик")})
- println("PASS: actual eight-model QA153 literary errors, explicit scope and unchanged weak-model classification")
+ println("PASS: actual eight-model QA153 literary errors, explicit scope and updated Russian draft tier")
  val specs=WhisperModelSpec.models
  val base=WhisperModelSpec.bySize(59707625L)
  val small=WhisperModelSpec.bySize(190085487L)
