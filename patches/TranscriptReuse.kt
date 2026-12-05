@@ -54,9 +54,15 @@ internal class TranscriptReuse {
             return digest.digest().joinToString(""){ "%02x".format(Locale.ROOT,it) }
         }
         private val russianTag=Regex("(?iu)(?<![\\p{L}\\p{N}])(?:na[ _-]+russkom|russian[ _-]+(?:cover|version)|на[ _-]+русском|русская[ _-]+версия|русский[ _-]+кавер)(?![\\p{L}\\p{N}])|[\\[(]\\s*(?:rus|ru|russian|рус)\\s*[\\])]")
+        private val englishTag=Regex("""(?iu)(?<![\p{L}\p{N}])(?:english[ _-]+(?:cover|version)|на[ _-]+английском|английская[ _-]+версия|английский[ _-]+кавер)(?![\p{L}\p{N}])|[【\[(]\s*(?:eng|en|english|англ)\s*[】\])]""")
         fun language(title:String,known:List<String>?):String {
-            if(!known.isNullOrEmpty())return LyricsMatch.referenceLanguage(known)
-            return if(russianTag.containsMatchIn(title)||title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
+            val ru=russianTag.containsMatchIn(title);val en=englishTag.containsMatchIn(title)
+            if(ru&&en)return "auto"
+            // A catalogue may return the original lyrics for a translated cover.
+            // Conflicting language evidence must not force the original language.
+            if(!known.isNullOrEmpty())return if(en)"auto" else LyricsMatch.referenceLanguage(known)
+            if(en)return "en"
+            return if(ru||title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
         }
     }
 }
