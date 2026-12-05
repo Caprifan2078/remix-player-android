@@ -1730,3 +1730,7 @@ edit(p,'if(identity)lyricTimingHint(advice) else "Совпадение песн�
 edit(p,'        actions.add("Выбрать другую модель" to {whisperModelDialog()})',r'''        actions.add("Проверить память повторно" to {if(valid())prepareSubtitleModel(t,revision,before,ready)})
         actions.add("Выбрать другую модель" to {whisperModelDialog()})''')
 edit(p,r'''hint+message+(best?.let{"\n"+it.russianAdvice}?:"")+"\nАудио остаётся на устройстве."''',r'''hint+message+(best?.let{"\n"+it.russianAdvice}?:"")+"\nОЗУ сейчас свободно: "+(mem.availMem/1048576)+" из "+(mem.totalMem/1048576)+" МБ. "+(if(mem.lowMemory)"Android сообщает о нехватке памяти. " else "")+"Свободно на диске: "+(filesDir.usableSpace/1048576)+" МБ.\nАудио остаётся на устройстве."''')
+
+# Live EQ changes preserve old and new filter state during the bounded ramp.
+import subprocess
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-smooth-eq'/'patch-eq.py'),str(root)],check=True)

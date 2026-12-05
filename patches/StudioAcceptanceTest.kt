@@ -139,6 +139,41 @@ class StudioAcceptanceTest {
             }
         }
     }
+    @Test fun renderWidgetPreviewsForVisualReview(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        data class Shot(val name:String,val width:Int,val height:Int,val palette:Int,val format:WidgetAppearance.Format)
+        val shots=listOf(
+            Shot("widget-compact",180,64,1,WidgetAppearance.Format.MINIMAL),
+            Shot("widget-adaptive",230,160,0,WidgetAppearance.Format.AUTO),
+            Shot("widget-cover",280,208,2,WidgetAppearance.Format.COVER),
+            Shot("widget-battery",280,208,3,WidgetAppearance.Format.BATTERY),
+            Shot("widget-effects",280,208,4,WidgetAppearance.Format.EFFECTS),
+            Shot("widget-studio",280,208,5,WidgetAppearance.Format.STUDIO))
+        inst.runOnMainSync{
+            val density=c.resources.displayMetrics.density
+            val speed=WidgetPolicy.previewSize(360,240,false,true)
+            assertEquals(WidgetPolicy.Size.MIX,WidgetPolicy.size(speed.first,speed.second))
+            for(shot in shots){
+                val config=WidgetAppearance.Config(shot.palette,shot.format)
+                val view=PulseWidget.previewAppearance(c,config,shot.width,shot.height).apply(c,android.widget.FrameLayout(c))
+                val w=(shot.width*density+.5f).toInt();val h=(shot.height*density+.5f).toInt()
+                view.measure(android.view.View.MeasureSpec.makeMeasureSpec(w,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY))
+                view.layout(0,0,w,h)
+                if(shot.height>=208){
+                    val times=view.findViewById<android.widget.TextView>(R.id.widget_times)
+                    assertEquals(android.view.View.VISIBLE,times.visibility)
+                    assertEquals("1:24 / 3:20",times.text.toString())
+                }
+                val bitmap=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888)
+                try{
+                    view.draw(android.graphics.Canvas(bitmap))
+                    File(c.filesDir,"qa-"+shot.name+".png").outputStream().use{
+                        assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it))
+                    }
+                }finally{bitmap.recycle()}
+            }
+        }
+    }
     @Test fun expandedWidgetLargeFontPreservesAccessibleMetadata(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{
