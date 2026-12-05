@@ -74,3 +74,7 @@ java -jar "$tmp/block-precision.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/{AudioCore,WordLyrics,LyricSync,CatalogueWordLyrics}.kt patches/qa-catalogue-words/CatalogueWordLyricsTest.kt -include-runtime -d "$tmp/catalogue-words.jar"
 java -jar "$tmp/catalogue-words.jar"
+
+# Compare the bounded long-transcript index with the exact preceding implementation.
+kotlinc "$root"/app/src/main/java/app/remix/player/{WhisperSegments,SubtitleCore,StemCore,AnalysisMono}.kt "$root/tests/WhisperSegmentsBeforeIndex.kt" "$root/tests/WhisperMergeIndexTest.kt" -include-runtime -d "$tmp/whisper-index.jar"
+java -jar "$tmp/whisper-index.jar"

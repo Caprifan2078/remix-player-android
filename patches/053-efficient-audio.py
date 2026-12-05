@@ -1827,3 +1827,106 @@ edit(p,'''            await("Live overlap did not hand off the incoming position
             await("Crossfade remained blocked after explicit seek",6500){p.isPlaying&&p.currentMediaItem?.mediaId==items[0].mediaId&&p.volume<.85f}
             await("Retried overlap did not hand off incoming song",7000){p.isPlaying&&p.currentMediaItem?.mediaId==items[1].mediaId&&p.currentPosition in 2000L..4500L}
             main{PlaybackOptions.overlapMs=0}''')
+
+# Bound long-transcript overlap lookup by the validated maximum window length.
+p=src/'WhisperSegments.kt'
+(root/'tests/WhisperSegmentsBeforeIndex.kt').write_text(p.read_text().replace("object WhisperSegments","object WhisperSegmentsOld",1))
+edit(p,'''        val chosen=mutableListOf<Candidate>()
+        // Same timestamps and equal normalized text are the only possible duplicates.
+        // Keep overlap checks unchanged for competing hypotheses with different words.
+        val byStart=HashMap<Long,Candidate>()
+        val byText=HashMap<String,MutableList<Candidate>>()
+        fun add(c:Candidate){
+            chosen.add(c);byStart[c.segment.startMs]=c
+            if(c.key.isNotEmpty())byText.getOrPut(c.key){ArrayList()}.add(c)
+        }
+        fun remove(c:Candidate){
+            chosen.remove(c);byStart.remove(c.segment.startMs)
+            if(c.key.isNotEmpty())byText[c.key]?.let{bucket->bucket.remove(c);if(bucket.isEmpty())byText.remove(c.key)}
+        }''','''        // A segment cannot exceed its 30-second Window. Candidates outside this
+        // start-time range cannot overlap, even when phrases repeat throughout a book.
+        val byStart=java.util.TreeMap<Long,Candidate>()
+        val byText=HashMap<String,java.util.TreeMap<Long,Candidate>>()
+        fun nearby(index:java.util.NavigableMap<Long,Candidate>,s:Segment):Collection<Candidate> =
+            index.subMap(s.startMs-30000L,true,s.endMs,false).values
+        fun add(c:Candidate){
+            byStart[c.segment.startMs]=c
+            if(c.key.isNotEmpty())byText.getOrPut(c.key){java.util.TreeMap()}[c.segment.startMs]=c
+        }
+        fun remove(c:Candidate){
+            byStart.remove(c.segment.startMs)
+            if(c.key.isNotEmpty())byText[c.key]?.let{bucket->bucket.remove(c.segment.startMs);if(bucket.isEmpty())byText.remove(c.key)}
+        }''')
+edit(p,'''            if(c.key.isNotEmpty())for(other in byText[c.key].orEmpty()){''','''            val bucket=byText[c.key]
+            if(bucket!=null)for(other in nearby(bucket,c.segment)){''')
+edit(p,'prefer(c,old)&&chosen.none{','prefer(c,old)&&nearby(byStart,c.segment).none{')
+edit(p,'c.owned||chosen.none{','c.owned||nearby(byStart,c.segment).none{')
+edit(p,'val ordered=chosen.sortedBy{it.segment.startMs}','val ordered=byStart.values.toList()')
+(root/'tests/WhisperMergeIndexTest.kt').write_text(r'''package app.remix.player
+import kotlin.random.Random
+
+private fun old(ws:List<WhisperSegments.Window>):List<WhisperSegmentsOld.Window> =
+    ws.map{w->WhisperSegmentsOld.Window(w.startMs,w.endMs,w.segments.map{s->WhisperSegmentsOld.Segment(s.startMs,s.endMs,s.text,s.wordStarts)})}
+private fun assertSame(ws:List<WhisperSegments.Window>){
+    val a=WhisperSegmentsOld.merge(old(ws)); val b=WhisperSegments.merge(ws)
+    check(a.map{listOf(it.startMs,it.endMs,it.text,it.wordStarts)}==b.map{listOf(it.startMs,it.endMs,it.text,it.wordStarts)})
+}
+fun main(){
+    val r=Random(661)
+    val texts=listOf("и снова","Война и мир","мир и тишина","and then","и снова мир","снова мир","тест"," ","!!!")
+    repeat(1000){
+        val stride=r.nextInt(3000,26000);val length=r.nextInt(stride+1,30001);val count=r.nextInt(1,minOf(40,1+(900100-length)/stride))
+        val ws=(0 until count).map{i->val st=i.toLong()*stride;val end=st+length
+            WhisperSegments.Window(st,end,List(r.nextInt(0,55)){
+                val a=st+r.nextLong(0,length.toLong());val b=r.nextLong(a+1,end+1);val text=texts.random(r)
+                val n=Regex("\\S+").findAll(text).count();val times=if(n>0&&b-a>=n&&r.nextBoolean()) List(n){j->a+(b-a)*j/n}else emptyList()
+                WhisperSegments.Segment(a,b,text,times)
+            })}
+        assertSame(ws)
+    }
+    val stress=(0 until 39).map{i->val st=i*23000L;val end=st+25000
+        WhisperSegments.Window(st,end,List(300){j->val a=st+j*80;WhisperSegments.Segment(a,a+160,"и снова",listOf(a,a+60))})}
+    assertSame(stress)
+    println("PASS: 1000 randomized window sets and 11700 repetitive segments, identical boundaries, text and word timing")
+}
+''')
+
+# Respect cancellation during all final transcript processing phases.
+p=src/'WhisperSegments.kt'
+edit(p,'    private val soundCues=', '    private fun checkCancelled(){check(!Thread.currentThread().isInterrupted){"Whisper transcription cancelled"}}\n    private val soundCues=')
+edit(p,'        require(offsetMs in 0..900000','        checkCancelled()\n        require(offsetMs in 0..900000')
+edit(p,'mapNotNull{line->val p=line.split','mapNotNull{line->checkCancelled();val p=line.split')
+edit(p,'        require(windows.size<=50','        checkCancelled()\n        require(windows.size<=50')
+edit(p,'w.segments.map{s->val mid=','w.segments.map{s->checkCancelled();val mid=')
+edit(p,'            check(!Thread.currentThread().isInterrupted)\n            val duplicates=','            checkCancelled()\n            val duplicates=')
+edit(p,'        for((i,c) in ordered.withIndex()){','        for((i,c) in ordered.withIndex()){\n            checkCancelled()')
+edit(p,'        return result.map{it.segment}.sortedBy{it.startMs}','        return result.map{it.segment}.sortedBy{it.startMs}.also{checkCancelled()}')
+edit(p,'fun lrc(segments:List<Segment>):String { val ordered=','fun lrc(segments:List<Segment>):String { checkCancelled();val ordered=')
+edit(p,'return ordered.mapIndexed{index,seg->val matches=','return ordered.mapIndexed{index,seg->checkCancelled();val matches=')
+edit(p,'}.joinToString("\\n") }','}.joinToString("\\n").also{checkCancelled()} }')
+p=root/'tests/WhisperMergeIndexTest.kt'
+edit(p,'fun main(){','fun main(){\n    cancellationTests()')
+with p.open('a') as f:
+    f.write(r'''
+private fun interrupted(label:String, action:()->Unit){
+    Thread.currentThread().interrupt()
+    try {
+        check(runCatching(action).exceptionOrNull() is IllegalStateException){"$label: ignored cancellation"}
+        check(Thread.currentThread().isInterrupted){"$label: consumed cancellation"}
+    } finally {Thread.interrupted()}
+}
+private fun cancellationTests(){
+    val segment=WhisperSegments.Segment(0,1000,"Война и мир",listOf(0,300,600))
+    val window=WhisperSegments.Window(0,1000,listOf(segment))
+    interrupted("parse") {WhisperSegments.parse("0\t100\tВойна и мир\t0,30,60",0,1000)}
+    interrupted("merge empty") {WhisperSegments.merge(emptyList())}
+    interrupted("merge populated") {WhisperSegments.merge(listOf(window))}
+    interrupted("lrc") {WhisperSegments.lrc(listOf(segment))}
+    interrupted("lrc empty") {WhisperSegments.lrc(emptyList())}
+    val parsed=WhisperSegments.parse("0\t100\tВойна и мир\t0,30,60",0,1000)
+    check(parsed==listOf(segment))
+    check(WhisperSegments.merge(listOf(window))==parsed)
+    check(WhisperSegments.lrc(parsed)=="[00:00.000]<00:00.000>Война <00:00.300>и <00:00.600>мир")
+    println("PASS: cancellation at five entry paths, unchanged interrupt flag and clean retry")
+}
+''')
