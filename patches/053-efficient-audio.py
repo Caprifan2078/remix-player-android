@@ -1804,3 +1804,26 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-block-timing'/'patc
 
 # Upgrade valid catalogue LRC with matching explicit Lyricsfile word starts.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-catalogue-words'/'patch-catalogue.py'),str(root)],check=True)
+
+# User seeks abandon the previous overlap attempt, not the entire song.
+p=root/'app/src/main/java/app/remix/player/LiveOverlap.kt'
+edit(p,'''            clearIntro()
+            if(preview!=null)abort(true)
+        }''','''            clearIntro()
+            if(preview!=null)abort(true)
+            // A user seek invalidates the previously attempted transition. Allow one
+            // fresh preparation on the new playback path; decoder errors still reject
+            // the rest of the uninterrupted attempt. Internal handoff seeks return above.
+            if(reason==Player.DISCONTINUITY_REASON_SEEK)rejectedId=null
+        }''')
+p=root/'app/src/androidTest/java/app/remix/player/PlaybackInstrumentedTest.kt'
+edit(p,'''            await("Live overlap did not hand off the incoming position",7000){p.isPlaying&&p.currentMediaItem?.mediaId==items[1].mediaId&&p.currentPosition in 2000L..4500L}
+            main{PlaybackOptions.overlapMs=0}''','''            await("Live overlap did not hand off the incoming position",7000){p.isPlaying&&p.currentMediaItem?.mediaId==items[1].mediaId&&p.currentPosition in 2000L..4500L}
+            // A user seek during active overlap must not suppress all subsequent transitions.
+            main{p.seekTo(0,6500)}
+            await("First overlap after returning to outgoing song not active",6500){p.isPlaying&&p.currentMediaItem?.mediaId==items[0].mediaId&&p.volume<.85f}
+            main{p.seekTo(6500)}
+            await("Seek did not reset the old fade",3500){p.currentMediaItem?.mediaId==items[0].mediaId&&p.currentPosition in 6400L..8000L&&p.volume>.95f}
+            await("Crossfade remained blocked after explicit seek",6500){p.isPlaying&&p.currentMediaItem?.mediaId==items[0].mediaId&&p.volume<.85f}
+            await("Retried overlap did not hand off incoming song",7000){p.isPlaying&&p.currentMediaItem?.mediaId==items[1].mediaId&&p.currentPosition in 2000L..4500L}
+            main{PlaybackOptions.overlapMs=0}''')
