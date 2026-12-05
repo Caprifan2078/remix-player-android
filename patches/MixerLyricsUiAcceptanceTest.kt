@@ -1231,6 +1231,38 @@ class MixerLyricsUiAcceptanceTest {
             shell("input keyevent 4")
         }
     }
+    @Test fun catalogueJsonPreservesExplicitWordMarkersWithLegacyFallback(){
+        val legacy="[00:02.000]First second\n[00:06.000]Third line"
+        val yaml="""version: '1.0'
+metadata:
+  title: 'Test Song'
+  artist: Artist
+  duration_ms: 10000
+lines:
+  - text: 'First second'
+    start_ms: 2000
+    words:
+      - text: "First "
+        start_ms: 2000
+      - text: second
+        start_ms: 2750
+  - text: Third line
+    start_ms: 6000"""
+        val json=org.json.JSONObject().put("trackName","Test Song").put("artistName","Artist")
+            .put("duration",10).put("syncedLyrics",legacy).put("plainLyrics","First second\nThird line")
+            .put("lyricsfile",yaml).put("hasWordSync",true)
+        val r=LyricsLookup.row(json)!!
+        val cues=Lrc.parse(r.synced!!)
+        assertEquals(listOf(2000L,6000L),cues.map{it.ms})
+        assertEquals(listOf(2000L,2750L),WordLyrics.parse(cues[0]).words.map{it.ms})
+        assertEquals("First second",WordLyrics.parse(cues[0]).text)
+        assertTrue(WordLyrics.parse(cues[1]).words.isEmpty())
+        assertEquals("First second\nThird line",r.plain)
+        json.put("hasWordSync",false);assertEquals(legacy,LyricsLookup.row(json)!!.synced)
+        json.put("hasWordSync",true).put("lyricsfile",yaml.replace("2750","6500"))
+        assertEquals(legacy,LyricsLookup.row(json)!!.synced)
+        json.remove("lyricsfile");assertEquals(legacy,LyricsLookup.row(json)!!.synced)
+    }
     @Test fun importedVttWordTimesAndBlockEditorPersistOnAndroid(){
         val vtt="WEBVTT\n\n00:01.000 --> 00:03.900\nПервое <00:02.000>второе <00:03.000>третье\n\n00:04.000 --> 00:06.900\nСтрока два\n\n00:07.000 --> 00:09.900\nСтрока три\n\n00:10.000 --> 00:12.000\nСтрока четыре\n\n00:24.000 --> 00:27.000\nФинал"
         val imported=SubtitleFileImport.decode(vtt.toByteArray(),"fixture.vtt",durationMs=30000)

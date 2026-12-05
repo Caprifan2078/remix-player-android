@@ -71,3 +71,6 @@ java -jar "$tmp/transport-height.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/{LyricRetiming,LyricSync,LyricBlockTiming}.kt patches/qa-block-timing/PrecisionTest.kt -include-runtime -d "$tmp/block-precision.jar"
 java -jar "$tmp/block-precision.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{AudioCore,WordLyrics,LyricSync,CatalogueWordLyrics}.kt patches/qa-catalogue-words/CatalogueWordLyricsTest.kt -include-runtime -d "$tmp/catalogue-words.jar"
+java -jar "$tmp/catalogue-words.jar"
