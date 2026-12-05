@@ -1789,3 +1789,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patc
 
 # Explicit library-wide catalogue review, preserving existing timing and player layout.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-batch-lyrics'/'patch-batch.py'),str(root)],check=True)
+
+# Independent lyric blocks and expanded authorized music portals.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-block-timing'/'patch-block.py'),str(root)],check=True)
