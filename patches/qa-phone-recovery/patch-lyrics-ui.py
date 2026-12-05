@@ -57,24 +57,4 @@ edit('''previewLyricResult(t,revision,r,query){showLyricSearchResults(t,revision
 edit('''        panel.addView(btn("Распознать мой аудиофайл"){dialog.dismiss();recognizeMissingLyrics(t,revision)})
         panel.addView(btn("Изменить запрос"){dialog.dismiss();manualLyricsSearch(t)})''','''        if(visible.size<order.size)panel.addView(btn("Показать ещё · "+(order.size-visible.size)){dialog.dismiss();showLyricSearchResults(t,revision,title,artist,rows,incomplete,true)})
         panel.addView(btn("Распознать мой аудиофайл"){dialog.dismiss();recognizeMissingLyrics(t,revision)})''')
-# A blank lyrics fixture with network auto-search disabled has a single primary action.
-p=root/'app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt'
-edit('''    @Test fun plainLyricsExposeOneTapAutomaticSync(){''','''    @Test fun emptyLyricsKeepsCatalogueAndOptionalToolsSeparate(){
-        val prefs=c.getSharedPreferences("play_options",0);val had=prefs.contains("auto_lyrics");val prior=prefs.getBoolean("auto_lyrics",true)
-        try{
-            check(prefs.edit().putBoolean("auto_lyrics",false).commit())
-            fixture(customLyrics=""){p->
-                click("Текст")
-                await("Primary catalogue action missing"){button("Найти текст песни")!=null&&button("Вставить текст")!=null&&button("Импортировать")!=null}
-                main{
-                    assertNull(button("Модели распознавания · скачать / настроить"));assertNull(button("Добавить субтитры"));assertFalse(p.playWhenReady)
-                    val insert=button("Вставить текст")!!;val imported=button("Импортировать")!!
-                    assertSame(insert.parent,imported.parent);assertTrue(insert.height>=48*c.resources.displayMetrics.density-1);assertTrue(imported.height>=48*c.resources.displayMetrics.density-1)
-                    assertTrue(views(activity()!!.window.decorView).any{it.isShown&&it.contentDescription=="Инструменты текста"})
-                }
-                capture("lyrics-empty-simplified")
-            }
-        }finally{prefs.edit().apply{if(had)putBoolean("auto_lyrics",prior)else remove("auto_lyrics")}.commit()}
-    }
-    @Test fun plainLyricsExposeOneTapAutomaticSync(){''')
-print('PASS: catalogue-only search, compact empty lyrics, bounded initial result presentation, UI fixture')
+print('PASS: catalogue-only search, compact empty lyrics, bounded initial result presentation')

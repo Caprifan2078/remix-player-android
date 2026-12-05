@@ -46,3 +46,6 @@ java -jar "$tmp/music-comparison.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/PlaybackRecovery.kt patches/qa-phone-recovery/{Player,UnstableApi,RecoveryTest}.kt -include-runtime -d "$tmp/phone-recovery.jar"
 java -jar "$tmp/phone-recovery.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{SubtitlePreparation,SubtitleModelPolicy,WhisperModelSpec}.kt patches/qa-phone-recovery/SubtitlePreparationTest.kt -include-runtime -d "$tmp/phone-memory.jar"
+java -jar "$tmp/phone-memory.jar"

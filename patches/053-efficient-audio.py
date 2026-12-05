@@ -1774,3 +1774,8 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-music-comparison'/'
 # Physical-device feedback: explicit recovery from failed media, separate search and recognition.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-phone-recovery'/'patch-recovery.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-phone-recovery'/'patch-lyrics-ui.py'),str(root)],check=True)
+
+# Physical-device layout and live resource snapshot; copied UI fixtures are maintained at their repository source.
+import shutil
+shutil.copyfile(Path(__file__).parent/'qa-phone-recovery'/'SubtitlePreparation.kt',root/'app/src/main/java/app/remix/player/SubtitlePreparation.kt')
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-phone-recovery'/'patch-layout.py'),str(root)],check=True)
