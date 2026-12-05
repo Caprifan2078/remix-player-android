@@ -40,3 +40,6 @@ kotlinc "$root"/app/src/main/java/app/remix/player/ReplayGainCore.kt patches/qa-
 java -jar "$tmp/replaygain-core.jar"
 kotlinc "$root"/app/src/main/java/app/remix/player/{ReplayGainCore,ReplayGainSink}.kt patches/qa-replaygain/{Common,UnstableApi,AudioSink,Id3,Vorbis,SinkHostTest}.kt -include-runtime -d "$tmp/replaygain-sink.jar"
 java -jar "$tmp/replaygain-sink.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/WhisperModelSpec.kt patches/qa-music-comparison/MusicComparisonTest.kt -include-runtime -d "$tmp/music-comparison.jar"
+java -jar "$tmp/music-comparison.jar"

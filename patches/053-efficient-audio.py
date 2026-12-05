@@ -1767,3 +1767,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-ui-cache'/'pat
 
 # ReplayGain is bound to the decoded output format of each player, before transport gain.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-replaygain'/'patch-replaygain.py'),str(root)],check=True)
+
+# Compare eligible temporary models without equating size to singing accuracy.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-music-comparison'/'patch-comparison.py'),str(root)],check=True)
