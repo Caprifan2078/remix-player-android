@@ -1737,3 +1737,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-smooth-eq'/'patch-e
 
 # Waveform integrity and theme colors follow the exact final generated source.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-integrity'/'patch-wave.py'),str(root)],check=True)
+
+# Save the active track in a bounded window without rescanning an unchanged timeline.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-bookmark-window'/'patch-bookmark.py'),str(root)],check=True)

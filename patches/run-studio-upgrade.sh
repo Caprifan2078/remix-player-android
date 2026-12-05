@@ -18,3 +18,6 @@ java -jar "$tmp/widget-provider.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/{WaveBins,AppPalette}.kt patches/qa-wave-integrity/WaveIntegrityTest.kt -include-runtime -d "$tmp/wave-integrity.jar"
 java -jar "$tmp/wave-integrity.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{BookmarkQueueWindow,QueueSnapshot,LibraryCore,TimeStretch}.kt patches/qa-bookmark-window/BookmarkWindowTest.kt -include-runtime -d "$tmp/bookmark-window.jar"
+java -jar "$tmp/bookmark-window.jar"
