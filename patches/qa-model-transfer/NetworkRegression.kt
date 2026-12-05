@@ -47,5 +47,51 @@ fun main(){
    }
    println("PASS $kind calls=$calls offsets=$offsets")
   }
+  headerRegression(dir,data,origin)
  }finally{dir.deleteRecursively()}
+}
+
+private fun headerRegression(dir:File,data:ByteArray,origin:URI){
+ for(kind in listOf("header-reset","header-eof","header-repeat","header-tls","header-cancel","resume-header-reset")){
+  var calls=0;val offsets=mutableListOf<Int>();val retries=mutableListOf<Long>();val f=File(dir,kind)
+  val error=runCatching{WhisperDownload.transfer(origin,f,data.size.toLong(),digest(data),{n,stage->if(stage==WorkProgress.DownloadStage.RETRY)retries.add(n)},open={uri->
+   val attempt=++calls
+   object:HttpURLConnection(uri.toURL()){
+    override fun connect(){};override fun disconnect(){};override fun usingProxy()=false
+    private fun offset()=getRequestProperty("Range")?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()?:0
+    override fun getResponseCode():Int {
+     offsets.add(offset())
+     if(kind=="resume-header-reset"&&attempt==2)throw SocketException("header reset on resume")
+     if(kind=="header-repeat"||attempt==1)when(kind){
+      "header-reset","header-repeat"->throw SocketException("header reset")
+      "header-eof"->throw EOFException("header EOF")
+      "header-tls"->throw SSLException("TLS failure")
+      "header-cancel"->{Thread.currentThread().interrupt();throw SocketException("cancelled")}
+     }
+     return if(offset()==0)200 else 206
+    }
+    override fun getContentLengthLong()=(data.size-offset()).toLong()
+    override fun getHeaderField(name:String?)=if(name=="Content-Range"&&offset()>0)"bytes ${offset()}-${data.lastIndex}/${data.size}" else null
+    override fun getInputStream():InputStream {
+     if(kind!="resume-header-reset"||attempt!=1)return ByteArrayInputStream(data,offset(),data.size-offset())
+     return object:InputStream(){
+      var first=true
+      override fun read():Int=error("unexpected single read")
+      override fun read(b:ByteArray,off:Int,len:Int):Int {
+       if(!first)throw SocketException("body reset")
+       first=false;check(len>=65536);data.copyInto(b,off,0,65536);return 65536
+      }
+     }
+    }
+   }
+  },pause={})}.exceptionOrNull()
+  when(kind){
+   "header-reset","header-eof"->{check(error==null){"$kind failed: $error"};check(calls==2&&offsets==listOf(0,0)&&retries==listOf(0L));check(f.readBytes().contentEquals(data))}
+   "resume-header-reset"->{check(error==null){"$kind failed: $error"};check(calls==3&&offsets==listOf(0,65536,65536)&&retries==listOf(65536L,65536L));check(f.readBytes().contentEquals(data))}
+   "header-repeat"->check(error!=null&&calls==3&&!f.exists())
+   "header-tls"->check(error is SSLException&&calls==1&&!f.exists())
+   "header-cancel"->{check(error is InterruptedException&&Thread.currentThread().isInterrupted&&calls==1&&!f.exists());Thread.interrupted()}
+  }
+  println("PASS $kind calls=$calls offsets=$offsets")
+ }
 }
