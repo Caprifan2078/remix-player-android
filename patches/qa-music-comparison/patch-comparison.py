@@ -43,23 +43,3 @@ edit(p,'(прошла базовый тест речи; пение не пров
 edit(p,'sheet(spec.title,spec.russianAdvice+"\\nВременная загрузка: "','sheet(spec.title,spec.russianAdvice+"\\n"+spec.musicAdvice+"\\nВременная загрузка: "')
 edit(p,'Сравните вокал и оригинальный микс. Временные модели не заменяют установленную. Точность пения пока не подтверждена.','Сначала альтернативы с результатами одного теста песен QA87 (EN/FR/DE/ES), по числу ошибок; затем модели без сопоставимого теста. Это порядок сравнения, не прогноз качества русского вокала. Сравните вокал и оригинальный микс. Временные модели не заменяют установленную.')
 print('PASS: explicit comparison includes resource-fit alternatives; honest music evidence; auto choice unchanged')
-
-
-
-# Both the early narrow and expanded test contracts occur in the overlay chain.
-# Keep the assertion and reject unrecognized model membership.
-import re
-def fix(s):
-    rules=[('turbo', [('large-v3-q5_0',),('medium-q5_0','large-v3-q5_0','small','small-q5_1')], ('medium-q5_0','small-q5_1','large-v3-q5_0','small')),('models.last()', [(),('large-v3-turbo-q5_0','medium-q5_0','small','small-q5_1')], ('medium-q5_0','small-q5_1','large-v3-turbo-q5_0','small'))]
-    for arg,old,new in rules:
-        call=r'WhisperModelSpec\s*\.\s*musicOptions\s*\(\s*'+re.escape(arg)+r'\s*,\s*Long\s*\.\s*MAX_VALUE\s*,\s*false\s*,\s*Long\s*\.\s*MAX_VALUE\s*\)'
-        pattern=r'('+call+r')(?:\s*\.\s*map\s*\{\s*it\s*\.\s*id\s*\}\s*==\s*(?:listOf\s*\(\s*((?:"[a-z0-9_\-]+"\s*,?\s*)*)\)|emptyList\s*\(\s*\))|\s*\.\s*isEmpty\s*\(\s*\))'
-        def replace(m):
-            previous=tuple(re.findall(r'"([a-z0-9_\-]+)"',m.group(2) or ''))
-            assert previous in old or previous==new,(arg,previous)
-            return m.group(1)+'.map{it.id}==listOf('+','.join('"'+x+'"' for x in new)+')'
-        s,count=re.subn(pattern,replace,s)
-        assert count==1,(arg,count)
-    return s
-p=Path(sys.argv[1])/'tests/WhisperModel62Test.kt'
-s=p.read_text();p.write_text(fix(s))
