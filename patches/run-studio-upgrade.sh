@@ -33,3 +33,5 @@ python3 patches/qa-wave-ui-cache/run-ui-cache.py "$root"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/WaveBins.kt patches/qa-wave-integrity/OverlapBinsTest.kt -include-runtime -d "$tmp/wave-overlap.jar"
 java -jar "$tmp/wave-overlap.jar"
+
+python3 patches/qa-audible-handoff/run-initial.py "$root"

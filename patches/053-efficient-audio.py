@@ -1758,3 +1758,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-mixed-lyrics'/'patc
 
 # Prove identical overlapping peaks instead of rejecting all repeated timestamps.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-integrity'/'prove-overlap.py'),str(root)],check=True)
+
+# Require a recent audible intro before initial crossfade promotion.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-audible-handoff'/'patch-initial.py'),str(root)],check=True)
