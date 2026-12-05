@@ -29,10 +29,42 @@ internal object LibraryLyricsPlan {
         }
         return true
     }
+    private val lineMarker=Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
+    private val offsetPrefix=Regex("""\[offset:""",RegexOption.IGNORE_CASE)
+    private val offsetLine=Regex("""\[offset:([+-]?\d+)]""",RegexOption.IGNORE_CASE)
+    /** Validate before the tolerant playback parser can drop or clamp timestamps. */
+    private fun checkedLineTimes(raw:String,duration:Long):List<Long>?{
+        val offsets=offsetPrefix.findAll(raw).take(2).count()
+        if(offsets>1)return null
+        val offset=if(offsets==0)0L else {
+            val line=raw.lineSequence().firstOrNull{offsetPrefix.containsMatchIn(it)}?.trim()?:return null
+            val value=offsetLine.matchEntire(line)?.groupValues?.get(1)?.toLongOrNull()?:return null
+            if(value !in -Lrc.MAX_MS..Lrc.MAX_MS)return null
+            value
+        }
+        val times=HashSet<Long>()
+        for(line in raw.lineSequence()){
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            var end=0
+            for(m in lineMarker.findAll(line)){
+                if(line.substring(end,m.range.first).isNotBlank())return null
+                end=m.range.last+1
+                val seconds=m.groupValues[2].toInt()
+                if(seconds>=60)return null
+                val time=m.groupValues[1].toLong()*60000+seconds*1000+m.groupValues[3].padEnd(3,'0').toLong()+offset
+                if(time !in 0..duration||!times.add(time)||times.size>1000)return null
+            }
+        }
+        return times.sorted()
+    }
     private fun checked(raw:String?,duration:Long):String?{
         if(raw.isNullOrBlank()||raw.length>150_000||raw.count{it=='\n'}>=1000)return null
+        val times=checkedLineTimes(raw,duration)?:return null
         val cues=Lrc.parse(raw)
-        if(cues.isEmpty()||cues.withIndex().any{(i,cue)->cue.ms !in 0..duration||!validWords(cue,duration,cues.getOrNull(i+1)?.ms)})return null
+        if(cues.isEmpty()||cues.any{cue->
+            val i=times.binarySearch(cue.ms)
+            i<0||!validWords(cue,duration,times.getOrNull(i+1))
+        })return null
         // Never drop existing untimed lines or assume a malformed timestamp is valid.
         if(LyricDocument.rows(raw,cues).any{it.ms==null&&it.text.isNotBlank()})return null
         return raw
