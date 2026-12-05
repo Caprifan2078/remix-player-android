@@ -61,6 +61,19 @@ fun main(){
         ringCases++
     }
     println("PASS: $ringCases fresh PCM16 history wrap / repeated-frame cases")
+    // Pre-interrupted requests must leave the input untouched and permit a clean retry.
+    for(channels in 1..8)for(order in listOf(ByteOrder.LITTLE_ENDIAN,ByteOrder.BIG_ENDIAN)){
+        val w=WaveBins(1_000_000L,8000)
+        val b=ByteBuffer.allocateDirect(8000*channels*2).order(order)
+        repeat(8000*channels){b.putShort(16384.toShort())};b.flip()
+        Thread.currentThread().interrupt()
+        try{
+            check(runCatching{w.add(b,channels,false,0)}.exceptionOrNull() is InterruptedException)
+            check(b.position()==0&&w.finish()==null)
+        }finally{Thread.interrupted()}
+        w.add(b,channels,false,0)
+        check(!b.hasRemaining()&&w.finish()!!.all{it==.5f})
+    }
     val gate=WaveDecodeGate()
     check(!gate.allow("a",false,true,false,1000))
     check(!gate.allow("a",true,true,false,1100))
