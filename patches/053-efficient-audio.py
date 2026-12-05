@@ -1770,3 +1770,7 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-replaygain'/'patch-
 
 # Compare eligible temporary models without equating size to singing accuracy.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-music-comparison'/'patch-comparison.py'),str(root)],check=True)
+
+# Physical-device feedback: explicit recovery from failed media, separate search and recognition.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-phone-recovery'/'patch-recovery.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-phone-recovery'/'patch-lyrics-ui.py'),str(root)],check=True)

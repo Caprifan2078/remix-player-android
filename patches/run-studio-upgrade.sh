@@ -43,3 +43,6 @@ java -jar "$tmp/replaygain-sink.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/WhisperModelSpec.kt patches/qa-music-comparison/MusicComparisonTest.kt -include-runtime -d "$tmp/music-comparison.jar"
 java -jar "$tmp/music-comparison.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/PlaybackRecovery.kt patches/qa-phone-recovery/{Player,UnstableApi,RecoveryTest}.kt -include-runtime -d "$tmp/phone-recovery.jar"
+java -jar "$tmp/phone-recovery.jar"
