@@ -1,6 +1,7 @@
 package app.remix.player
 
 import androidx.media3.common.Player
+import androidx.media3.common.MediaItem
 
 private class Fake(override val mediaItemCount:Int,override var currentMediaItemIndex:Int,override var playbackState:Int,override var playWhenReady:Boolean,override var playerError:Any?):Player {
     override val nextMediaItemIndex get()=(currentMediaItemIndex+1).takeIf{it<mediaItemCount}?:-1
@@ -13,6 +14,8 @@ private class Fake(override val mediaItemCount:Int,override var currentMediaItem
     override fun play(){calls.add("play");playWhenReady=true}
     override fun pause(){calls.add("pause");playWhenReady=false}
     override fun seekTo(position:Long){calls.add("seek:$position")}
+    override fun replaceMediaItem(index:Int,item:MediaItem){check(!playWhenReady);calls.add("replace:$index")}
+    override fun seekTo(index:Int,position:Long){check(!playWhenReady);calls.add("seek:$index:$position")}
 }
 fun main(){
     val first=Fake(3,0,Player.STATE_IDLE,true,Any())
@@ -34,5 +37,15 @@ fun main(){
     val ended=Fake(2,1,Player.STATE_ENDED,true,null);PlaybackRecovery.toggle(ended);check(ended.calls==listOf("seek:0","play"))
     val active=Fake(2,0,Player.STATE_READY,true,null);PlaybackRecovery.toggle(active);check(active.calls==listOf("pause"))
     check(PlaybackRecovery.errorText(3001)=="Не удалось прочитать аудиофайл");check(PlaybackRecovery.errorText(3003)=="Формат файла не поддерживается")
+    var versions=0
+    for(n in 0..10)for(i in -1..n)for(j in -1..n)for(playing in listOf(false,true))for(target in listOf(-1L,0L,1200L,100000L,Long.MAX_VALUE)){
+        val p=Fake(n,i,Player.STATE_READY,playing,null)
+        val valid=j in 0 until n&&i==j
+        check(PlaybackRecovery.replaceVersion(p,j,MediaItem("b"),target)==valid)
+        check(p.playWhenReady==playing)
+        val expected=if(valid)(if(playing)listOf("pause")else emptyList())+listOf("replace:$j","seek:$j:${target.coerceAtLeast(0)}","prepare")+(if(playing)listOf("play")else emptyList())else emptyList()
+        check(p.calls==expected);versions++
+    }
+    println("PASS: $versions version replacement states")
     println("PASS: $count navigation states; no autoplay of paused queue, no retries at invalid boundary, explicit play and error retry")
 }
