@@ -28,6 +28,22 @@ fun main(){
     var markers=0
     for(i in 0..1000){val ms=1500+i*10;val stamp="00:%02d.%03d".format(java.util.Locale.ROOT,ms/1000,ms%1000);val actual=status(good.replace("00:03.000",stamp));check(actual==(if(ms in 2001..9999)LibraryLyricsPlan.Status.TIMED else LibraryLyricsPlan.Status.WORDS));markers++}
     println("PASS: $markers boundary cases and six malformed marker cases, existing text retained")
+    val invalidLines=listOf(lrc.replace("[00:02.000]","[00:60.000][00:02.000]"),lrc.replace("00:10.000","00:02.000"),"[offset:-3000]\n$lrc","[offset:999999999999999999999]\n$lrc","[offset:abc]\n$lrc","[offset:0]\n[offset:100]\n$lrc",lrc.replace("One two","One [00:60.000]two"),lrc.replace("[00:10.000]","[03:00.000][00:10.000]"))
+    for(raw in invalidLines){
+        check(status(raw)==LibraryLyricsPlan.Status.WORDS){"Accepted invalid: $raw"}
+        check(status(raw,base.copy(own=plain,effective=plain))==LibraryLyricsPlan.Status.REVIEW)
+    }
+    check(status("[offset:+1000]\n$lrc")==LibraryLyricsPlan.Status.TIMED)
+    check(status("[offset:-2000]\n$lrc")==LibraryLyricsPlan.Status.TIMED)
+    check(status("[ar:Artist]\n[ti:Example]\n$lrc")==LibraryLyricsPlan.Status.TIMED)
+    check(status(lrc+"\n[00:30.000]")==LibraryLyricsPlan.Status.TIMED)
+    var offsets=0
+    for(offset in -2500..2500 step 5){
+        val raw="[offset:$offset]\n$lrc"
+        check(status(raw)==(if(offset>=-2000)LibraryLyricsPlan.Status.TIMED else LibraryLyricsPlan.Status.WORDS)){"offset=$offset"}
+        offsets++
+    }
+    println("PASS: $offsets offset boundaries, eight malformed documents and valid controls")
     var count=0
     for(i in 0 until 351)for(delta in -4..4)for(complete in listOf(false,true))for(edit in listOf(false,true)){
         val t=base.copy(id="t$i",group="t$i",own=if(edit)plain else "",effective=if(edit)plain else "")
