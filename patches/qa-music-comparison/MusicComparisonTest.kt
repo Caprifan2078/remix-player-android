@@ -15,7 +15,11 @@ fun main(){
             val expected=order.map{key->models.single{it.id==key}}.filter{!low&&it.id!=current.id&&ram>=it.minFreeRam&&disk>it.size+32*mib}
             val actual=WhisperModelSpec.musicOptions(current,ram,low,disk)
             check(actual==expected){"${current.id}: RAM=$ram disk=$disk low=$low $actual != $expected"}
-            check(actual.none{it.weakRussian||it.id==current.id})
+            // Music comparison is independent of Russian speech accuracy:
+            // Small/Small Q5 may be draft-only for RU speech and still remain
+            // explicit song-comparison candidates when resources permit.
+            check(actual.none{it.id==current.id})
+            check(actual.filter{it.weakRussian}.map{it.id}==expected.filter{it.weakRussian}.map{it.id})
             count++
         }
     }
