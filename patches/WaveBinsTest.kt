@@ -44,6 +44,23 @@ fun main(){
         check(buf.position()==end)
         check(collector.finish()!!.contentEquals(expected)){"direct $channels $floating $order"}
     }
+    // Fresh fast path must retain exactly the same recent-frame proof across ring wrap.
+    var ringCases=0
+    for(channels in 1..8)for(order in listOf(ByteOrder.LITTLE_ENDIAN,ByteOrder.BIG_ENDIAN))for(mode in 0..2){
+        val rate=8000;val total=16000;val expected=FloatArray(160)
+        fun sample(f:Int,c:Int)=(((f*103+c*31)%65536)-32768).toShort()
+        for(f in 0 until total)for(c in 0 until channels)expected[f*160/total]=maxOf(expected[f*160/total],abs(sample(f,c).toInt())/32768f)
+        val w=WaveBins(2_000_000L,rate)
+        fun add(start:Int,end:Int,corrupt:Boolean=false){
+            val b=ByteBuffer.allocateDirect((end-start)*channels*2).order(order)
+            for(f in start until end)for(c in 0 until channels)b.putShort(if(corrupt&&f==start)0 else sample(f,c))
+            b.flip();w.add(b,channels,false,start*125L);check(!b.hasRemaining())
+        }
+        add(0,10000);add(if(mode==2)1000 else 9990,total,mode==1)
+        if(mode==0)check(w.finish()!!.contentEquals(expected))else check(w.finish()==null)
+        ringCases++
+    }
+    println("PASS: $ringCases fresh PCM16 history wrap / repeated-frame cases")
     val gate=WaveDecodeGate()
     check(!gate.allow("a",false,true,false,1000))
     check(!gate.allow("a",true,true,false,1100))
