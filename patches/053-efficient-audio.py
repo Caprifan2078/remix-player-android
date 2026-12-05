@@ -1752,3 +1752,9 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-cache-race'/'p
 
 # Remove URI-only Activity cache; all waveform reuse validates provider metadata off the UI thread.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-ui-cache'/'patch-ui-cache.py'),str(root)],check=True)
+
+# Preserve ordinary rows in mixed timestamped lyrics.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-mixed-lyrics'/'patch-mixed.py'),str(root)],check=True)
+
+# Prove identical overlapping peaks instead of rejecting all repeated timestamps.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-integrity'/'prove-overlap.py'),str(root)],check=True)
