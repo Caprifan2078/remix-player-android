@@ -1783,3 +1783,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-phone-recovery'/'pa
 # Primary transport follows metadata, with a separate non-overlapping library scroll rail.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patch-player-focus.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patch-rail.py'),str(root)],check=True)
+
+# User preference: familiar player order, existing transport lifted without redesign.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patch-raise-transport.py'),str(root)],check=True)

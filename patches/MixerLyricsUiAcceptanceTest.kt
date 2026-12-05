@@ -831,9 +831,9 @@ class MixerLyricsUiAcceptanceTest {
                 val timeline=shown().filterIsInstance<WaveSeekBar>().single();val transport=control("Воспроизвести")!!
                 val m=android.graphics.Rect();val a=android.graphics.Rect();val t=android.graphics.Rect();val b=android.graphics.Rect()
                 assertTrue(meta.getGlobalVisibleRect(m));assertTrue(shortcut.getGlobalVisibleRect(a));assertTrue(timeline.getGlobalVisibleRect(t));assertTrue(transport.getGlobalVisibleRect(b))
-                assertTrue("Timeline must follow song information",t.top>=m.bottom)
-                assertTrue("Primary transport must be before optional tools",t.bottom<=b.top&&b.bottom<=a.top)
-                assertTrue("Gap before timeline too large",t.top-m.bottom<=((16*c.resources.displayMetrics.density).toInt()+2))
+                assertTrue("Keep familiar shortcuts between song information and timeline",m.bottom<=a.top&&a.bottom<=t.top)
+                assertTrue("Timeline must remain above primary transport",t.bottom<=b.top)
+                assertTrue("Gap after shortcuts too large",t.top-a.bottom<=((36*c.resources.displayMetrics.density).toInt()+2))
                 assertTrue("Primary transport clipped",b.height()>=((48*c.resources.displayMetrics.density).toInt()-1))
                 val viewport=android.graphics.Rect();assertTrue(activity()!!.window.decorView.getGlobalVisibleRect(viewport))
                 assertTrue("Primary control still too close to navigation bar",b.centerY()<viewport.top+(viewport.height()*.86f).toInt())
