@@ -9,8 +9,9 @@ p=src/'WaveBins.kt'
 edit(p,'private val coverage=LongArray(bins)','private val coverage=LongArray(bins)\n    private val invalid=BooleanArray(bins)')
 edit(p,'if(v.isFinite()&&v>peak)peak=v.coerceAtMost(1f)','if(!v.isFinite())invalid[index]=true else if(v>peak)peak=v.coerceAtMost(1f)')
 edit(p,'return stop>start&&coverage[i]==stop-start','return !invalid[i]&&stop>start&&coverage[i]==stop-start')
+edit(p,'            var peak=peaks[index]','            // Repeated timestamps may carry different PCM. Never certify ambiguous bins.\n            if(frame<end)invalid[index]=true\n            var peak=peaks[index]')
 # Older cache entries cannot establish that all decoder samples were finite.
-edit(src/'WaveDiskCache.kt','private const val VERSION=2','private const val VERSION=3')
+edit(src/'WaveDiskCache.kt','private const val VERSION=2','private const val VERSION=4')
 p=src/'WaveSeekBar.kt'
 edit(p,'class WaveSeekBar(context:Context):AppCompatSeekBar(context)','class WaveSeekBar(context:Context,private val palette:AppPalette=AppPalette.default):AppCompatSeekBar(context)')
 s=p.read_text();assert s.count('0xff70677e.toInt()')==2;assert s.count('0xffc0b0ff.toInt()')==3
@@ -44,4 +45,4 @@ edit(p,'    @Test fun waveformGeometryIsReusedDuringPlayback(){',r'''    @Test f
         }
     }
     @Test fun waveformGeometryIsReusedDuringPlayback(){''')
-print('PASS: invalid PCM cannot be certified, waveform cache v3, palette-aware progress and Android pixel test')
+print('PASS: invalid PCM cannot be certified, waveform cache v4, palette-aware progress and Android pixel test')
