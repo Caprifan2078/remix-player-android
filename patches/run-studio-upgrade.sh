@@ -68,3 +68,6 @@ java -jar "$tmp/subtitle-import.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/PlayerUiSafety.kt patches/qa-player-focus/TransportHeightTest.kt -include-runtime -d "$tmp/transport-height.jar"
 java -jar "$tmp/transport-height.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{LyricRetiming,LyricSync,LyricBlockTiming}.kt patches/qa-block-timing/PrecisionTest.kt -include-runtime -d "$tmp/block-precision.jar"
+java -jar "$tmp/block-precision.jar"

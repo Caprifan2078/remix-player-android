@@ -1266,9 +1266,13 @@ class MixerLyricsUiAcceptanceTest {
             }
             seekTo(1500);dialogAction("Отметить начало строки")
             seekTo(7500);dialogAction("Отметить начало строки")
+            // Fine-adjust the last measured anchor, then the first; audio position is unchanged.
+            dialogAction("−100 мс")
+            dialogAction("Правка: последняя")
+            dialogAction("+100 мс")
             capture("lyric-block-editor")
             dialogAction("Сохранить блок")
-            val expected=LyricBlockTiming.apply(imported.raw,LyricRetiming.Anchor(1000,1500),LyricRetiming.Anchor(10000,7500),30000)!!
+            val expected=LyricBlockTiming.apply(imported.raw,LyricRetiming.Anchor(1000,1600),LyricRetiming.Anchor(10000,7400),30000)!!
             await("Block correction not persisted"){
                 val rows=org.json.JSONArray(c.getSharedPreferences("library",0).getString("tracks","[]"))
                 (0 until rows.length()).map{rows.getJSONObject(it)}.any{it.optString("uri")==mediaId&&it.optString("lyrics")==expected}
