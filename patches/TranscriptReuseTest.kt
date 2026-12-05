@@ -80,5 +80,7 @@ private fun languageTags(){
     for(t in titles)for(w in wrappers){expect("$t ${w.format("RU")} [EN]",null,"auto");expect("$t ${w.format("EN")} [RU]",null,"auto")}
     for(t in listOf("Russia","Englishman","RUSH","Run","English Rose","Russian Roulette"))expect(t,null,"auto")
     expect("Кукушка [EN]",null,"en");expect("Fairytale na russkom",null,"ru");expect("Fairytale (English cover)",null,"en");expect("Кукушка",null,"ru")
+    expect("I Love Я",null,"auto");expect("Stay, I love Я",null,"auto");expect("Hello мир",null,"auto")
+    expect("My song — Кукушка",null,"auto");expect("Кукушка live",null,"ru");expect("Я",null,"ru")
     println("PASS: $count translated-title language cases")
 }
