@@ -10,3 +10,5 @@ java -cp "$tmp/studio.jar" app.remix.player.LeadColorTestKt
 java -cp "$tmp/studio.jar" app.remix.player.GenreKickTestKt
 java -cp "$tmp/studio.jar" app.remix.player.AudioPerformanceTestKt
 java -cp "$tmp/studio.jar" app.remix.player.ExtendedPhraseTestKt
+
+python3 patches/qa-smooth-eq/run-eq.py "$root"
