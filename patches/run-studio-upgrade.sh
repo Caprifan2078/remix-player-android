@@ -21,3 +21,7 @@ java -jar "$tmp/wave-integrity.jar"
 
 kotlinc "$root"/app/src/main/java/app/remix/player/{BookmarkQueueWindow,QueueSnapshot,LibraryCore,TimeStretch,StemCore,AudioCore}.kt patches/qa-bookmark-window/BookmarkWindowTest.kt -include-runtime -d "$tmp/bookmark-window.jar"
 java -jar "$tmp/bookmark-window.jar"
+
+kotlinc "$root"/app/src/main/java/app/remix/player/{PlayerExtras,AudioPassPolicy,SmoothEqualizer}.kt patches/qa-effective-eq/{EqFrequencyTest,EqSmoothFrequencyTest}.kt -include-runtime -d "$tmp/eq-bands.jar"
+java -cp "$tmp/eq-bands.jar" app.remix.player.EqFrequencyTestKt
+java -cp "$tmp/eq-bands.jar" app.remix.player.EqSmoothFrequencyTestKt

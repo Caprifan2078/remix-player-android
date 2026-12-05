@@ -1743,3 +1743,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-bookmark-window'/'p
 
 # Polish observed widget visuals while retaining all existing actions.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-widget-visual'/'patch-widget-visual.py'),str(root)],check=True)
+
+# Ignore unavailable EQ frequencies in both headroom and live filter selection.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-effective-eq'/'patch-bands.py'),str(root)],check=True)
