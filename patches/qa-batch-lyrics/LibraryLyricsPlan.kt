@@ -11,10 +11,28 @@ internal object LibraryLyricsPlan {
     fun hasIdentity(t:Track)=LyricsMatch.query(t.title,t.artist).let{it.title.isNotBlank()&&it.artist.isNotBlank()}
     private fun normalized(s:String)=s.trim().replace(Regex("\\s+")," ")
     private fun reference(c:Candidate)=c.plain?.takeIf{it.isNotBlank()}?:c.timed?.let{LyricDocument.plain(it)}
+    private val wordMarker=Regex("""<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>""")
+    // WordLyrics tolerates malformed input for display. A bulk proposal must not
+    // silently promote discarded, clamped or overlapping markers to trusted timing.
+    private fun validWords(cue:Lyric,limit:Long,next:Long?):Boolean{
+        val markers=wordMarker.findAll(cue.text).toList()
+        if(markers.isEmpty())return true
+        val words=WordLyrics.parse(cue).words
+        if(words.size!=markers.size)return false
+        var previous=-1L
+        for((i,m) in markers.withIndex()){
+            val seconds=m.groupValues[2].toInt()
+            if(seconds>=60)return false
+            val ms=m.groupValues[1].toLong()*60000+seconds*1000+m.groupValues[3].padEnd(3,'0').toLong()+cue.offset
+            if(ms !in cue.ms..limit||ms<=previous||next!=null&&ms>=next||words[i].ms!=ms)return false
+            previous=ms
+        }
+        return true
+    }
     private fun checked(raw:String?,duration:Long):String?{
         if(raw.isNullOrBlank()||raw.length>150_000||raw.count{it=='\n'}>=1000)return null
         val cues=Lrc.parse(raw)
-        if(cues.isEmpty()||cues.any{it.ms !in 0..duration||WordLyrics.parse(it).words.any{w->w.ms !in it.ms..duration}})return null
+        if(cues.isEmpty()||cues.withIndex().any{(i,cue)->cue.ms !in 0..duration||!validWords(cue,duration,cues.getOrNull(i+1)?.ms)})return null
         // Never drop existing untimed lines or assume a malformed timestamp is valid.
         if(LyricDocument.rows(raw,cues).any{it.ms==null&&it.text.isNotBlank()})return null
         return raw

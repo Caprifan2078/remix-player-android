@@ -20,6 +20,14 @@ fun main(){
     check(get(d=0).status==LibraryLyricsPlan.Status.UNREADABLE)
     check(get(rows=emptyList()).status==LibraryLyricsPlan.Status.NOT_FOUND)
     check(core.canApply(get(),base));check(!core.canApply(get(),base.copy(title="Edited")));check(!core.canApply(get(),base.copy(own=plain,effective=plain)))
+    val good="[00:02.000]<00:02.000>One <00:03.000>two three four five\n[00:10.000]Six seven eight nine ten"
+    fun status(raw:String,track:LibraryLyricsPlan.Track=base)=core.propose(track,120000,listOf(row.copy(timed=raw)),false).status
+    check(status(good)==LibraryLyricsPlan.Status.TIMED)
+    val bad=listOf(good.replace("00:03.000","00:01.000"),good.replace("00:03.000","00:60.000"),good.replace("00:03.000","00:12.000"),good.replace("00:03.000","00:02.000"),good.replace("00:03.000","00:10.000"),good.replace("<00:03.000>","<00:02.500><00:03.000>"))
+    for(s in bad){check(status(s)==LibraryLyricsPlan.Status.WORDS);check(status(s,base.copy(own=plain,effective=plain))==LibraryLyricsPlan.Status.REVIEW)}
+    var markers=0
+    for(i in 0..1000){val ms=1500+i*10;val stamp="00:%02d.%03d".format(java.util.Locale.ROOT,ms/1000,ms%1000);val actual=status(good.replace("00:03.000",stamp));check(actual==(if(ms in 2001..9999)LibraryLyricsPlan.Status.TIMED else LibraryLyricsPlan.Status.WORDS));markers++}
+    println("PASS: $markers boundary cases and six malformed marker cases, existing text retained")
     var count=0
     for(i in 0 until 351)for(delta in -4..4)for(complete in listOf(false,true))for(edit in listOf(false,true)){
         val t=base.copy(id="t$i",group="t$i",own=if(edit)plain else "",effective=if(edit)plain else "")
