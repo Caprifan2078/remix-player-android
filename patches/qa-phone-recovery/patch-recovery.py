@@ -52,3 +52,21 @@ edit(p,'    @Test fun localPlaybackSeekQueueAndPause(){', '''    @Test fun expli
     }
     @Test fun localPlaybackSeekQueueAndPause(){''')
 print('PASS: navigation and widget recovery applied; real malformed/valid WAV regression registered')
+
+# Keep queue and play intent; avoid playing a replacement before its mapped seek.
+p=src/'MainActivity.kt'
+edit(p,'''            val i=p.currentMediaItemIndex;val playing=p.playWhenReady
+            p.replaceMediaItem(i,item(to));p.seekTo(i,target);p.prepare();p.playWhenReady=playing;render()''','''            val i=p.currentMediaItemIndex
+            if(!PlaybackRecovery.replaceVersion(p,i,item(to),target)){toast("Песня уже изменилась");return}
+            render()''')
+p=root/'app/src/androidTest/java/app/remix/player/PlaybackInstrumentedTest.kt'
+edit(p,'''            // Enable real two-source transition; primary queue should resume the incoming song beyond its intro.''','''            // Exercise the same replacement helper used by switching versions.
+            main{p.pause();p.shuffleModeEnabled=false;p.repeatMode=Player.REPEAT_MODE_OFF;p.setMediaItems(items,0,5000);p.prepare()}
+            await("Paused source not ready"){p.playbackState==Player.STATE_READY&&!p.playWhenReady}
+            main{assertTrue(PlaybackRecovery.replaceVersion(p,0,items[1],4200))}
+            await("Paused replacement lost position or queue"){p.playbackState==Player.STATE_READY&&!p.playWhenReady&&p.currentMediaItem?.mediaId==items[1].mediaId&&p.mediaItemCount==2&&p.currentPosition in 4100L..4300L}
+            main{p.play()}
+            await("Replacement failed to play"){p.isPlaying&&p.currentPosition>4400}
+            main{assertTrue(PlaybackRecovery.replaceVersion(p,0,items[0],5500))}
+            await("Playing replacement lost position or intent"){p.isPlaying&&p.currentMediaItem?.mediaId==items[0].mediaId&&p.mediaItemCount==2&&p.currentPosition in 5500L..7000L}
+            // Enable real two-source transition; primary queue should resume the incoming song beyond its intro.''')
