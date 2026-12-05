@@ -1893,7 +1893,7 @@ fun main(){
 
 # Respect cancellation during all final transcript processing phases.
 p=src/'WhisperSegments.kt'
-edit(p,'    private val soundCues=', '    private fun checkCancelled(){check(!Thread.currentThread().isInterrupted){"Whisper transcription cancelled"}}\n    private val soundCues=')
+edit(p,'    private val soundCues=', '    private fun checkCancelled(){if(Thread.currentThread().isInterrupted)throw InterruptedException("Whisper transcription cancelled")}\n    private val soundCues=')
 edit(p,'        require(offsetMs in 0..900000','        checkCancelled()\n        require(offsetMs in 0..900000')
 edit(p,'mapNotNull{line->val p=line.split','mapNotNull{line->checkCancelled();val p=line.split')
 edit(p,'        require(windows.size<=50','        checkCancelled()\n        require(windows.size<=50')
@@ -1911,7 +1911,7 @@ with p.open('a') as f:
 private fun interrupted(label:String, action:()->Unit){
     Thread.currentThread().interrupt()
     try {
-        check(runCatching(action).exceptionOrNull() is IllegalStateException){"$label: ignored cancellation"}
+        check(runCatching(action).exceptionOrNull() is InterruptedException){"$label: ignored cancellation"}
         check(Thread.currentThread().isInterrupted){"$label: consumed cancellation"}
     } finally {Thread.interrupted()}
 }

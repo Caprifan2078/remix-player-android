@@ -53,16 +53,25 @@ internal class TranscriptReuse {
             if(total!=size||file.length()!=size||file.lastModified()!=modified)return null
             return digest.digest().joinToString(""){ "%02x".format(Locale.ROOT,it) }
         }
-        private val russianTag=Regex("(?iu)(?<![\\p{L}\\p{N}])(?:na[ _-]+russkom|russian[ _-]+(?:cover|version)|на[ _-]+русском|русская[ _-]+версия|русский[ _-]+кавер)(?![\\p{L}\\p{N}])|[\\[(]\\s*(?:rus|ru|russian|рус)\\s*[\\])]")
-        private val englishTag=Regex("""(?iu)(?<![\p{L}\p{N}])(?:english[ _-]+(?:cover|version)|на[ _-]+английском|английская[ _-]+версия|английский[ _-]+кавер)(?![\p{L}\p{N}])|[【\[(]\s*(?:eng|en|english|англ)\s*[】\])]""")
+        private val russianTag=Regex("""(?iu)(?<![\p{L}\p{N}])(?:na[ _-]+russkom|russian[ _-]+(?:cover|version)|на[ _-]+русском|русская[ _-]+версия|русский[ _-]+кавер)(?![\p{L}\p{N}])|[【\[(]\s*(?:rus|ru|russian|рус|русский)\s*[】\])]""")
+        private val englishTag=Regex("""(?iu)(?<![\p{L}\p{N}])(?:english[ _-]+(?:cover|version)|на[ _-]+английском|английская[ _-]+версия|английский[ _-]+кавер)(?![\p{L}\p{N}])|[【\[(]\s*(?:eng|en|english|англ|английский)\s*[】\])]""")
         fun language(title:String,known:List<String>?):String {
-            val ru=russianTag.containsMatchIn(title);val en=englishTag.containsMatchIn(title)
+            val normalized=java.text.Normalizer.normalize(title,java.text.Normalizer.Form.NFKC)
+            val ru=russianTag.containsMatchIn(normalized);val en=englishTag.containsMatchIn(normalized)
             if(ru&&en)return "auto"
             // A catalogue may return the original lyrics for a translated cover.
             // Conflicting language evidence must not force the original language.
             if(!known.isNullOrEmpty())return if(en)"auto" else LyricsMatch.referenceLanguage(known)
             if(en)return "en"
-            return if(ru||title.any{it in 'А'..'я'||it=='Ё'||it=='ё'})"ru" else "auto"
+            var letters=0;var cyrillic=0
+            for(ch in normalized)if(ch.isLetter()){
+                letters++
+                if(ch in 'А'..'я'||ch=='Ё'||ch=='ё')cyrillic++
+            }
+            // One Cyrillic character in an otherwise Latin title is not reliable language evidence.
+            // Short, fully Cyrillic titles such as "Я" remain valid Russian hints.
+            val russianTitle=letters>0&&(cyrillic==letters||cyrillic>=3&&cyrillic*100L>=letters*60L)
+            return if(ru||russianTitle)"ru" else "auto"
         }
     }
 }

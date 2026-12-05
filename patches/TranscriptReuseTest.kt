@@ -1,6 +1,7 @@
 package app.remix.player
 import java.io.File
 fun main(){
+    languageTags()
     val file=File.createTempFile("pcm-cache",".pcm")
     try{
         file.writeBytes(ByteArray(2_000_000){(it%251).toByte()})
@@ -61,4 +62,25 @@ fun main(){
         check(TranscriptReuse.language("Кукушка",listOf("This is an English line with many words"))=="auto")
         println("PASS: 200000 cache hit/miss checks, content change, cancellation, bounds, explicit Russian tags")
     }finally{file.delete()}
+}
+
+private fun languageTags(){
+    val titles=listOf("Fairytale", "Miss Wanna-Die", "STAY", "Remix 2026")
+    val wrappers=listOf("[%s]", "(%s)", "【%s】", "［%s］", "（%s）")
+    val russian=listOf("ru","rus","russian","рус","русский")
+    val english=listOf("en","eng","english","англ","английский")
+    var count=0
+    fun expect(title:String,known:List<String>?,expected:String){val actual=TranscriptReuse.language(title,known);check(actual==expected){"$title / $known: $actual != $expected"};count++}
+    for(t in titles)for(w in wrappers)for(tag in russian+english)for(v in listOf(tag,tag.uppercase(java.util.Locale.ROOT),"  $tag  ")){
+        val suffix=w.format(v);val isRu=tag in russian
+        expect("$t $suffix",null,if(isRu)"ru" else "en")
+        expect("$t $suffix",listOf("This is an English line with many words"),"auto")
+        expect("$t $suffix",listOf("Это русская речь и много слов"),if(isRu)"ru" else "auto")
+    }
+    for(t in titles)for(w in wrappers){expect("$t ${w.format("RU")} [EN]",null,"auto");expect("$t ${w.format("EN")} [RU]",null,"auto")}
+    for(t in listOf("Russia","Englishman","RUSH","Run","English Rose","Russian Roulette"))expect(t,null,"auto")
+    expect("Кукушка [EN]",null,"en");expect("Fairytale na russkom",null,"ru");expect("Fairytale (English cover)",null,"en");expect("Кукушка",null,"ru")
+    expect("I Love Я",null,"auto");expect("Stay, I love Я",null,"auto");expect("Hello мир",null,"auto")
+    expect("My song — Кукушка",null,"auto");expect("Кукушка live",null,"ru");expect("Я",null,"ru")
+    println("PASS: $count translated-title language cases")
 }
