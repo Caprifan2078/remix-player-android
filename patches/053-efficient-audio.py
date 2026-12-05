@@ -1962,7 +1962,6 @@ edit(p,'''    fun musicOptions(current:Model,availableRam:Long,lowMemory:Boolean
 p=src/'WhisperLocal.kt'
 edit(p,'require(available&&spec in WhisperModelSpec.models&&!spec.weakRussian)','require(available&&spec in WhisperModelSpec.models)')
 p=root/'tests/WhisperModel62Test.kt'
-edit(p,'    val smallQ=models.single{it.id=="small"}','')
 edit(p,'    val turbo=models.single{it.id=="large-v3-turbo-q5_0"}','''    val turbo=models.single{it.id=="large-v3-turbo-q5_0"}
     check(models.filter{it.weakRussian}.map{it.id}==listOf("tiny","base-q5_1","base","small-q5_1","small"))''')
 edit(p,'check(WhisperModelSpec.qualityOptions(base,8L*1024*mib,false,8L*1024*mib).size==5)','check(WhisperModelSpec.qualityOptions(base,8L*1024*mib,false,8L*1024*mib).map{it.id}==listOf("large-v3-turbo-q5_0","medium-q5_0","large-v3-q5_0"))')
