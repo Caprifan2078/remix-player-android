@@ -1792,3 +1792,12 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-batch-lyrics'/'patc
 
 # Independent lyric blocks and expanded authorized music portals.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-block-timing'/'patch-block.py'),str(root)],check=True)
+
+# Import explicit cue and inline word times from local subtitle documents.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-subtitle-import'/'patch-import.py'),str(root)],check=True)
+
+# Coordinate-aware control height; keep familiar order and scroll fallback.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-player-focus'/'patch-height.py'),str(root)],check=True)
+
+# Fine-adjust already measured block anchors, validate actual transform before saving.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-block-timing'/'patch-precision.py'),str(root)],check=True)
