@@ -90,8 +90,10 @@ def verify(data, model, language="en"):
 def _sample(model,language,errors):
     expected=EXPECTED if language=="en" else EXPECTED_RU
     actual=list(expected)
-    for i in range(errors):
+    for i in range(min(errors,len(actual))):
         actual[i]="ошибка"+str(i)
+    if errors>len(actual):
+        actual.extend(["вставка"]*(errors-len(actual)))
     return {
         "id":model,"language":language,"modelBytes":SIZES[model],
         "downloadMs":100,"inferenceMs":200,"words":len(expected),
