@@ -139,6 +139,29 @@ class StudioAcceptanceTest {
             }
         }
     }
+    @Test fun compactWidgetTitleAndPrimaryTransportGeometry(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val cfg=android.content.res.Configuration(c.resources.configuration).apply{fontScale=1f}
+            val context=c.createConfigurationContext(cfg)
+            val density=context.resources.displayMetrics.density
+            fun dp(n:Int)=(n*density+.5f).toInt()
+            for((w,h) in listOf(180 to 64,230 to 160,280 to 208)){
+                val view=PulseWidget.previewAppearance(context,WidgetAppearance.Config(2,WidgetAppearance.Format.AUTO),w,h).apply(context,android.widget.FrameLayout(context))
+                view.measure(android.view.View.MeasureSpec.makeMeasureSpec(dp(w),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(dp(h),android.view.View.MeasureSpec.EXACTLY))
+                view.layout(0,0,dp(w),dp(h))
+                val title=view.findViewById<android.widget.TextView>(R.id.widget_title)
+                val play=view.findViewById<android.view.View>(R.id.widget_play)
+                assertEquals(play.width,play.height)
+                assertTrue(play.hasOnClickListeners())
+                if(w==180){
+                    assertTrue(title.width>=dp(63))
+                    assertTrue(title.lineCount in 1..2)
+                    assertTrue((0 until title.lineCount).all{title.layout.getEllipsisCount(it)==0})
+                }
+            }
+        }
+    }
     @Test fun renderWidgetPreviewsForVisualReview(){
         val inst=InstrumentationRegistry.getInstrumentation()
         data class Shot(val name:String,val width:Int,val height:Int,val palette:Int,val format:WidgetAppearance.Format)

@@ -1740,3 +1740,6 @@ subprocess.run([sys.executable,str(Path(__file__).parent/'qa-wave-integrity'/'pa
 
 # Save the active track in a bounded window without rescanning an unchanged timeline.
 subprocess.run([sys.executable,str(Path(__file__).parent/'qa-bookmark-window'/'patch-bookmark.py'),str(root)],check=True)
+
+# Polish observed widget visuals while retaining all existing actions.
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-widget-visual'/'patch-widget-visual.py'),str(root)],check=True)
