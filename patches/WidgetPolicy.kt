@@ -23,5 +23,10 @@ internal object WidgetPolicy {
     val effects=mapOf("fast" to "Sped Up + Bass","night" to "Nightcore + Bass","slow" to "Slowed + Reverb","reset" to "Оригинал")
     val routes=setOf("edit","save","genres","lyrics","queue")
     fun allowed(expected:String?,current:String?,mixing:Boolean)=!mixing&&!expected.isNullOrBlank()&&expected==current
+    /** Revalidate a track-bound UI action at click time, not only on refresh. */
+    fun runIfAllowed(expected:String?,current:String?,mixing:Boolean,action:()->Unit):Boolean {
+        if(!allowed(expected,current,mixing))return false
+        action();return true
+    }
     fun selection(command:String,active:String):String?=effects[command]
 }
