@@ -112,7 +112,7 @@ internal object LyricSync {
     }
     data class MeasuredWord(val ms:Long,val text:String)
     data class Enriched(val raw:String,val lines:Int,val words:Int)
-    private fun key(text:String)=punctuation.replace(Normalizer.normalize(text,Normalizer.Form.NFC).lowercase(Locale.ROOT).replace('ё','е'),"")
+    private fun key(text:String)=punctuation.replace(Normalizer.normalize(text,Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('ё','е'),"")
     private data class Cue(val index:Int,val ms:Long,val text:String,val prefix:String)
     private fun refinementCues(reference:String,source:List<String>):List<Cue>?{
         if(reference.length>200_000||offsetTag.findAll(reference).any{it.groupValues[1].toLongOrNull()!=0L})return null
