@@ -37,6 +37,8 @@ fun main(){
     val ended=Fake(2,1,Player.STATE_ENDED,true,null);PlaybackRecovery.toggle(ended);check(ended.calls==listOf("seek:0","play"))
     val active=Fake(2,0,Player.STATE_READY,true,null);PlaybackRecovery.toggle(active);check(active.calls==listOf("pause"))
     check(PlaybackRecovery.errorText(3001)=="Не удалось прочитать аудиофайл");check(PlaybackRecovery.errorText(3003)=="Формат файла не поддерживается")
+    val errors=mapOf(2005 to "Аудиофайл не найден",2006 to "Нет доступа к аудиофайлу",2001 to "Нет соединения с источником аудио",2002 to "Источник аудио не ответил вовремя",2007 to "Незащищённое HTTP-соединение запрещено",2008 to "Позиция чтения вне файла",3001 to "Не удалось прочитать аудиофайл",3003 to "Формат файла не поддерживается",4003 to "Не удалось декодировать звук",-999 to "Не удалось воспроизвести песню")
+    for((code,expected) in errors)check(PlaybackRecovery.errorText(code)==expected){"Incorrect playback diagnosis: $code"}
     var versions=0
     for(n in 0..10)for(i in -1..n)for(j in -1..n)for(playing in listOf(false,true))for(target in listOf(-1L,0L,1200L,100000L,Long.MAX_VALUE)){
         val p=Fake(n,i,Player.STATE_READY,playing,null)
