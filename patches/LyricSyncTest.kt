@@ -1,5 +1,6 @@
 package app.remix.player
 fun main(){
+    exactStampRegression()
     refinementCancellationRegression()
     unicodeCanonicalRegression()
     indentedCueRegression()
@@ -114,4 +115,14 @@ private fun refinementCancellationRegression(){
         for(i in measured.indices)cancelled("interrupt during input $i"){LyricSync.enrich(source,InterruptingWords(measured,i))}
     }
     println("PASS: 1202 cancellation cases, 400 unchanged successful checks")
+}
+
+private fun exactStampRegression(){
+    val r=kotlin.random.Random(167)
+    val cases=listOf(Long.MIN_VALUE,-60000L,-1001L,-1000L,-999L,-1L,0L,1L,9L,10L,99L,100L,999L,1000L,59999L,60000L,599999L,600000L,86400000L,Long.MAX_VALUE)+List(100000){r.nextLong(0,86400001)}+List(10000){r.nextLong()}
+    for(t in cases){
+        val expected=String.format(java.util.Locale.ROOT,"%02d:%02d.%03d",t/60_000,t/1000%60,t%1000)
+        check(LyricSync.stamp(t)==expected){"timestamp mismatch at $t"}
+    }
+    println("PASS: "+cases.size+" exact timestamp strings")
 }

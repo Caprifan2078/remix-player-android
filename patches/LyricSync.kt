@@ -39,7 +39,18 @@ internal object LyricSync {
         val frac=m.groupValues[3].padEnd(3,'0').toLongOrNull()?:return null
         return (m.groupValues[1].toLong()*60_000L+m.groupValues[2].toLong()*1000L+frac).takeIf{it in 0..MAX_MS}
     }
-    fun stamp(ms:Long):String=String.format(Locale.ROOT,"%02d:%02d.%03d",ms/60_000,ms/1000%60,ms%1000)
+    /** Locale-independent timestamp formatting without a Formatter per word. */
+    fun stamp(ms:Long):String{
+        if(ms<0)return String.format(Locale.ROOT,"%02d:%02d.%03d",ms/60_000,ms/1000%60,ms%1000)
+        val minutes=ms/60_000
+        val seconds=(ms/1000%60).toInt()
+        val fraction=(ms%1000).toInt()
+        return buildString(12){
+            if(minutes<10)append('0');append(minutes);append(':')
+            append(('0'.code+seconds/10).toChar());append(('0'.code+seconds%10).toChar());append('.')
+            append(('0'.code+fraction/100).toChar());append(('0'.code+fraction/10%10).toChar());append(('0'.code+fraction%10).toChar())
+        }
+    }
     /** Shift both line and explicit word tags; preserve metadata, text and untimed lines. */
     fun shift(raw:String,delta:Long):String? {
         if(raw.length>200_000||delta !in -120_000L..120_000L)return null
