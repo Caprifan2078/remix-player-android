@@ -1,5 +1,6 @@
 package app.remix.player
 fun autoAlignmentTest(){
+    compatibilityWordTiming()
     unrelatedTimestampTies()
     fun w(t:Long,s:String)=LyricSync.MeasuredWord(t,s)
     val lyrics=listOf("Снова, мы вдвоём!","И снова слышим музыку")
@@ -111,4 +112,25 @@ private fun unrelatedTimestampTies(){
         check(AutoLyricAlignment.align(lyrics,shift(heard+heard.map{it.copy(ms=it.ms+3000)}),10000)==null);count++
     }
     println("PASS $count cases: 1000 unrelated ties, 250 selected ties, 250 ambiguous repeated sequences")
+}
+
+private fun compatibilityWordTiming(){
+    val tokens=listOf("㍿" to "株式会社", "㈱" to "株", "㎏" to "kg", "㏂" to "am", "㍻" to "平成", "ﬁ" to "fi", "Ａ" to "A", "①" to "1")
+    var count=0
+    for((symbol,spoken) in tokens)for(i in 0 until 100){
+        val words=listOf("one",symbol,"three","four","five")
+        val heard=listOf("one",spoken,"three","four","five").mapIndexed{j,s->LyricSync.MeasuredWord(1000L+i+j*200,s)}
+        val got=AutoLyricAlignment.align(listOf(words.joinToString(" ")),heard,10000)!!
+        check(got.wordLevel&&got.words==5){"lost word-level timing for $symbol: $got"}
+        val expected="["+LyricSync.stamp(heard.first().ms)+"]"+words.indices.joinToString(" "){j->"<"+LyricSync.stamp(heard[j].ms)+">"+words[j]}
+        check(got.raw==expected){got.raw}
+        count++
+    }
+    val only=listOf("㍿","㈱","㎏","㏂","㍻")
+    val heard=listOf("株式会社","株","kg","am","平成").mapIndexed{j,s->LyricSync.MeasuredWord(1000L+j*200,s)}
+    check(AutoLyricAlignment.align(listOf(only.joinToString(" ")),heard,10000)?.wordLevel==true);count++
+    val plain="мой мир здесь сегодня снова"
+    val different=listOf("мои","мир","здесь","сегодня","снова").mapIndexed{j,s->LyricSync.MeasuredWord(1000L+j*200,s)}
+    check(AutoLyricAlignment.align(listOf(plain),different,10000)==null);count++
+    println("PASS $count compatibility normalization / false match cases")
 }
