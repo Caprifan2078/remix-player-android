@@ -11,7 +11,7 @@ internal object AutoLyricAlignment {
     private val nonletters=Regex("[^\\p{L}\\p{N}]+")
     data class Result(val raw:String,val words:Int,val lines:Int,val wordLevel:Boolean)
     private fun key(s:String)=nonletters.replace(Normalizer.normalize(s,Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('ё','е'),"")
-    private data class Prepared(val rows:List<String>,val keys:List<List<String>>,val observed:List<String>,val starts:Map<String,List<Int>>,val total:Int,val tied:Boolean,val legacyCost:Long)
+    private data class Prepared(val rows:List<String>,val keys:List<List<String>>,val observed:List<String>,val starts:Map<String,List<Int>>,val total:Int,val legacyCost:Long)
     fun align(reference:List<String>,heard:List<LyricSync.MeasuredWord>,duration:Long):Result? {
         if(duration !in 1..MAX_MS||reference.size !in 1..1000||heard.size !in 1..20000||reference.sumOf{it.length.toLong()}>150000||heard.sumOf{it.text.length.toLong()}>500000)return null
         if(heard.any{it.ms !in 0..duration}||heard.zipWithNext().any{(a,b)->a.ms>b.ms})return null
@@ -25,8 +25,9 @@ internal object AutoLyricAlignment {
             if(i%256==0&&Thread.currentThread().isInterrupted)throw InterruptedException()
             key(w.text).also{if(it in wantedStarts)positions.getOrPut(it){ArrayList()}.add(i)}
         }
-        val prepared=Prepared(rows,keys,observed,positions,total,heard.zipWithNext().any{(a,b)->a.ms==b.ms},total*1L*heard.size)
-        return (if(prepared.tied)null else match(prepared,heard,duration,false))?:match(prepared,heard,duration,true)?:match(prepared,heard,duration,true,true)?:match(prepared,heard,duration,true,true,true)
+        val prepared=Prepared(rows,keys,observed,positions,total,total*1L*heard.size)
+        // Only the selected words need strictly increasing timestamps; Session.mark checks them.
+        return match(prepared,heard,duration,false)?:match(prepared,heard,duration,true)?:match(prepared,heard,duration,true,true)?:match(prepared,heard,duration,true,true,true)
     }
     data class MeasuredPhrase(val ms:Long,val text:String)
     /** Fallback when ASR reports real segment onsets but no word timestamps.

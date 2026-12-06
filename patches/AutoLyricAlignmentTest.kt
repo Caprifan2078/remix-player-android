@@ -1,5 +1,6 @@
 package app.remix.player
 fun autoAlignmentTest(){
+    unrelatedTimestampTies()
     fun w(t:Long,s:String)=LyricSync.MeasuredWord(t,s)
     val lyrics=listOf("Снова, мы вдвоём!","И снова слышим музыку")
     val heard=listOf(w(500,"intro"),w(1800,"снова"),w(2200,"мы"),w(2600,"вдвоем"),w(3200,"noise"),w(4700,"и"),w(5000,"снова"),w(5500,"слышим"),w(5800,"музыку"))
@@ -89,4 +90,25 @@ fun autoAlignmentTest(){
     println("PASS: fast long lines tolerate two internal omissions; no fabricated word timestamps")
     println("PASS: 2000 mixed gap cases, exact timing and ambiguity rejection")
     println("PASS: exact measured alignment, Russian spelling, repeats, ambiguity rejection, missing words, duration bounds and 1000 scaled timelines")
+}
+
+private fun unrelatedTimestampTies(){
+    val lyrics=listOf("one two three","four five six")
+    fun w(t:Long,s:String)=LyricSync.MeasuredWord(t,s)
+    val heard=listOf(w(1000,"one"),w(1200,"two"),w(1400,"three"),w(2000,"four"),w(2200,"five"),w(2400,"six"))
+    val base=AutoLyricAlignment.align(lyrics,heard,10000)!!
+    check(base.wordLevel&&base.words==6)
+    val cases=listOf(listOf(w(100,"noise"),w(100,"other"))+heard,heard+listOf(w(3000,"noise"),w(3000,"other")),heard.take(3)+listOf(w(1600,"noise"),w(1600,"other"))+heard.drop(3),heard.take(3)+listOf(w(1400,"noise"))+heard.drop(3))
+    check(AutoLyricAlignment.align(lyrics,cases.first(),10000)==base){"unrelated tie lost exact word timing"}
+    var count=0
+    repeat(250){i->
+        fun shift(list:List<LyricSync.MeasuredWord>)=list.map{it.copy(ms=it.ms+i)}
+        val expected=AutoLyricAlignment.align(lyrics,shift(heard),10000)!!
+        for(h in cases){check(AutoLyricAlignment.align(lyrics,shift(h),10000)==expected);count++}
+        val tie=heard.mapIndexed{j,v->if(j==1)v.copy(ms=1000)else v}
+        val fallback=AutoLyricAlignment.align(lyrics,shift(tie),10000)!!
+        check(!fallback.wordLevel&&fallback.words==0);count++
+        check(AutoLyricAlignment.align(lyrics,shift(heard+heard.map{it.copy(ms=it.ms+3000)}),10000)==null);count++
+    }
+    println("PASS $count cases: 1000 unrelated ties, 250 selected ties, 250 ambiguous repeated sequences")
 }
