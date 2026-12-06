@@ -1,5 +1,6 @@
 package app.remix.player
 fun main(){
+    offsetBoundaries()
     fun a(x:Long,y:Long)=LyricRetiming.Anchor(x,y)
     val src="[ar:Artist]\n[00:02.000]Intro\n[00:10.000]<00:10.000>One <00:11.000>two\n[00:16.000]Middle\n[00:22.000]<00:22.000>End <00:23.000>word\n[00:35.000]Next\n[00:50.000]Last"
     val wanted="[ar:Artist]\n[00:02.000]Intro\n[00:08.000]<00:08.000>One <00:08.500>two\n[00:11.000]Middle\n[00:14.000]<00:14.000>End <00:14.500>word\n[00:35.000]Next\n[00:50.000]Last"
@@ -25,4 +26,19 @@ fun main(){
         count++
     }
     println("PASS: $count independently scaled blocks, neighboring lines unchanged, offset and word tags preserved, boundary/malformed rejection")
+}
+
+private fun offsetBoundaries(){
+    fun a(x:Long,y:Long)=LyricRetiming.Anchor(x,y)
+    val src="[00:02.000]Intro\n[00:10.000]One [offset:1000]\n[00:16.000]Middle\n[00:22.000]End\n[00:35.000]Next"
+    val expected="[00:02.000]Intro\n[00:08.000]One [offset:1000]\n[00:11.000]Middle\n[00:14.000]End\n[00:35.000]Next"
+    check(LyricBlockTiming.apply(src,a(10000,8000),a(22000,14000),60000)==expected){"literal lyric offset changed anchor identity"}
+    var count=1
+    for(i in -100..100)for(tag in listOf("[offset:$i]","[OFFSET: $i ]","  [offset: $i]  ","\t[Offset:$i\t]")){
+        check(LyricBlockTiming.apply(tag+"\n"+src,a(10000L+i,8000L+i),a(22000L+i,14000L+i),60000)==tag+"\n"+expected);count++
+    }
+    for(tag in listOf("[offset:]","[offset:abc]","[offset:999999999999999999999]","[offset:60000000]","[offset:0] trailing","[offset:0]\n[offset:0]")){
+        check(LyricBlockTiming.apply(tag+"\n"+src,a(10000,8000),a(22000,14000),60000)==null);count++
+    }
+    println("PASS $count offset and exact preservation cases")
 }
