@@ -1,5 +1,6 @@
 package app.remix.player
 fun main(){
+    refinementCancellationRegression()
     unicodeCanonicalRegression()
     indentedCueRegression()
     val source="[ar:Artist]\n[offset:100]\n[00:02.00][00:05.00]<00:02.10>first <00:02.40>word\nuntimed\n[00:09]last\n"
@@ -91,4 +92,26 @@ private fun indentedCueRegression(){
         count+=5
     }
     println("PASS: $count indented cue window, cross-boundary rejection, exact prefix preservation and ambiguous timestamp checks")
+}
+
+
+private class InterruptingWords(private val rows:List<LyricSync.MeasuredWord>,private val at:Int):AbstractList<LyricSync.MeasuredWord>(){
+    override val size:Int get()=rows.size
+    override fun get(index:Int):LyricSync.MeasuredWord { if(index==at)Thread.currentThread().interrupt();return rows[index] }
+}
+private fun refinementCancellationRegression(){
+    val source="[00:01.000]one two three\n[00:04.000]four five six"
+    val words=listOf("one","two","three","four","five","six").mapIndexed{i,s->LyricSync.MeasuredWord(if(i<3)1100L+i*100 else 4100L+(i-3)*100,s)}
+    fun cancelled(name:String,block:()->Any?){
+        try{val result=runCatching(block);check(result.exceptionOrNull() is InterruptedException&&Thread.currentThread().isInterrupted){"$name: $result"}}finally{Thread.interrupted()}
+    }
+    Thread.currentThread().interrupt();cancelled("pre-interrupted windows"){LyricSync.refinementWindows(source,6000)}
+    Thread.currentThread().interrupt();cancelled("pre-interrupted enrich"){LyricSync.enrich(source,words)}
+    repeat(200){n->
+        val measured=words.map{it.copy(ms=it.ms+n)}
+        check(LyricSync.refinementWindows(source,6000).size==2)
+        check(LyricSync.enrich(source,measured)?.words==6)
+        for(i in measured.indices)cancelled("interrupt during input $i"){LyricSync.enrich(source,InterruptingWords(measured,i))}
+    }
+    println("PASS: 1202 cancellation cases, 400 unchanged successful checks")
 }
