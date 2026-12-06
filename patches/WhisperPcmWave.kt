@@ -9,11 +9,12 @@ object WhisperPcmWave {
     private const val MAX_BYTES=900L*16000*2
     private const val MAX_HEADER=1024L*1024
     private fun cancelled(){if(Thread.currentThread().isInterrupted)throw InterruptedException("Отменено")}
-    private fun read(input:InputStream,n:Int):ByteArray? {
-        val b=ByteArray(n);var at=0
-        while(at<n){cancelled();val k=input.read(b,at,n-at);cancelled();if(k<0)return null;if(k==0){val x=input.read();cancelled();if(x<0)return null;b[at++]=x.toByte()}else at+=k}
-        return b
+    private fun readInto(input:InputStream,b:ByteArray,n:Int):Boolean {
+        var at=0
+        while(at<n){cancelled();val k=input.read(b,at,n-at);cancelled();if(k<0)return false;if(k==0){val x=input.read();cancelled();if(x<0)return false;b[at++]=x.toByte()}else at+=k}
+        return true
     }
+    private fun read(input:InputStream,n:Int):ByteArray? = ByteArray(n).takeIf{readInto(input,it,n)}
     private fun u16(b:ByteArray,i:Int)=(b[i].toInt() and 255) or ((b[i+1].toInt() and 255) shl 8)
     private fun u32(b:ByteArray,i:Int)=u16(b,i).toLong() or (u16(b,i+2).toLong() shl 16)
     private fun tag(b:ByteArray,i:Int)=String(b,i,4,Charsets.US_ASCII)
@@ -41,7 +42,10 @@ object WhisperPcmWave {
                 }
                 "data"->{
                     if(!format||size !in 2..MAX_BYTES||size%2!=0L)return false
-                    dest.outputStream().buffered().use{out->var left=size;while(left>0){val k=minOf(left,65536L).toInt();out.write(read(input,k)?:throw EOFException("Неполный WAV"));left-=k}}
+                    dest.outputStream().buffered().use{out->
+                        var left=size;val buffer=ByteArray(minOf(left,65536L).toInt())
+                        while(left>0){val k=minOf(left,buffer.size.toLong()).toInt();if(!readInto(input,buffer,k))throw EOFException("Неполный WAV");out.write(buffer,0,k);left-=k}
+                    }
                     cancelled();return true
                 }
                 else->{if(padded>MAX_HEADER-pos||!skip(input,padded))return false}
