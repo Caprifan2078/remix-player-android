@@ -3,6 +3,7 @@ package app.remix.player
 import kotlin.math.abs
 fun main(){
     handoffAndPcmBoundaries()
+    exactBlendEndpoints()
     check(!AudioPassPolicy.needsEffects(0f,0f,-0f,0f,0f))
     for(i in 0..4){
         val a=FloatArray(5);a[i]=.01f
@@ -72,6 +73,22 @@ private fun handoffAndPcmBoundaries(){
         check(abs(v.toDouble()-expect.toDouble())<=maxOf(abs(x.toDouble()),abs(y.toDouble()))*2e-7+1e-40)
     }
     val pcm=kotlin.random.Random(140)
-    repeat(100000){val a=pcm.nextFloat()*2-1;val b=pcm.nextFloat()*2-1;val w=pcm.nextFloat();check(AudioPassPolicy.blend(a,b,w).toBits()==(a+(b-a)*w).toBits())}
+    repeat(100000){val a=pcm.nextFloat()*2-1;val b=pcm.nextFloat()*2-1;val w=pcm.nextFloat();check(AudioPassPolicy.blend(a,b,w).toBits()==(if(w==0f)a else a+(b-a)*w).toBits())}
     println("PASS: handoff ownership/overflow, 10000 handoff cycles, 100000 finite fuzz cases, 100000 bit-identical normal mixes")
+}
+
+private fun exactBlendEndpoints(){
+    check(AudioPassPolicy.blend(1f,1e-8f,1f).toBits()==1e-8f.toBits())
+    val rng=kotlin.random.Random(159)
+    repeat(100000){
+        val a=Float.fromBits(rng.nextInt());val b=Float.fromBits(rng.nextInt())
+        val x=if(a.isFinite())a else 0f;val y=if(b.isFinite())b else 0f
+        for(w in listOf(0f,-1f,Float.NaN,Float.NEGATIVE_INFINITY))check(AudioPassPolicy.blend(a,b,w).toBits()==x.toBits())
+        for(w in listOf(1f,2f,Float.POSITIVE_INFINITY))check(AudioPassPolicy.blend(a,b,w).toBits()==y.toBits())
+        val w=rng.nextFloat().coerceIn(.00001f,.99999f)
+        val old=x+(y-x)*w
+        val expected=if(old.isFinite())old else (x.toDouble()+(y.toDouble()-x.toDouble())*w).toFloat()
+        check(AudioPassPolicy.blend(a,b,w).toBits()==expected.toBits())
+    }
+    println("PASS: 700000 endpoint assertions, 100000 identical interior mixes")
 }
