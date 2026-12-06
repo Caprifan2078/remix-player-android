@@ -1988,3 +1988,8 @@ p=src/'LyricDocument.kt'
 edit(p,r'''    private val offsetTag = Regex("\\[offset:([+-]?\\d+)]", RegexOption.IGNORE_CASE)'''+ '\n','')
 edit(p,'offsetTag.replace(raw, "")','Lrc.withoutOffsetMetadata(raw)')
 print('PASS: shared standalone LRC offset metadata in playback, global shifts and tempo variants')
+
+
+# Online search: preserve the weighted field and enlarge the narrow search action.
+p=src/'MainActivity.kt'
+edit(p,'search.addView(btn("Найти"){submit()}.apply{background=rounded(accent,12);setTextColor(bg)})','search.addView(btn("Найти"){submit()}.apply{background=rounded(accent,12);setTextColor(bg);minWidth=dp(64);minimumWidth=dp(64)})')
