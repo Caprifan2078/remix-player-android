@@ -11,7 +11,7 @@ object WhisperPcmWave {
     private fun cancelled(){if(Thread.currentThread().isInterrupted)throw InterruptedException("Отменено")}
     private fun read(input:InputStream,n:Int):ByteArray? {
         val b=ByteArray(n);var at=0
-        while(at<n){cancelled();val k=input.read(b,at,n-at);if(k<0)return null;if(k==0){val x=input.read();if(x<0)return null;b[at++]=x.toByte()}else at+=k}
+        while(at<n){cancelled();val k=input.read(b,at,n-at);cancelled();if(k<0)return null;if(k==0){val x=input.read();cancelled();if(x<0)return null;b[at++]=x.toByte()}else at+=k}
         return b
     }
     private fun u16(b:ByteArray,i:Int)=(b[i].toInt() and 255) or ((b[i+1].toInt() and 255) shl 8)
@@ -54,7 +54,7 @@ object WhisperPcmWave {
         require(bytes in 2..MAX_BYTES&&bytes%2==0L)
         var left=bytes
         while(left>0){cancelled();val b=read(input,minOf(left,8192L).toInt())?:throw EOFException("Неполный PCM")
-            for(i in b.indices step 2)emit(u16(b,i).toShort());left-=b.size}
+            for(i in b.indices step 2){cancelled();emit(u16(b,i).toShort())};left-=b.size}
         cancelled()
     }
 }
