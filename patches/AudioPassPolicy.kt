@@ -17,6 +17,8 @@ internal object AudioPassPolicy {
         val x=if(old.isFinite())old else 0f
         val y=if(next.isFinite())next else 0f
         val w=if(weight.isNaN())0f else weight.coerceIn(0f,1f)
+        if(w==0f)return x
+        if(w==1f)return y
         val result=x+(y-x)*w
         return if(result.isFinite())result else (x.toDouble()+(y.toDouble()-x.toDouble())*w).toFloat()
     }
