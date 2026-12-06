@@ -37,10 +37,14 @@ internal object CtcAcousticAlignment {
             val lo=maxOf(0,n-2-2*(t-1-i));val hi=minOf(n-1,2*i+1)
             if(lo>hi)return null
             val row=logits[i];val offset=i*n;val logNorm=norm[i]
+            // Bounds grow by at most two states per frame. Reset just the
+            // adjacent stale cells instead of testing three ranges per state.
+            for(j in maxOf(0,prevLo-2) until prevLo)previous[j]=Double.NEGATIVE_INFINITY
+            for(j in prevHi+1..minOf(n-1,prevHi+2))previous[j]=Double.NEGATIVE_INFINITY
             for(j in lo..hi){
-                var best=if(j in prevLo..prevHi)previous[j]else Double.NEGATIVE_INFINITY;var step=0
-                if(j-1 in prevLo..prevHi&&previous[j-1]>best){best=previous[j-1];step=1}
-                if(canSkip[j]&&j-2 in prevLo..prevHi&&previous[j-2]>best){best=previous[j-2];step=2}
+                var best=previous[j];var step=0
+                if(j>0&&previous[j-1]>best){best=previous[j-1];step=1}
+                if(canSkip[j]&&previous[j-2]>best){best=previous[j-2];step=2}
                 trace[offset+j]=step.toByte();next[j]=best+row[states[j]]-logNorm
             }
             val swap=previous;previous=next;next=swap;prevLo=lo;prevHi=hi
