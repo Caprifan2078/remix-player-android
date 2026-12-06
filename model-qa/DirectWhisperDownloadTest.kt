@@ -382,7 +382,14 @@ class DirectWhisperDownloadTest {
                 }
             }
             if(spec.weakRussian){
-                val retry=WhisperModelSpec.models.single{it.id=="small-q5_1"}
+                val retryOptions=WhisperModelSpec.musicOptions(spec,Long.MAX_VALUE,false,Long.MAX_VALUE)
+                // Prefer Small Q5 when it is a different installed-model alternative.
+                // When Small Q5 itself is installed, compare against Medium instead of
+                // attempting to download the already-active model as its own retry.
+                val retry=retryOptions.firstOrNull{it.id=="small-q5_1"}
+                    ?:retryOptions.firstOrNull()
+                    ?:error("No eligible temporary comparison model for ${spec.id}")
+                check(retry.id!=spec.id)
                 val file=File(c.filesDir,"mixes/qa-whisper-ru.wav")
                 val uri=FileProvider.getUriForFile(c,"app.remix.player.files",file)
                 fun verifyOriginal(){
@@ -410,7 +417,7 @@ class DirectWhisperDownloadTest {
                     .put("installed",id).put("retry",retry.id).put("edits",errors)
                     .put("transcript",actual.joinToString(" ")).put("cancelled",cancelled)
                     .put("originalSha256",spec.sha).toString())
-                println("PASS QUALITY RETRY: verified alternate model, original $id unchanged, temporary files removed after cancellation and completion")
+                println("PASS TEMPORARY MODEL COMPARISON: ${retry.id} verified, original $id unchanged, temporary files removed after cancellation and completion")
             }
             println("PASS: Android downloaded publisher weights over HTTPS, verified SHA, activated native model, recognized fixture speech")
         }finally{model.delete()}
