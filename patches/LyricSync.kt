@@ -113,11 +113,13 @@ internal object LyricSync {
     data class MeasuredWord(val ms:Long,val text:String)
     data class Enriched(val raw:String,val lines:Int,val words:Int)
     private fun key(text:String)=punctuation.replace(Normalizer.normalize(text,Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('ё','е'),"")
+    private fun cancelled(){if(Thread.currentThread().isInterrupted)throw InterruptedException()}
     private data class Cue(val index:Int,val ms:Long,val text:String,val prefix:String)
     private fun refinementCues(reference:String,source:List<String>):List<Cue>?{
+        cancelled()
         if(reference.length>200_000||offsetTag.findAll(reference).any{it.groupValues[1].toLongOrNull()!=0L})return null
         val cues=ArrayList<Cue>()
-        for(i in source.indices){val line=source[i];val tag=lineTag.find(line)?:continue
+        for(i in source.indices){cancelled();val line=source[i];val tag=lineTag.find(line)?:continue
             val prefix=line.substring(0,tag.range.first)
             if(prefix.isNotBlank())continue
             val rest=line.substring(tag.range.last+1)
@@ -126,15 +128,18 @@ internal object LyricSync {
             if(cues.lastOrNull()?.let{it.ms>=ms}==true)return null
             cues.add(Cue(i,ms,rest,prefix))
         }
+        cancelled()
         return cues.takeIf{it.size in 1..1000}
     }
     data class RefinementWindow(val start:Long,val end:Long,val words:List<String>)
     /** Plan only rows that can actually be enriched, before opening a heavy model. */
     fun refinementWindows(reference:String,duration:Long):List<RefinementWindow>{
+        cancelled()
         if(reference.length>200_000||duration !in 1..900_000L)return emptyList()
         val cues=refinementCues(reference,reference.split('\n'))?:return emptyList()
         if(cues.size !in 2..250)return emptyList()
-        return cues.mapIndexedNotNull{i,cue->
+        val windows=cues.mapIndexedNotNull{i,cue->
+            cancelled()
             if(wordTag.containsMatchIn(cue.text))return@mapIndexedNotNull null
             val words=tokens.findAll(cue.text).map{it.value}.filter{key(it).isNotEmpty()}.toList()
             if(words.size !in 3..35)return@mapIndexedNotNull null
@@ -142,17 +147,22 @@ internal object LyricSync {
             if(end-cue.ms !in 300..20_000L)return@mapIndexedNotNull null
             RefinementWindow(cue.ms,end,words)
         }
+        cancelled()
+        return windows
     }
     /** Exact, unique complete word sequences inside existing LRC line windows only.
      * Unmatched lines and already timed lines remain byte-for-byte unchanged. */
     fun enrich(reference:String,measured:List<MeasuredWord>):Enriched?{
+        cancelled()
         if(reference.length>200_000||measured.size !in 1..20_000)return null
         val source=reference.split('\n').toMutableList()
         val cues=refinementCues(reference,source)?:return null
-        val sorted=measured.filter{it.ms in 0..MAX_MS}.sortedBy{it.ms}
-        val keys=sorted.map{key(it.text)}
+        val sorted=measured.filter{cancelled();it.ms in 0..MAX_MS}.sortedBy{it.ms}
+        cancelled()
+        val keys=sorted.map{cancelled();key(it.text)}
         var changed=0;var wordsChanged=0;var cursor=0
         for((i,cue) in cues.withIndex()){
+            cancelled()
             val end=cues.getOrNull(i+1)?.ms?:minOf(MAX_MS+1,cue.ms+30_000)
             while(cursor<sorted.size&&sorted[cursor].ms<cue.ms)cursor++
             if(wordTag.containsMatchIn(cue.text))continue
@@ -160,6 +170,7 @@ internal object LyricSync {
             val wanted=words.map{key(it.value)};if(wanted.any{it.isEmpty()})continue
             var chosen=-1;var ambiguous=false;var j=cursor
             while(j+words.size<=sorted.size&&sorted[j].ms<end&&sorted[j].ms<=cue.ms+1500){
+                if(j%128==0)cancelled()
                 val last=j+words.lastIndex
                 if(sorted[last].ms<end&&(0 until words.size).all{k->keys[j+k]==wanted[k]&&(k==0||sorted[j+k].ms>sorted[j+k-1].ms)}){
                     if(chosen>=0){ambiguous=true;break};chosen=j
@@ -173,6 +184,9 @@ internal object LyricSync {
                 changed++;wordsChanged+=words.size
             }
         }
-        return if(changed==0)null else Enriched(source.joinToString("\n"),changed,wordsChanged)
+        cancelled()
+        val result=if(changed==0)null else Enriched(source.joinToString("\n"),changed,wordsChanged)
+        cancelled()
+        return result
     }
 }
