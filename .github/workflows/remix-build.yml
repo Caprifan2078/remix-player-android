@@ -527,6 +527,8 @@ jobs:
           printf 'package app.remix.player\nfun main(){autoAlignmentTest()}\n' > "$tmp/RunAuto.kt"
           kotlinc patches/LyricSync.kt patches/AutoLyricAlignment.kt patches/AutoLyricAlignmentTest.kt "$tmp/RunAuto.kt" -include-runtime -d "$tmp/auto-lyrics.jar"
           java -jar "$tmp/auto-lyrics.jar"
+      - name: Emulator health guard regression
+        run: bash patches/test-emulator-health.sh
       - name: Contextual lyric translation cancellation regression
         run: |
           kotlinc patches/qa-contextual-lyrics/ContextualLyricLines.kt patches/qa-contextual-lyrics/ContextualLyricLinesCheck.kt -include-runtime -d "$RUNNER_TEMP/contextual-lyrics.jar"
