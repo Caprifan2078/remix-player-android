@@ -26,9 +26,11 @@ internal object PlaybackRecovery {
         if(forward)player.seekToNext()else player.seekToPrevious()
         return true
     }
+    /** The UI and the transport must agree even after an error or end of queue. */
+    fun showsPause(player:Player):Boolean = player.mediaItemCount>0&&player.playWhenReady&&player.playbackState!=Player.STATE_ENDED&&player.playerError==null
     fun toggle(player:Player){
         if(player.mediaItemCount==0)return
-        if(player.playWhenReady&&player.playbackState!=Player.STATE_ENDED&&player.playerError==null)player.pause()
+        if(showsPause(player))player.pause()
         else{
             if(player.playbackState==Player.STATE_ENDED)player.seekTo(0)
             if(player.playbackState==Player.STATE_IDLE)player.prepare()
