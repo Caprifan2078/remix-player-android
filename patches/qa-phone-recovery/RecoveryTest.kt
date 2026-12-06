@@ -18,6 +18,18 @@ private class Fake(override val mediaItemCount:Int,override var currentMediaItem
     override fun seekTo(index:Int,position:Long){check(!playWhenReady);calls.add("seek:$index:$position")}
 }
 fun main(){
+    var labelCases=0
+    for(n in listOf(0,1,2,300))for(state in 1..4)for(playing in listOf(false,true))for(error in listOf(null,Any())){
+        val p=Fake(n,if(n>0)0 else -1,state,playing,error)
+        val showsPause=PlaybackRecovery.showsPause(p)
+        val expected=n>0&&playing&&state!=Player.STATE_ENDED&&error==null
+        check(showsPause==expected)
+        PlaybackRecovery.toggle(p)
+        check(showsPause==p.calls.contains("pause"))
+        if(n==0)check(p.calls.isEmpty())else if(!showsPause)check(p.calls.last()=="play")
+        labelCases++
+    }
+    println("PASS: $labelCases play/pause label and action states")
     val first=Fake(3,0,Player.STATE_IDLE,true,Any())
     PlaybackRecovery.adjacent(first,true)
     check(first.calls==listOf("select:1","prepare")&&first.playbackState==Player.STATE_READY&&first.playWhenReady){"Failed decoder not recovered: ${first.calls}"}
