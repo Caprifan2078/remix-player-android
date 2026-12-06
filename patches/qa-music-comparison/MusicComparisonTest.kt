@@ -6,6 +6,10 @@ fun main(){
     val turbo=models.single{it.id=="large-v3-turbo-q5_0"}
     check(medium in WhisperModelSpec.musicOptions(turbo,Long.MAX_VALUE,false,Long.MAX_VALUE)){"Medium is excluded from explicit Turbo comparison"}
     val mib=1024L*1024L
+    val smallQ5=models.single{it.id=="small-q5_1"}
+    val smallQ5Alternatives=WhisperModelSpec.musicOptions(smallQ5,Long.MAX_VALUE,false,Long.MAX_VALUE)
+    check(smallQ5Alternatives.none{it.id==smallQ5.id}){"An installed model cannot be its own temporary comparison"}
+    check(smallQ5Alternatives.first().id=="medium-q5_0"){"Small Q5 must fall back to the strongest available comparison candidate"}
     val order=listOf("medium-q5_0","small-q5_1","large-v3-turbo-q5_0","large-v3-q5_0","small")
     var count=0
     for(current in models){
