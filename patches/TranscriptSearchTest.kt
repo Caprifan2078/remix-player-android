@@ -1,6 +1,7 @@
 package app.remix.player
 import java.io.File
 fun main(args:Array<String>){
+    excerptBoundaries()
     val excerpt=File(args.single()).readText()
     val timed="[offset:500]\n[00:02.000]<00:02.000>Гостиная <00:02.500>Анны Павловны\n[00:05.000]начала понемногу наполняться.\n[00:12.000]Пьер посмотрел на князя Андрея."
     val a=TranscriptSearch.search(timed,"АННЫ павловны начала")
@@ -58,4 +59,22 @@ fun main(args:Array<String>){
         check(TranscriptSearch.search(raw,"третье").hits.single().ms==ms)
     }
     println("PASS: literary phrase, cross-line, exact word, timed/untimed, bounded hits, repeated text, cancellation and 4000 measured/fallback searches")
+}
+
+private fun excerptBoundaries(){
+    var count=0
+    for(gap in listOf(1,30,119,120,121,199,230,240,241,300,1000,2000))for(prefix in listOf(0,40,120,300))for(suffix in listOf(0,45,300))for(sep in listOf(" ","\n")){
+        val raw="x ".repeat(prefix)+"начало"+sep+" ".repeat(gap)+"конец"+" y".repeat(suffix)
+        val r=TranscriptSearch.search(raw,"начало конец")
+        check(r.total==1&&r.hits.single().ms==null)
+        val s=r.hits.single().excerpt
+        check(s.contains("начало")&&s.contains("конец")&&s.length<=247){"gap=$gap prefix=$prefix suffix=$suffix sep=$sep: $s"};count++
+    }
+    val repeated=("начало"+" ".repeat(300)+"конец\n").repeat(300)
+    val page=TranscriptSearch.search(repeated,"начало конец",10,150)
+    check(page.total==300&&page.hits.size==10&&page.hits.first().line==151&&page.hits.all{it.excerpt.contains("конец")})
+    val timed="[00:02.000]<00:02.500>начало\n[00:04.000]"+" ".repeat(300)+"конец"
+    val hit=TranscriptSearch.search(timed,"начало конец").hits.single()
+    check(hit.ms==2500L&&hit.excerpt.contains("начало")&&hit.excerpt.contains("конец")&&hit.excerpt.length<=247)
+    println("PASS: $count excerpt boundary combinations, pagination and timed cross-line hit")
 }
