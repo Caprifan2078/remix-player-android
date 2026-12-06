@@ -37,6 +37,10 @@ screens=[("01-library","Музыка","Моя музыка"),("02-versions","В�
 for name,label,heading in screens:
     tap(label)
     capture(name,heading)
+    if name=="05-downloads":
+        density=out/"density.txt"
+        density.write_bytes(adb("shell","wm","density"))
+        subprocess.run(["python3","patches/check-online-touch.py",str(out/(name+".xml")),str(density)],check=True,timeout=15)
 tap("Музыка")
 capture("07-return","Моя музыка")
 print("PASS: seven screen transitions with actual screenshots")
