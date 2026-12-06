@@ -1973,3 +1973,18 @@ edit(p,'    check(WhisperModelSpec.recommend(8L*1024*mib,false,8L*1024*mib,null)
     check(WhisperModelSpec.recommendRussian(2L*1024*mib,false,8L*1024*mib,null)==null)
     check(WhisperModelSpec.recommendRussian(2700*mib,false,8L*1024*mib,null)?.id=="medium-q5_0")''')
 edit(p,'check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,false,Long.MAX_VALUE).size==5)','check(WhisperModelSpec.musicOptions(base,Long.MAX_VALUE,false,Long.MAX_VALUE).map{it.id}==listOf("medium-q5_0","small-q5_1","large-v3-turbo-q5_0","large-v3-q5_0","small"))')
+
+
+# Keep playback, lyric shifts and tempo-derived versions on the same metadata grammar.
+p=src/'AudioCore.kt'
+edit(p,r'''    fun offset(raw:String):Long = Regex("\\[offset:([+-]?\\d+)]",RegexOption.IGNORE_CASE).find(raw)?.groupValues?.get(1)?.toLongOrNull()?.takeIf{it in -MAX_MS..MAX_MS}?:0L''',r'''    private val offsetTag=Regex("""^[\p{Zs}\t]*\[offset:[\p{Zs}\t]*([+-]?\d+)[\p{Zs}\t]*][\p{Zs}\t]*$""",setOf(RegexOption.IGNORE_CASE,RegexOption.MULTILINE))
+    fun offset(raw:String):Long = offsetTag.find(raw)?.groupValues?.get(1)?.toLongOrNull()?.takeIf{it in -MAX_MS..MAX_MS}?:0L
+    /** Remove standalone offset metadata only; preserve literal lyric text and line endings. */
+    internal fun withoutOffsetMetadata(raw:String):String=offsetTag.replace(raw,"")''')
+p=src/'TimeStretch.kt'
+edit(p,r'''        val offsetTag=Regex("\\[offset:([+-]?\\d+)]",RegexOption.IGNORE_CASE);val offset=Lrc.offset(raw)''','        val offset=Lrc.offset(raw)')
+edit(p,'tags.replace(offsetTag.replace(raw,""))','tags.replace(Lrc.withoutOffsetMetadata(raw))')
+p=src/'LyricDocument.kt'
+edit(p,r'''    private val offsetTag = Regex("\\[offset:([+-]?\\d+)]", RegexOption.IGNORE_CASE)'''+ '\n','')
+edit(p,'offsetTag.replace(raw, "")','Lrc.withoutOffsetMetadata(raw)')
+print('PASS: shared standalone LRC offset metadata in playback, global shifts and tempo variants')

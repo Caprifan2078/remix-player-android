@@ -1,6 +1,8 @@
 package app.remix.player
+import kotlin.math.roundToLong
 
 fun main(){
+    offsetPlaybackRegression()
     val cache=LyricVersionCache(4)
     val original="[00:04.000]<00:04.000>Первое <00:05.000>второе\n[00:08.000]Следующая строка"
     val fast=cache.resolve("remix","original",1.25,"",original)
@@ -41,4 +43,48 @@ fun main(){
     repeat(4){cache.resolve("other$it","o",1.0,"",original)}
     check(cache.resolve("evict","o",1.0,"",original)!==e)
     println("PASS: 2000 version lyric cache invalidation cycles, exact retiming, own-text priority and bounded eviction")
+}
+
+private fun offsetPlaybackRegression(){
+    val source="[00:10.000]<00:10.000>One [offset:1000]\n[00:20.000]Two"
+    val expectedText="One [offset:1000]\nTwo"
+    check(Lrc.offset(source)==0L){"literal lyric offset changed playback: ${Lrc.offset(source)}"}
+    check(Lrc.parse(source).map{it.ms}==listOf(10000L,20000L))
+    check(WordLyrics.parse(Lrc.parse(source).first()).words.single().ms==10000L)
+    check(LyricDocument.plain(source)==expectedText)
+    val shifted=LyricDocument.shift(source,500)
+    check(Lrc.parse(shifted).map{it.ms}==listOf(10500L,20500L))
+    check(LyricDocument.plain(shifted)==expectedText)
+    check(WordLyrics.parse(Lrc.parse(shifted).first()).words.single().ms==10500L)
+    val sped=TimeStretch.lyrics(source,1.25)
+    check(Lrc.parse(sped).map{it.ms}==listOf(8000L,16000L))
+    check(WordLyrics.parse(Lrc.parse(sped).first()).words.single().ms==8000L)
+    check(LyricDocument.plain(sped)==expectedText)
+    val cache=LyricVersionCache()
+    check(cache.resolve("r","o",1.25,"",source).raw==sped)
+    var cases=0
+    for(i in -100..100)for(tag in listOf("[offset:$i]","[OFFSET: $i ]","  [offset: $i]  ","\t[Offset:$i\t]","\u00a0[Offset:$i]\u00a0"))for(eol in listOf("\n","\r\n")){
+        val raw=tag+eol+source.replace("\n",eol)
+        check(Lrc.offset(raw)==i.toLong())
+        val parsed=Lrc.parse(raw)
+        check(parsed.map{it.ms}==listOf(10000L+i,20000L+i))
+        check(WordLyrics.parse(parsed.first()).words.single().ms==10000L+i)
+        val adjusted=LyricDocument.shift(raw,500)
+        check(Lrc.offset(adjusted)==i+500L)
+        check(LyricDocument.plain(adjusted)==expectedText)
+        val derived=TimeStretch.lyrics(raw,1.25)
+        val expected=listOf(10000L+i,20000L+i).map{(it/1.25).roundToLong()}
+        check(Lrc.offset(derived)==0L)
+        check(Lrc.parse(derived).map{it.ms}==expected)
+        check(WordLyrics.parse(Lrc.parse(derived).first()).words.single().ms==expected.first())
+        check(LyricDocument.plain(derived)==expectedText)
+        check(derived.contains("One [offset:1000]"))
+        cases++
+    }
+    check(Lrc.offset("[offset:999999999999999999999]\n$source")==0L)
+    check(Lrc.offset("[offset:0]\n[offset:1000]\n$source")==0L)
+    check(Lrc.offset("[offset:bad]\n$source")==0L)
+    check(Lrc.offset("untimed [offset:1000]\n$source")==0L)
+    check(Lrc.offset("[offset:1000] annotation\n$source")==0L)
+    println("PASS $cases offset/CRLF cases; playback, word timing, plain lyrics, global shift, remix inheritance, malformed and duplicate metadata")
 }
