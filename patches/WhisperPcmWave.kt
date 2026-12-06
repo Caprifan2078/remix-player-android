@@ -8,7 +8,7 @@ import java.io.EOFException
 object WhisperPcmWave {
     private const val MAX_BYTES=900L*16000*2
     private const val MAX_HEADER=1024L*1024
-    private fun cancelled(){check(!Thread.currentThread().isInterrupted){"Отменено"}}
+    private fun cancelled(){if(Thread.currentThread().isInterrupted)throw InterruptedException("Отменено")}
     private fun read(input:InputStream,n:Int):ByteArray? {
         val b=ByteArray(n);var at=0
         while(at<n){cancelled();val k=input.read(b,at,n-at);if(k<0)return null;if(k==0){val x=input.read();if(x<0)return null;b[at++]=x.toByte()}else at+=k}

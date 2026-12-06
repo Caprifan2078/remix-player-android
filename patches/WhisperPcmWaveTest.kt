@@ -14,7 +14,13 @@ fun main(){
   check(!WhisperPcmWave.copyMono16k("not wav".byteInputStream(),f))
   check(runCatching{WhisperPcmWave.copyMono16k(wav().dropLast(1).toByteArray().inputStream(),f)}.exceptionOrNull() is EOFException)
   check(runCatching{WhisperPcmWave.emitMono16k(byteArrayOf(0).inputStream(),2){}}.exceptionOrNull() is EOFException)
-  Thread.currentThread().interrupt();try{check(runCatching{WhisperPcmWave.copyMono16k(wav().inputStream(),f)}.isFailure)}finally{Thread.interrupted()}
-  println("PASS: direct WAV PCM, signed samples, odd chunks, unsupported rates, truncation and cancellation")
+  fun expectCancellation(label:String,action:()->Unit){
+   try{val error=runCatching(action).exceptionOrNull();check(error is InterruptedException){"$label: $error"};check(Thread.currentThread().isInterrupted){"$label: lost interrupt flag"}}
+   finally{Thread.interrupted()}
+  }
+  expectCancellation("copy pre-cancelled"){Thread.currentThread().interrupt();WhisperPcmWave.copyMono16k(wav().inputStream(),f)}
+  expectCancellation("emit pre-cancelled"){Thread.currentThread().interrupt();WhisperPcmWave.emitMono16k(ByteArray(2).inputStream(),2){error("emitted after cancellation")}}
+  expectCancellation("emit during callback"){WhisperPcmWave.emitMono16k(ByteArray(2).inputStream(),2){Thread.currentThread().interrupt()}}
+  println("PASS: direct WAV PCM, signed samples, odd chunks, unsupported rates, truncation and 3 typed cancellation cases")
  }finally{f.delete()}
 }
