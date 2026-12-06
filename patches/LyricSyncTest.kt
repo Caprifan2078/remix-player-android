@@ -1,5 +1,6 @@
 package app.remix.player
 fun main(){
+    unicodeCanonicalRegression()
     val source="[ar:Artist]\n[offset:100]\n[00:02.00][00:05.00]<00:02.10>first <00:02.40>word\nuntimed\n[00:09]last\n"
     val shifted=LyricSync.shift(source,250)!!
     check(shifted=="[ar:Artist]\n[offset:100]\n[00:02.250][00:05.250]<00:02.350>first <00:02.650>word\nuntimed\n[00:09.250]last\n"){shifted}
@@ -51,4 +52,21 @@ fun main(){
     println("PASS: UTF-8, BOM UTF-16, CP1251 Russian LRC and unsafe/oversized import rejection")
     println("PASS: 2000 measured manual line sessions, undo and incomplete draft protection")
     println("PASS: timestamp shifts, 1000 manual edit sequences, exact unique measured-word alignment, reject ambiguity and preserve unmatched lines")
+}
+
+private fun unicodeCanonicalRegression(){
+    val pairs=listOf("мой" to "мои", "край" to "краи", "café" to "cafe", "mañana" to "manana", "Ångström" to "Angstrom", "naïve" to "naive")
+    var matches=0;var rejects=0
+    fun forms(s:String)=listOf(s,s.uppercase(java.util.Locale.ROOT),java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD),java.text.Normalizer.normalize(s.uppercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD))
+    for((word,other) in pairs)for(reference in forms(word))for(observed in forms(word))for(punctuation in listOf("","!",",")){
+        val raw="[00:01.000]$reference$punctuation мир\n[00:04.000]untouched"
+        val result=LyricSync.enrich(raw,listOf(LyricSync.MeasuredWord(1100,observed),LyricSync.MeasuredWord(1400,"мир")))
+        check(result!=null&&result.raw=="[00:01.000]<00:01.100>$reference$punctuation <00:01.400>мир\n[00:04.000]untouched"&&result.words==2&&result.lines==1){"canonical match: $reference / $observed"};matches++
+        check(LyricSync.enrich(raw,listOf(LyricSync.MeasuredWord(1100,other),LyricSync.MeasuredWord(1400,"мир")))==null){"false match: $reference / $other"};rejects++
+    }
+    val decomposed="мои\u0306"
+    val ambiguous=listOf(LyricSync.MeasuredWord(1100,"мой"),LyricSync.MeasuredWord(1200,"мир"),LyricSync.MeasuredWord(1300,decomposed),LyricSync.MeasuredWord(1400,"мир"))
+    check(LyricSync.enrich("[00:01.000]мой мир",ambiguous)==null)
+    check(LyricSync.enrich("[00:01.000]Ёлка мир",listOf(LyricSync.MeasuredWord(1100,"елка"),LyricSync.MeasuredWord(1400,"мир")))!=null)
+    println("PASS: $matches canonical matches, $rejects distinct-word rejections, ambiguity and ё/е compatibility")
 }
