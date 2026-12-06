@@ -21,9 +21,23 @@ internal object TranscriptSearch {
         val recent=arrayOfNulls<Position>(wanted.size);var cursor=0;var matched=0;var total=0;var scanned=0
         val hits=ArrayList<Hit>(limit)
         fun cancelled(){if(Thread.currentThread().isInterrupted)throw InterruptedException()}
+        // Clip around the actual match, not the beginning of a potentially long line.
+        fun fragment(text:String,from:Int,to:Int,cap:Int,before:Int):String {
+            val width=minOf(to-from,cap)
+            var start=maxOf(0,from-minOf(before,cap-width))
+            var end=minOf(text.length,start+cap)
+            if(end<to&&to-from<=cap){end=to;start=maxOf(0,end-cap)}
+            // Avoid splitting UTF-16 surrogate pairs at the outer clipping boundaries.
+            if(start>0&&text[start].isLowSurrogate())start++
+            if(end<text.length&&end>start&&text[end-1].isHighSurrogate())end--
+            return (if(start>0)"…" else "")+text.substring(start,end).trim()+(if(end<text.length)"…" else "")
+        }
         fun excerpt(a:Position,b:Position):String {
-            if(a.line==b.line){val start=(a.start-45).coerceAtLeast(0);val end=(b.end+75).coerceAtMost(a.text.length);return (if(start>0)"…" else "")+a.text.substring(start,end).take(240)+(if(end<a.text.length||end-start>240)"…" else "")}
-            return a.text.substring((a.start-30).coerceAtLeast(0)).take(120)+" / "+b.text.take((b.end+45).coerceAtMost(120))
+            if(a.line==b.line&&b.end-a.start<=240)return fragment(a.text,a.start,b.end,240,45)
+            // Long gaps and cross-line hits must show both matched endpoints.
+            val firstCap=(120+(a.end-a.start-120).coerceAtLeast(0)-(b.end-b.start-120).coerceAtLeast(0)).coerceIn(1,239)
+            val lastCap=240-firstCap
+            return fragment(a.text,a.start,a.end,firstCap,30)+(if(a.line==b.line)" … " else " / ")+fragment(b.text,b.start,b.end,lastCap,30)
         }
         fun scan(text:String,line:Int,ms:Long?,words:List<WordLyrics.Word> = emptyList()){
             cancelled();var spanIndex=0;var previousEnd=0
