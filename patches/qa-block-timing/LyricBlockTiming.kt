@@ -6,7 +6,7 @@ import kotlin.math.roundToLong
 internal object LyricBlockTiming {
     private val line=Regex("\\[(\\d{1,3}):([0-5]\\d)(?:[.:](\\d{1,3}))?]")
     private val word=Regex("<(\\d{1,3}):([0-5]\\d)(?:[.:](\\d{1,3}))?>")
-    private val offset=Regex("(?i)\\[offset:([+-]?\\d+)]")
+    private val offset=Regex("(?i)\\[offset:\\s*([+-]?\\d+)\\s*]")
     private const val LIMIT=59_999_999L
     private fun time(m:MatchResult)=m.groupValues[1].toLong()*60000+m.groupValues[2].toLong()*1000+m.groupValues[3].padEnd(3,'0').toLong()
     fun scale(a:LyricRetiming.Anchor,b:LyricRetiming.Anchor,duration:Long):Double? {
@@ -17,9 +17,15 @@ internal object LyricBlockTiming {
     fun apply(raw:String,a:LyricRetiming.Anchor,b:LyricRetiming.Anchor,duration:Long):String? {
         val factor=scale(a,b,duration)?:return null
         if(raw.length !in 1..150_000||raw.count{it=='\n'}>=1000)return null
-        val offsets=offset.findAll(raw).toList()
-        if(offsets.size>1||Regex("(?i)\\[offset:").findAll(raw).count()!=offsets.size)return null
-        val shift=if(offsets.isEmpty())0L else offsets.single().groupValues[1].toLongOrNull()?.takeIf{it in -LIMIT..LIMIT}?:return null
+        var metadata:Long?=null
+        for(text in raw.lineSequence()){
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            val trimmed=text.trim()
+            if(!trimmed.startsWith("[offset:",true))continue
+            if(metadata!=null)return null
+            metadata=offset.matchEntire(trimmed)?.groupValues?.get(1)?.toLongOrNull()?.takeIf{it in -LIMIT..LIMIT}?:return null
+        }
+        val shift=metadata?:0L
         data class Row(val index:Int,val tag:MatchResult,val words:List<MatchResult>,val start:Long,val end:Long)
         val lines=raw.split('\n').toMutableList();val rows=ArrayList<Row>()
         for((i,text) in lines.withIndex()){
