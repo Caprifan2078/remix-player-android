@@ -113,16 +113,18 @@ internal object LyricSync {
     data class MeasuredWord(val ms:Long,val text:String)
     data class Enriched(val raw:String,val lines:Int,val words:Int)
     private fun key(text:String)=punctuation.replace(Normalizer.normalize(text,Normalizer.Form.NFC).lowercase(Locale.ROOT).replace('ё','е'),"")
-    private data class Cue(val index:Int,val ms:Long,val text:String)
+    private data class Cue(val index:Int,val ms:Long,val text:String,val prefix:String)
     private fun refinementCues(reference:String,source:List<String>):List<Cue>?{
         if(reference.length>200_000||offsetTag.findAll(reference).any{it.groupValues[1].toLongOrNull()!=0L})return null
         val cues=ArrayList<Cue>()
-        for(i in source.indices){val line=source[i];val tag=lineTag.find(line)?:continue;if(tag.range.first!=0)continue
+        for(i in source.indices){val line=source[i];val tag=lineTag.find(line)?:continue
+            val prefix=line.substring(0,tag.range.first)
+            if(prefix.isNotBlank())continue
             val rest=line.substring(tag.range.last+1)
-            if(lineTag.find(rest)?.range?.first==0)return null
+            if(lineTag.find(rest)?.let{rest.substring(0,it.range.first).isBlank()}==true)return null
             val ms=time(tag)?:return null
             if(cues.lastOrNull()?.let{it.ms>=ms}==true)return null
-            cues.add(Cue(i,ms,rest))
+            cues.add(Cue(i,ms,rest,prefix))
         }
         return cues.takeIf{it.size in 1..1000}
     }
@@ -167,7 +169,7 @@ internal object LyricSync {
                 val times=sorted.subList(chosen,chosen+words.size).map{it.ms}
                 // Keep the original line onset, including deliberate lead-in before first word.
                 val generated=render(cue.text,words,times)
-                source[cue.index]="["+stamp(cue.ms)+"]"+generated.substringAfter(']')
+                source[cue.index]=cue.prefix+"["+stamp(cue.ms)+"]"+generated.substringAfter(']')
                 changed++;wordsChanged+=words.size
             }
         }

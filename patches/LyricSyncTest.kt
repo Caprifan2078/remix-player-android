@@ -1,6 +1,7 @@
 package app.remix.player
 fun main(){
     unicodeCanonicalRegression()
+    indentedCueRegression()
     val source="[ar:Artist]\n[offset:100]\n[00:02.00][00:05.00]<00:02.10>first <00:02.40>word\nuntimed\n[00:09]last\n"
     val shifted=LyricSync.shift(source,250)!!
     check(shifted=="[ar:Artist]\n[offset:100]\n[00:02.250][00:05.250]<00:02.350>first <00:02.650>word\nuntimed\n[00:09.250]last\n"){shifted}
@@ -69,4 +70,25 @@ private fun unicodeCanonicalRegression(){
     check(LyricSync.enrich("[00:01.000]мой мир",ambiguous)==null)
     check(LyricSync.enrich("[00:01.000]Ёлка мир",listOf(LyricSync.MeasuredWord(1100,"елка"),LyricSync.MeasuredWord(1400,"мир")))!=null)
     println("PASS: $matches canonical matches, $rejects distinct-word rejections, ambiguity and ё/е compatibility")
+}
+
+private fun indentedCueRegression(){
+    var count=0
+    fun w(t:Long,s:String)=LyricSync.MeasuredWord(t,s)
+    for(indent in listOf(" ","  ","\t"," \t ","\u00a0"))for(i in 1..100){
+        val middle=2000L+i
+        val stamp=LyricSync.stamp(middle)
+        val raw="[00:01.000]one two three\n$indent[$stamp]four five six\n[00:04.000]seven eight nine"
+        val windows=LyricSync.refinementWindows(raw,6000)
+        check(windows.map{it.start}==listOf(1000L,middle,4000L)&&windows[0].end==middle&&windows[1].end==4000L)
+        val outside=listOf(w(1100,"one"),w(1200,"two"),w(middle+10,"three"))
+        check(LyricSync.enrich(raw,outside)==null)
+        val result=LyricSync.enrich(raw,listOf(w(middle+10,"four"),w(middle+20,"five"),w(middle+30,"six")))!!
+        val marks=listOf(10L,20L,30L).map{LyricSync.stamp(middle+it)}
+        check(result.lines==1&&result.words==3&&result.raw=="[00:01.000]one two three\n$indent[$stamp]<"+marks[0]+">four <"+marks[1]+">five <"+marks[2]+">six\n[00:04.000]seven eight nine")
+        check(LyricSync.refinementWindows("[00:01.000]one two three\n$indent[00:02.000] [00:03.000]four five six",6000).isEmpty())
+        check(LyricSync.refinementWindows("[00:02.000]one two three\n$indent[00:01.000]four five six",6000).isEmpty())
+        count+=5
+    }
+    println("PASS: $count indented cue window, cross-boundary rejection, exact prefix preservation and ambiguous timestamp checks")
 }
