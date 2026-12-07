@@ -54,3 +54,10 @@ edit(export,'val text=parsed.map{it.text.trim()}.filter{it.isNotBlank()}.distinc
                 val translated=translation?.get(items[index].index)?.trim().orEmpty()
                 if(original.isBlank())emptyList() else listOf(original,translated).filter{it.isNotBlank()}
             }.distinct().joinToString("\\n")''')
+
+shutil.copyfile(base / 'SubtitleDraft.kt', src / 'SubtitleDraft.kt')
+edit(activity, r'''                val preview=Lrc.parse(raw).take(8).joinToString("\n"){WordLyrics.parse(it).text}
+                sheet("Черновик субтитров",preview+"\n\nТайминги получены из аудио. Проверьте слова при прослушивании.",listOf("Сохранить субтитры" to {saveLyricTiming(t,revision,before,raw)}))''',
+     '                reviewSubtitleDraft(t,revision,before,raw)')
+edit(activity, '    private fun runRecognizeMissingLyrics(',
+     (base / 'draft-ui.kt.inc').read_text() + '    private fun runRecognizeMissingLyrics(')

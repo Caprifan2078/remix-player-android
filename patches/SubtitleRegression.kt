@@ -16,5 +16,27 @@ fun main(){
  val sameTime=SubtitleExport.srt("[00:01]One\n[00:01]Two",listOf("Один","Два"))
  check("One\nОдин\nTwo\nДва" in sameTime)
  check(runCatching{SubtitleExport.srt(raw,listOf("wrong count"))}.isFailure)
+ val draftSource=(listOf("[00:00.010]<00:00.011>Тихий <00:00.980>звук") +
+     (1..10).map { "[00:%02d.120]line %d".format(java.util.Locale.ROOT,it,it) }).joinToString("\n")
+ val draft=SubtitleDraft(draftSource)
+ check(draft.size==11 && draft.text(0)=="Тихий звук" && draft.lrc()==draftSource)
+ draft.update(10,"Last verse")
+ check(draft.start(10)==10120L && draft.lrc().lines().last()=="[00:10.120]Last verse")
+ check(draft.lrc().lines().first()==draftSource.lines().first())
+ draft.update(0,"Тихий стук")
+ check(draft.lrc().lines().first()=="[00:00.010]<00:00.011>Тихий <00:00.980>стук")
+ draft.update(0,"Тихий резкий стук")
+ check(draft.lrc().lines().first()=="[00:00.010]Тихий резкий стук")
+ draft.update(0,"Новые слова")
+ check(draft.lrc().lines().first()=="[00:00.010]Новые слова")
+ val beforeInvalid=draft.lrc()
+ for (invalid in listOf("", " ".repeat(2),"a\nb","[00:00]x","x<00:01>","a".repeat(1001))) {
+     check(runCatching { draft.update(0,invalid) }.isFailure && draft.lrc()==beforeInvalid)
+ }
+ draft.update(0,"Тихий звук")
+ check(draft.lrc().lines().first()==draftSource.lines().first())
+ val rendered=SubtitleExport.srt(draft.lrc())
+ check("00:00:10,120 -->" in rendered && "Last verse" in rendered)
+ println("PASS: ASR draft review, last row, timestamps, word markers, invalid edits, revert and SRT")
  println("PASS: SRT long word-timed cues, final line, offset, next cue boundaries and ordinary cap")
 }
