@@ -998,6 +998,15 @@ class MixerLyricsUiAcceptanceTest {
             }
         }finally{prefs.edit().apply{if(had)putBoolean("auto_lyrics",prior)else remove("auto_lyrics")}.commit()}
     }
+    @Test fun lyricFragmentSearchReadsOnlyWebResults(){
+        val html="""<div data-type="web"><a href="/go/v1/first"><span class="search-snippet-title">A song</span></a></div>
+            <div data-type="ad"><a href="https://example.org/ad"><span class="title">Ad</span></a></div>
+            <div data-type="web"><a href="javascript:alert(1)"><span class="title">Bad</span></a></div>"""
+        val hits=FragmentSearch.parse(org.jsoup.Jsoup.parse(html,"https://search.brave.com/"))
+        assertEquals(listOf("A song"),hits.map{it.title})
+        assertEquals("https://search.brave.com/go/v1/first",hits.single().url)
+        assertFalse(FragmentSearch.url("слова & музыка").contains("&"))
+    }
     @Test fun plainLyricsExposeOneTapAutomaticSync(){
         fixture(plainLyrics=true){p->
             click("Текст")
@@ -1017,6 +1026,10 @@ class MixerLyricsUiAcceptanceTest {
                 check(prefs.edit().putString(key,org.json.JSONArray(listOf("First second third","Next line")).toString()).commit())
                 click("Музыка");click("Текст")
                 await("Stored plain translation is not visible"){button("Убрать перевод")!=null&&texts().any{it.isShown&&it.text.toString().contains("First second third\nNext line")}}
+                click("Скрыть перевод")
+                await("Hiding removed the saved translation or kept it visible"){button("Показать перевод")!=null && prefs.contains(key) && texts().none{it.isShown&&it.text.toString().contains("First second third")}}
+                click("Показать перевод")
+                await("Restoring the translation failed"){button("Исправить перевод")!=null && texts().any{it.isShown&&it.text.toString().contains("First second third")}}
                 capture("lyrics-plain-translation")
                 click("Убрать перевод")
                 await("Removing translation changed source or left translated text visible"){button("Убрать перевод")==null&&texts().any{it.isShown&&it.text.toString().contains(raw)}&&!prefs.contains(key)}
