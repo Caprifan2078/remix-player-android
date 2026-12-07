@@ -18,7 +18,7 @@ s=s[:a]+'''        if(handing){val p=preview?:return false
             val elapsed=now-handoffAt
             val correctItem=main.currentMediaItemIndex==to
             val previewReady=p.playbackState==Player.STATE_READY&&p.playerError==null
-            val action=HandoffGuard.decide(main.currentPosition,p.currentPosition,if(previewReady)elapsed else 1800L,correctItem&&main.isPlaying&&p.isPlaying,resynced)
+            val action=HandoffGuard.decide(main.currentPosition,p.currentPosition,if(previewReady)elapsed else 1800L,correctItem&&main.isPlaying,p.isPlaying,resynced)
             fun forward(){
                 if(!correctItem||!queueMatches()||!main.playWhenReady)return
                 val target=OverlapCore.handoffPosition(p.currentPosition,p.duration)

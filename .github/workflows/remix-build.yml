@@ -529,6 +529,10 @@ jobs:
           java -jar "$tmp/auto-lyrics.jar"
       - name: Emulator health guard regression
         run: bash patches/test-emulator-health.sh
+      - name: Online preview seek regression
+        run: |
+          kotlinc patches/OnlinePreviewSeek.kt patches/OnlinePreviewSeekTest.kt -include-runtime -d "$RUNNER_TEMP/online-preview-seek.jar"
+          java -jar "$RUNNER_TEMP/online-preview-seek.jar"
       - name: Contextual lyric translation cancellation regression
         run: |
           kotlinc patches/qa-contextual-lyrics/ContextualLyricLines.kt patches/qa-contextual-lyrics/ContextualLyricLinesCheck.kt -include-runtime -d "$RUNNER_TEMP/contextual-lyrics.jar"

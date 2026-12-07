@@ -1993,3 +1993,20 @@ print('PASS: shared standalone LRC offset metadata in playback, global shifts an
 # Online search: preserve the weighted field and enlarge the narrow search action.
 p=src/'MainActivity.kt'
 edit(p,'search.addView(btn("Найти"){submit()}.apply{background=rounded(accent,12);setTextColor(bg)})','search.addView(btn("Найти"){submit()}.apply{background=rounded(accent,12);setTextColor(bg);minWidth=dp(64);minimumWidth=dp(64)})')
+
+
+# Online preview seeks must preserve touch gestures and support accessibility input.
+p=src/'MainActivity.kt'
+shutil.copyfile(Path(__file__).parent/'OnlinePreviewSeek.kt',src/'OnlinePreviewSeek.kt')
+edit(p,'            var remaining=45000L\n            var startedAt=0L','            val seekGate=OnlinePreviewSeek()\n            var remaining=45000L\n            var startedAt=0L')
+edit(p,'                    if(duration>0){seek.isEnabled=p.isCurrentMediaItemSeekable;seek.progress=((p.currentPosition.coerceIn(0,duration)*1000)/duration).toInt()}','                    seek.isEnabled=duration>0&&p.isCurrentMediaItemSeekable\n                    seekGate.display(p.currentPosition,duration)?.let{seek.progress=it}')
+edit(p,'''            seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onStartTrackingTouch(bar:SeekBar){}
+                override fun onProgressChanged(bar:SeekBar,progress:Int,fromUser:Boolean){}
+                override fun onStopTrackingTouch(bar:SeekBar){if(onlineSample===p&&p.duration>0&&p.isCurrentMediaItemSeekable)p.seekTo(p.duration*bar.progress/1000)}
+            })''','''            fun seekDuration()=if(onlineSample===p&&p.isCurrentMediaItemSeekable)p.duration else 0L
+            seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onStartTrackingTouch(bar:SeekBar){seekGate.begin()}
+                override fun onProgressChanged(bar:SeekBar,progress:Int,fromUser:Boolean){if(fromUser)seekGate.change(progress,seekDuration(),true)?.let{p.seekTo(it)}}
+                override fun onStopTrackingTouch(bar:SeekBar){seekGate.end(bar.progress,seekDuration())?.let{p.seekTo(it)}}
+            })''')

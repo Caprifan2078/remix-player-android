@@ -13,6 +13,7 @@ class SmokeOrchestration(unittest.TestCase):
             def write(path, content):
                 p = root / path; p.write_text(content); p.chmod(0o755)
             shutil.copyfile(SCRIPT, root / 'patches/deep-emulator.sh')
+            shutil.copyfile(SCRIPT.with_name('emulator-health.sh'), root / 'patches/emulator-health.sh')
             write('patches/startup-smoke.sh', '''#!/bin/bash
 printf 'startup\\n' >> trace
 printf 'first' > smoke-output/ui.xml
@@ -35,15 +36,34 @@ case "$1" in
   *) exit 99;;
 esac
 ''')
-            write('bin/adb', "#!/bin/bash\nif [ \"$1\" = exec-out ]; then printf '\\211PNG\\r\\n\\032\\n'; fi\n")
+            write('bin/adb', r"""#!/bin/bash
+case "$*" in
+  'shell pidof system_server')
+    if [[ "$MODE" = restart && -f trace ]]; then echo 456; else echo 123; fi;;
+  'shell for key '*|'shell am force-stop app.remix.player') exit 0;;
+  'logcat -d -b crash') echo 'system crash evidence';;
+  'exec-out run-as app.remix.player cat '*) printf '\211PNG\r\n\032\n';;
+  *) exit 99;;
+esac
+""")
             env = dict(os.environ, MODE=mode, PATH=str(root/'bin')+os.pathsep+os.environ['PATH'])
             p = subprocess.run(['bash','patches/deep-emulator.sh','app','app.apk','test.apk'], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+            self.assertTrue((root/'trace').is_file(), p.stdout+p.stderr)
             trace=(root/'trace').read_text().splitlines()
+            if mode == 'restart':
+                self.assertEqual(p.returncode, 1, p.stdout+p.stderr)
+                self.assertIn('startup', trace)
+                self.assertNotIn('instrumentation', trace)
+                self.assertIn('system_server changed', p.stderr)
+                evidence = root / 'smoke-output/system-crash-after-startup.txt'
+                self.assertIn('system crash evidence', evidence.read_text())
+                return
             self.assertNotIn('redundant-launch', trace, p.stdout+p.stderr)
             self.assertIn('instrumentation', trace)
             self.assertIn('check-test-identities.py', trace)
             self.assertEqual('accessibility' in trace, mode not in ('startup_fail','missing'))
             self.assertEqual(p.returncode, 0 if mode=='ok' else 1, p.stdout+p.stderr)
+    def test_system_restart_stops_instrumentation(self): self.run_case('restart')
     def test_normal(self): self.run_case('ok')
     def test_missing_relaunch_fails(self): self.run_case('missing')
     def test_startup_failure_fails_even_with_snapshot(self): self.run_case('startup_fail')
