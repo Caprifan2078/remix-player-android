@@ -8,7 +8,9 @@ a='''        handing=true;handoffAt=SystemClock.elapsedRealtime();blendSince=0L;
         handoffTarget=OverlapCore.handoffPosition(p.currentPosition,p.duration);debug("handoff position="+handoffTarget);internalSeek=true;try{main.seekTo(to,handoffTarget)}finally{internalSeek=false}'''
 b='''        // Decoder position is not proof of audible playback, especially after a mute/stall.
         val position=p.currentPosition;val duration=p.duration
-        val observed=heardIntro.forwardTarget(fromId,toId,0L,position)
+        // A natural transition may have advanced the primary before this tick.
+        val current=if(main.currentMediaItemIndex==to)main.currentPosition else 0L
+        val observed=heardIntro.forwardTarget(fromId,toId,current,position)
         if(observed==null||duration<=0L||position>=duration||position-observed>150L||!p.volume.isFinite()||p.volume<=.05f){
             debug("initial handoff lacks recent audible intro");abort(true);return
         }
