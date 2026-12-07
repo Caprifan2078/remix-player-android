@@ -2010,3 +2010,5 @@ edit(p,'''            seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarCh
                 override fun onProgressChanged(bar:SeekBar,progress:Int,fromUser:Boolean){if(fromUser)seekGate.change(progress,seekDuration(),true)?.let{p.seekTo(it)}}
                 override fun onStopTrackingTouch(bar:SeekBar){seekGate.end(bar.progress,seekDuration())?.let{p.seekTo(it)}}
             })''')
+
+subprocess.run([sys.executable,str(Path(__file__).parent/'qa-fragment'/'apply.py'),str(root)],check=True)
