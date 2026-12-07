@@ -306,6 +306,10 @@ class MixerLyricsUiAcceptanceTest {
         main{
             val holder=android.widget.FrameLayout(c)
             val root=PulseWidget.testView(c,280,208).apply(c,holder)
+            val lyrics=root.findViewById<TextView>(R.id.widget_lyrics)
+            assertEquals("Текст",lyrics.text.toString())
+            assertEquals(View.VISIBLE,lyrics.visibility)
+            assertTrue(lyrics.hasOnClickListeners())
             val back=root.findViewById<View>(R.id.widget_back10)
             val next=root.findViewById<View>(R.id.widget_forward10)
             val output=root.findViewById<TextView>(R.id.widget_quarter)
@@ -995,6 +999,13 @@ class MixerLyricsUiAcceptanceTest {
                     assertTrue(views(activity()!!.window.decorView).any{it.isShown&&it.contentDescription=="Инструменты текста"})
                 }
                 capture("lyrics-empty-simplified")
+                click("Найти песню по фрагменту")
+                await("Fragment input and search action missing") {
+                    val root=inst.uiAutomation.rootInActiveWindow
+                    root?.findAccessibilityNodeInfosByText("Найти песню по словам")?.any{it.isVisibleToUser}==true &&
+                        root.findAccessibilityNodeInfosByText("Искать по фрагменту").any{it.isClickable}
+                }
+                capture("fragment-search")
             }
         }finally{prefs.edit().apply{if(had)putBoolean("auto_lyrics",prior)else remove("auto_lyrics")}.commit()}
     }
