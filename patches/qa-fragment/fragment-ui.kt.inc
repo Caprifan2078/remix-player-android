@@ -13,6 +13,7 @@
         panel.addView(phrase)
         val results=column()
         val state=label("В Brave Search отправится только введённая строка.",13,muted)
+        val worker=Executors.newSingleThreadExecutor()
         var job:java.util.concurrent.Future<*>?=null
         var generation=0
         phrase.addTextChangedListener(object:TextWatcher{
@@ -30,17 +31,19 @@
             val request=++generation
             job?.cancel(true);results.removeAllViews()
             state.text="Ищем страницы…"
-            job=io.submit {
+            job=worker.submit {
                 val response=runCatching{FragmentSearch.search(input)}
                 runOnUiThread {
                     if(isDestroyed||!dialog.isShowing||generation!=request)return@runOnUiThread
                     val hits=response.getOrNull().orEmpty()
                     state.text=when {
+                        response.exceptionOrNull() is FragmentSearch.RateLimited->"Brave временно ограничил запросы. Откройте ту же фразу в Яндексе или повторите позже."
                         response.isFailure->"Поиск сейчас недоступен. Повторите запрос или откройте его в браузере."
                         hits.isEmpty()->"Ссылок в ответе нет. Уточните фразу или проверьте выдачу в браузере."
                         else->"Найдено страниц: "+hits.size
                     }
                     hits.forEach{hit->results.addView(btn(listOf(hit.title,hit.site).filter{it.isNotBlank()}.joinToString("\n")){openSearchPage(hit.url)})}
+                    results.addView(btn("Искать эту фразу в Яндексе"){openSearchPage(FragmentSearch.url(input,yandex=true))})
                     results.addView(btn("Открыть этот запрос в браузере"){openSearchPage(url)})
                 }
             }
@@ -71,7 +74,7 @@
             })
         }
         panel.addView(state);panel.addView(results)
-        dialog.setOnDismissListener{generation++;job?.cancel(true)}
+        dialog.setOnDismissListener{generation++;job?.cancel(true);worker.shutdownNow()}
         showLyricPanel(dialog,panel)
     }
 
