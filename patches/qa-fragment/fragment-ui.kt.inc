@@ -1,7 +1,10 @@
     private fun fragmentSearch(initial:String="") {
         val dialog=android.app.Dialog(this)
         val panel=lyricSearchPanel()
-        panel.addView(label("Поиск по словам песни",21,Color.WHITE,true))
+        val header=row()
+        header.addView(label("Найти песню по словам",21,Color.WHITE,true),weight())
+        header.addView(iconButton(R.drawable.remix_close,"Закрыть поиск"){dialog.dismiss()})
+        panel.addView(header)
         val phrase=EditText(this).apply {
             setText(initial);setSelection(text.length)
             hint="Введите строку, которую помните"
@@ -30,6 +33,7 @@
             if(url==null){phrase.error="Введите хотя бы три символа и букву";return}
             val request=++generation
             job?.cancel(true);results.removeAllViews()
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(phrase.windowToken,0)
             state.text="Ищем страницы…"
             job=worker.submit {
                 val response=runCatching{FragmentSearch.search(input)}
@@ -43,30 +47,55 @@
                         else->"Найдено страниц: "+hits.size
                     }
                     hits.forEach{hit->results.addView(btn(listOf(hit.title,hit.site).filter{it.isNotBlank()}.joinToString("\n")){openSearchPage(hit.url)})}
-                    results.addView(btn("Искать эту фразу в Яндексе"){openSearchPage(FragmentSearch.url(input,yandex=true))})
-                    results.addView(btn("Открыть этот запрос в браузере"){openSearchPage(url)})
+                    if(hits.isEmpty()){
+                        results.addView(btn("Искать эту фразу в Яндексе"){openSearchPage(FragmentSearch.url(input,yandex=true))})
+                        results.addView(btn("Открыть этот запрос в браузере"){openSearchPage(url)})
+                    }else results.addView(btn("Другие варианты поиска…"){
+                        sheet("Открыть в браузере",actions=listOf(
+                            "Brave Search" to {openSearchPage(url)},
+                            "Яндекс" to {openSearchPage(FragmentSearch.url(input,yandex=true))}
+                        ))
+                    })
                 }
             }
         }
-        panel.addView(btn("Искать по фрагменту"){search()})
+        panel.addView(btn("Искать по фрагменту"){search()}.apply{
+            background=rounded(accent,12);setTextColor(bg);minimumHeight=dp(48)
+        })
         phrase.setOnEditorActionListener { _,action,_->if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){search();true}else false }
         val track=current()
+        fun position():Long? {
+            val p=controller?:return null
+            return p.currentPosition.takeIf { track!=null && p.currentMediaItem?.mediaId==track.uri && current()?.uri==track.uri && !MixerSession.active }
+        }
         if(track!=null&&!MixerSession.active){
+            val cues=Lrc.parse(rawLyrics(track))
+            fun currentPhrase():String? {
+                val ms=position()?:return null
+                val cue=cues.getOrNull(Lrc.current(cues,ms))?:return null
+                return WordLyrics.parse(cue).text.trim().take(200).takeIf { it.isNotBlank() && ms-cue.ms in 0..10000L }
+            }
+            if(currentPhrase()!=null)panel.addView(btn("Вставить текущую строку субтитров"){
+                val words=currentPhrase()
+                if(words==null)toast("Сейчас нет строки для этой позиции")
+                else {phrase.setText(words);phrase.setSelection(phrase.length())}
+            })
             panel.addView(btn("Взять слова из 10 секунд песни"){
                 if(stemBusy||current()?.uri!=track.uri){toast("Сначала выберите песню и завершите обработку");return@btn}
                 if(!WhisperLocal.available||WhisperLocal.installed(this)==null){dialog.dismiss();whisperModelDialog();return@btn}
-                val start=(controller?.currentPosition?:0L).coerceIn(0,86400000L)
+                val start=position()?.takeIf{it in 0..86400000L}?:return@btn toast("Дождитесь загрузки текущей песни")
+                val language=TranscriptReuse.language(track.title,null)
                 dialog.dismiss()
                 stemWork("Распознаём 10 секунд на устройстве…",{
                     val wav=OnlineAudioRecognition.extractClip(this,Uri.parse(track.uri),start)
                     val clip=java.io.File.createTempFile("lyric-fragment-",".wav",cacheDir)
                     try{
                         clip.writeBytes(wav)
-                        val raw=WhisperLocal.transcribe(this,Uri.fromFile(clip),null,"auto"){updateWork(it)}
+                        val raw=WhisperLocal.transcribe(this,Uri.fromFile(clip),null,language){updateWork(it)}
                         Lrc.parse(raw).joinToString(" "){WordLyrics.parse(it).text}.trim().take(200)
                     }finally{wav.fill(0);clip.delete()}
                 }){words->
-                    if(current()?.uri==track.uri){
+                    if(position()!=null){
                         if(words.isBlank())toast("Слова не распознаны. Введите фразу вручную.")
                         fragmentSearch(words)
                     }

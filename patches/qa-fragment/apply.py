@@ -61,3 +61,6 @@ edit(activity, r'''                val preview=Lrc.parse(raw).take(8).joinToStri
      '                reviewSubtitleDraft(t,revision,before,raw)')
 edit(activity, '    private fun runRecognizeMissingLyrics(',
      (base / 'draft-ui.kt.inc').read_text() + '    private fun runRecognizeMissingLyrics(')
+
+import subprocess
+subprocess.run([sys.executable, str(base.parent/'qa-listening/apply.py'), str(root)], check=True)
