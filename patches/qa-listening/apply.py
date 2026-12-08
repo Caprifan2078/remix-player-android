@@ -64,3 +64,13 @@ edit(p, '            v.setOnClickPendingIntent(R.id.widget_queue,open("queue"))'
 p=src/'MainActivity.kt'
 edit(p, '{fragmentSearch()});body.addView(label("Сначала включите композицию.",14,muted))','{fragmentSearch()});body.addView(label("Можно искать по знакомым словам даже без включённой песни.",14,muted))')
 edit(p, 'body.addView(label(if(raw.isBlank())"LRC или TXT · текст сохраняется на устройстве." else "Текст сохранён. Синхронизация по желанию.",15,muted))','if(raw.isNotBlank())body.addView(label("Текст без таймкодов",15,muted))')
+
+# A comparison dialog outlives queue navigation, including away-and-back on the same URI.
+edit(p, 'private fun compareQuality(t:Track){val ranked=',
+     'private fun compareQuality(t:Track){val openedFor=currentSeekTarget();val group=t.group;val ranked=')
+edit(p, 'val selected=ranked[i].first;val current=current();if(current!=null&&current.group==selected.group)switchVersion(current,selected)else start(selected)',
+     '''val selected=ranked[i].first
+            if(openedFor==null || currentSeekTarget()!=openedFor || current()?.uri!=t.uri ||
+                libraryIndex.get(t.uri)?.group!=group || libraryIndex.get(selected.uri)?.group!=group){
+                toast("Песня или группа уже изменилась")
+            }else switchVersion(t,selected)''')
