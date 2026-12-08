@@ -98,3 +98,6 @@ subprocess.run([sys.executable, str(base/'fix-whisper-edge.py'), str(root)], che
 # Independent QA: current cue, clock-safe and deadline-safe audio handoff, bilingual SRT pairs.
 for script in ('fix-fragment-actions.py','fix-overlap-clock.py','fix-overlap-deadline.py','fix-srt.py'):
     subprocess.run([sys.executable,str(base/script),str(root)],check=True)
+
+# Restore translations using playback-equivalent lyrics and preserve timing-only edits.
+subprocess.run([sys.executable,str(base.parent/'qa-translation-continuity'/'fix-translation.py'),str(root)],check=True)
