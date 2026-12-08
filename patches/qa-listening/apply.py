@@ -78,3 +78,6 @@ edit(p, 'val selected=ranked[i].first;val current=current();if(current!=null&&cu
 # Keep a reviewed subtitle draft open until a successful durable save.
 import subprocess
 subprocess.run([sys.executable, str(base/'fix-draft-save.py'), str(root)], check=True)
+
+# Recover measured novel words at a discarded adjacent-window edge.
+subprocess.run([sys.executable, str(base/'fix-whisper-edge.py'), str(root)], check=True)
