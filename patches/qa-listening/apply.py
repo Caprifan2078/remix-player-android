@@ -74,3 +74,7 @@ edit(p, 'val selected=ranked[i].first;val current=current();if(current!=null&&cu
                 libraryIndex.get(t.uri)?.group!=group || libraryIndex.get(selected.uri)?.group!=group){
                 toast("Песня или группа уже изменилась")
             }else switchVersion(t,selected)''')
+
+# Keep a reviewed subtitle draft open until a successful durable save.
+import subprocess
+subprocess.run([sys.executable, str(base/'fix-draft-save.py'), str(root)], check=True)
