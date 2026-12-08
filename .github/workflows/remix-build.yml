@@ -343,6 +343,12 @@ jobs:
           src="source/$PROJECT/app/src/main/java/app/remix/player"
           kotlinc "$src/FragmentRequestQueue.kt" patches/qa-listening/FragmentRequestQueueTest.kt -include-runtime -d "$RUNNER_TEMP/fragment-queue.jar"
           java -jar "$RUNNER_TEMP/fragment-queue.jar"
+      - name: Local audio access and source diagnosis regression
+        run: |
+          python3 patches/qa-listening/test-source-access.py "source/$PROJECT"
+          src="source/$PROJECT/app/src/main/java/app/remix/player"
+          kotlinc "$src/AudioSourceCheck.kt" patches/qa-listening/AudioSourceCheckTest.kt -include-runtime -d "$RUNNER_TEMP/audio-source.jar"
+          java -jar "$RUNNER_TEMP/audio-source.jar"
       - name: Whisper boundary word timing regression
         run: bash patches/run-whisper-window.sh "source/$PROJECT"
       - name: Measured offline transition energy regression

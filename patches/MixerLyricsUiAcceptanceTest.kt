@@ -281,6 +281,24 @@ class MixerLyricsUiAcceptanceTest {
     @Test fun onlineRecognitionExtractsBoundedMonoClipAndParsesResult(){
         fixture{p->
             var id="";main{id=p.currentMediaItem!!.mediaId}
+            val valid=LocalAudioInspection.inspect(c,android.net.Uri.parse(id))
+            assertEquals(AudioSourceCheck.Access.READY,valid.access)
+            assertTrue("Real fixture container must have an audio track",valid.inspected&&valid.audioMime?.startsWith("audio/")==true)
+            val root=File(c.filesDir,"mixes")
+            val empty=File.createTempFile("qa-empty-",".mp3",root)
+            val broken=File.createTempFile("qa-broken-",".mp3",root)
+            try{
+                broken.writeText("not an audio stream")
+                val emptyUri=FileProvider.getUriForFile(c,"app.remix.player.files",empty)
+                val brokenUri=FileProvider.getUriForFile(c,"app.remix.player.files",broken)
+                assertEquals(AudioSourceCheck.Access.EMPTY,LocalAudioInspection.inspect(c,emptyUri).access)
+                val malformed=LocalAudioInspection.inspect(c,brokenUri)
+                assertEquals(AudioSourceCheck.Access.READY,malformed.access)
+                assertNull(malformed.audioMime)
+                assertTrue(empty.delete())
+                assertEquals(AudioSourceCheck.Access.UNAVAILABLE,LocalAudioInspection.inspect(c,emptyUri).access)
+                assertEquals("not an audio stream",broken.readText())
+            }finally{empty.delete();broken.delete()}
             val clip=OnlineAudioRecognition.extractClip(c,android.net.Uri.parse(id),5000L)
             val h=java.nio.ByteBuffer.wrap(clip).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             assertEquals("RIFF",String(clip,0,4,Charsets.US_ASCII))
@@ -1023,22 +1041,31 @@ class MixerLyricsUiAcceptanceTest {
                 // not launch a download or require network access.
                 assertNull("Fixture must not have a preinstalled Whisper model",WhisperLocal.installed(c))
                 val remembered="remembered phrase"
-                val input=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Слова из песни")?.firstOrNull{it.isEditable}
-                    ?:error("Fragment text field missing")
+                // Hint text is not guaranteed to be indexed by AccessibilityNodeInfo text search.
+                fun findNode(node:android.view.accessibility.AccessibilityNodeInfo?,predicate:(android.view.accessibility.AccessibilityNodeInfo)->Boolean):android.view.accessibility.AccessibilityNodeInfo?{
+                    if(node==null)return null
+                    if(node.isVisibleToUser&&predicate(node))return node
+                    for(i in 0 until node.childCount)findNode(node.getChild(i),predicate)?.let{return it}
+                    return null
+                }
+                fun queryField()=findNode(inst.uiAutomation.rootInActiveWindow){it.isEditable&&it.className?.toString()=="android.widget.EditText"}
+                await("Fragment text field missing"){queryField()!=null}
+                val input=queryField()?:error("Fragment text field disappeared")
                 val args=android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,remembered)}
                 assertTrue(input.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,args))
-                await("Typed query not visible"){inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(remembered)?.any{it.isEditable&&it.text?.toString()==remembered}==true}
+                await("Typed query not visible"){queryField()?.text?.toString()==remembered}
                 val action=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Распознать 10 секунд")?.firstOrNull{it.isVisibleToUser&&it.isClickable}
                     ?:error("Recognition action missing")
                 assertTrue(action.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
                 if(WhisperLocal.available){
                     await("Whisper model chooser missing"){inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Распознавание вокала")?.any{it.isVisibleToUser}==true}
-                    shell("input keyevent 4")
+                    val close=findNode(inst.uiAutomation.rootInActiveWindow){it.contentDescription?.toString()=="Закрыть меню"&&it.isClickable}?:error("Model chooser close missing")
+                    assertTrue(close.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
                 }
                 await("Model chooser lost typed query"){
                     val root=inst.uiAutomation.rootInActiveWindow
-                    root?.findAccessibilityNodeInfosByText(remembered)?.any{it.isEditable&&it.text?.toString()==remembered}==true &&
-                        root.findAccessibilityNodeInfosByText("Поиск по словам").any{it.isVisibleToUser}
+                    queryField()?.text?.toString()==remembered &&
+                        root?.findAccessibilityNodeInfosByText("Поиск по словам")?.any{it.isVisibleToUser}==true
                 }
                 capture("fragment-search-draft-retained")
             }

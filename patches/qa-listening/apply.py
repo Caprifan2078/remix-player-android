@@ -105,3 +105,6 @@ subprocess.run([sys.executable,str(base.parent/'qa-translation-continuity'/'fix-
 # Preserve typed search queries through recognition, and bound cancelled network work.
 for script in ('fix-fragment-draft.py','fix-fragment-queue.py'):
     subprocess.run([sys.executable,str(base/script),str(root)],check=True)
+
+# Renew read permission for selected existing files; report unreadable audio without altering sources.
+subprocess.run([sys.executable,str(base/'fix-source-access.py'),str(root)],check=True)
