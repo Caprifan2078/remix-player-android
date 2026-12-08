@@ -1002,7 +1002,7 @@ class MixerLyricsUiAcceptanceTest {
                 click("Найти песню по фрагменту")
                 await("Fragment input and search action missing") {
                     val root=inst.uiAutomation.rootInActiveWindow
-                    root?.findAccessibilityNodeInfosByText("Найти песню по словам")?.any{it.isVisibleToUser}==true &&
+                    root?.findAccessibilityNodeInfosByText("Поиск по словам")?.any{it.isVisibleToUser}==true &&
                         root.findAccessibilityNodeInfosByText("Искать по фрагменту").any{it.isClickable}
                 }
                 capture("fragment-search")
