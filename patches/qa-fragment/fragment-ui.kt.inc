@@ -2,12 +2,12 @@
         val dialog=android.app.Dialog(this)
         val panel=lyricSearchPanel()
         val header=row()
-        header.addView(label("Найти песню по словам",21,Color.WHITE,true),weight())
+        header.addView(label("Поиск по словам",21,Color.WHITE,true),weight())
         header.addView(iconButton(R.drawable.remix_close,"Закрыть поиск"){dialog.dismiss()})
         panel.addView(header)
         val phrase=EditText(this).apply {
             setText(initial);setSelection(text.length)
-            hint="Введите строку, которую помните"
+            hint="Слова из песни"
             setSingleLine()
             filters=arrayOf(android.text.InputFilter.LengthFilter(200))
             setTextColor(Color.WHITE);setHintTextColor(muted)
@@ -80,7 +80,7 @@
                 if(words==null)toast("Сейчас нет строки для этой позиции")
                 else {phrase.setText(words);phrase.setSelection(phrase.length())}
             })
-            panel.addView(btn("Взять слова из 10 секунд песни"){
+            panel.addView(btn("Распознать 10 секунд"){
                 if(stemBusy||current()?.uri!=track.uri){toast("Сначала выберите песню и завершите обработку");return@btn}
                 if(!WhisperLocal.available||WhisperLocal.installed(this)==null){dialog.dismiss();whisperModelDialog();return@btn}
                 val start=position()?.takeIf{it in 0..86400000L}?:return@btn toast("Дождитесь загрузки текущей песни")

@@ -49,17 +49,27 @@ edit(p, '            }}\n            stages.forEachIndexed', '                }\
 ns = '{http://schemas.android.com/apk/res/android}'
 for path in (root/'app/src/main/res/layout').glob('*pulse_widget*.xml'):
     original=path.read_text()
-    # The visible preview and live resource use the same style for adjacent shortcuts.
-    queue=next((line for line in original.splitlines() if '@+id/widget_queue"' in line and '<TextView ' in line),None)
-    if queue:
-        lyrics=queue.replace('@+id/widget_queue"', '@+id/widget_lyrics"').replace('android:text="Очередь"', 'android:text="Текст"').replace('android:contentDescription="Очередь"','android:contentDescription="Открыть текст текущей песни"')
-        path.write_text(original.replace(queue, lyrics+'\n'+queue))
-        assert ET.parse(path).find(".//*[@"+ns+"id='@+id/widget_lyrics']") is not None
+    def shortcut(name):
+        return next(line for line in original.splitlines()
+                    if f'@+id/widget_{name}"' in line and '<TextView ' in line)
+    queue = shortcut('queue')
+    editor = shortcut('edit')
+    lyrics = queue.replace('widget_queue"', 'widget_lyrics"').replace(
+        'android:text="Очередь"', 'android:text="Текст"').replace(
+        'android:contentDescription="Очередь"', 'android:contentDescription="Открыть текст текущей песни"')
+    effect = editor.replace('android:text="Правка"', 'android:text="Эффект"').replace(
+        'android:contentDescription="Правка"', 'android:contentDescription="Настроить эффект звучания"')
+    effect = effect.replace(' android:layout_marginEnd="3dp"', '')
+    layout = original.replace(editor+'\n','').replace(queue, '\n'.join((lyrics, queue, effect)))
+    path.write_text(layout)
+    assert ET.parse(path).find(".//*[@"+ns+"id='@+id/widget_lyrics']") is not None
 p=src/'PulseWidget.kt'
 edit(p, '            v.setOnClickPendingIntent(R.id.widget_queue,open("queue"))', '''            v.setOnClickPendingIntent(R.id.widget_queue,open("queue"))
             v.setOnClickPendingIntent(R.id.widget_lyrics,open("lyrics"))
-            v.setTextColor(R.id.widget_lyrics,textColor)
-            v.setInt(R.id.widget_lyrics,"setBackgroundResource",chips[config.palette])''')
+            for(id in intArrayOf(R.id.widget_lyrics,R.id.widget_queue,R.id.widget_edit)){
+                v.setTextColor(id,textColor)
+                v.setInt(id,"setBackgroundResource",chips[config.palette])
+            }''')
 
 p=src/'MainActivity.kt'
 edit(p, '{fragmentSearch()});body.addView(label("Сначала включите композицию.",14,muted))','{fragmentSearch()});body.addView(label("Можно искать по знакомым словам даже без включённой песни.",14,muted))')
