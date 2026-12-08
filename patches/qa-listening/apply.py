@@ -84,3 +84,6 @@ edit(p, 'val selected=ranked[i].first;val current=current();if(current!=null&&cu
                 libraryIndex.get(t.uri)?.group!=group || libraryIndex.get(selected.uri)?.group!=group){
                 toast("Песня или группа уже изменилась")
             }else switchVersion(t,selected)''')
+
+import subprocess
+subprocess.run([sys.executable,str(base/'design/apply.py'),str(root)],check=True)
