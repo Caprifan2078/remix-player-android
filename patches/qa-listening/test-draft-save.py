@@ -47,6 +47,8 @@ private class Host {
     fun reindex(){reindexes++}
     fun render(){renders++}
     fun toast(s:String){message=s}
+    // Storage continuity itself is tested by test-translation-binding.py.
+    fun carryTranslation(t:Track,before:String,after:String){check(stored==t.lyrics&&after==stored&&mode==0)}
     private fun saveLyricTiming(@@SAVE@@
     fun open(draft:SubtitleDraft, before:String=track.lyrics):Dialog {
         val t=track;val revision=rev
