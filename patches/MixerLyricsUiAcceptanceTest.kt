@@ -1019,6 +1019,28 @@ class MixerLyricsUiAcceptanceTest {
                         root.findAccessibilityNodeInfosByText("Искать по фрагменту").any{it.isClickable}
                 }
                 capture("fragment-search")
+                // This clean-emulator test must exercise missing-model handling,
+                // not launch a download or require network access.
+                assertNull("Fixture must not have a preinstalled Whisper model",WhisperLocal.installed(c))
+                val remembered="remembered phrase"
+                val input=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Слова из песни")?.firstOrNull{it.isEditable}
+                    ?:error("Fragment text field missing")
+                val args=android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,remembered)}
+                assertTrue(input.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,args))
+                await("Typed query not visible"){inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(remembered)?.any{it.isEditable&&it.text?.toString()==remembered}==true}
+                val action=inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Распознать 10 секунд")?.firstOrNull{it.isVisibleToUser&&it.isClickable}
+                    ?:error("Recognition action missing")
+                assertTrue(action.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+                if(WhisperLocal.available){
+                    await("Whisper model chooser missing"){inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Распознавание вокала")?.any{it.isVisibleToUser}==true}
+                    shell("input keyevent 4")
+                }
+                await("Model chooser lost typed query"){
+                    val root=inst.uiAutomation.rootInActiveWindow
+                    root?.findAccessibilityNodeInfosByText(remembered)?.any{it.isEditable&&it.text?.toString()==remembered}==true &&
+                        root.findAccessibilityNodeInfosByText("Поиск по словам").any{it.isVisibleToUser}
+                }
+                capture("fragment-search-draft-retained")
             }
         }finally{prefs.edit().apply{if(had)putBoolean("auto_lyrics",prior)else remove("auto_lyrics")}.commit()}
     }

@@ -101,3 +101,7 @@ for script in ('fix-fragment-actions.py','fix-overlap-clock.py','fix-overlap-dea
 
 # Restore translations using playback-equivalent lyrics and preserve timing-only edits.
 subprocess.run([sys.executable,str(base.parent/'qa-translation-continuity'/'fix-translation.py'),str(root)],check=True)
+
+# Preserve typed search queries through recognition, and bound cancelled network work.
+for script in ('fix-fragment-draft.py','fix-fragment-queue.py'):
+    subprocess.run([sys.executable,str(base/script),str(root)],check=True)
