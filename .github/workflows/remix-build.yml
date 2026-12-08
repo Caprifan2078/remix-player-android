@@ -333,6 +333,8 @@ jobs:
           java -Xmx512m -jar "$RUNNER_TEMP/whisper-edge.jar"
       - name: Live overlap, current cue and bilingual SRT regression
         run: bash patches/qa-listening/run-followup.sh "source/$PROJECT"
+      - name: Record Sleeve layout and accessibility binding regression
+        run: python3 patches/qa-listening/design/check-design.py "source/$PROJECT"
       - name: Whisper boundary word timing regression
         run: bash patches/run-whisper-window.sh "source/$PROJECT"
       - name: Measured offline transition energy regression

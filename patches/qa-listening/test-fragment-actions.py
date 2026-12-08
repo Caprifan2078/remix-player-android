@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess,sys,tempfile
 src=Path(sys.argv[1])/'app/src/main/java/app/remix/player'
 s=(src/'MainActivity.kt').read_text().split('    private fun fragmentSearch(',1)[1].split('    private fun editSavedTranslation(',1)[0]
-code=s[s.index('        val track=current()'):s.index('            panel.addView(btn("Взять слова из 10 секунд песни")')]+ '        }\n'
+code=s[s.index('        val track=current()'):s.index('            panel.addView(btn("Распознать 10 секунд")')]+ '        }\n'
 harness='''package app.remix.player
 
 private data class Item(val mediaId:String)

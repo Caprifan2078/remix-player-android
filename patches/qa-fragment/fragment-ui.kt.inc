@@ -2,18 +2,24 @@
         val dialog=android.app.Dialog(this)
         val panel=lyricSearchPanel()
         val header=row()
-        header.addView(label("Найти песню по словам",21,Color.WHITE,true),weight())
+        header.addView(label("Поиск по словам",21,Color.WHITE,true),weight())
         header.addView(iconButton(R.drawable.remix_close,"Закрыть поиск"){dialog.dismiss()})
         panel.addView(header)
         val phrase=EditText(this).apply {
             setText(initial);setSelection(text.length)
-            hint="Введите строку, которую помните"
+            hint="Слова из песни"
             setSingleLine()
             filters=arrayOf(android.text.InputFilter.LengthFilter(200))
             setTextColor(Color.WHITE);setHintTextColor(muted)
+            textSize=18f;minimumHeight=dp(52);setPadding(dp(16),dp(8),dp(16),dp(8))
+            backgroundTintList=null
+            background=android.graphics.drawable.StateListDrawable().apply{
+                addState(intArrayOf(android.R.attr.state_focused),rounded(bg,14).apply{setStroke(dp(2),accent)})
+                addState(intArrayOf(),rounded(bg,14))
+            }
             imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
         }
-        panel.addView(phrase)
+        panel.addView(phrase,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8);bottomMargin=dp(8)})
         val results=column()
         val state=label("В Brave Search отправится только введённая строка.",13,muted)
         val worker=Executors.newSingleThreadExecutor()
@@ -46,7 +52,19 @@
                         hits.isEmpty()->"Ссылок в ответе нет. Уточните фразу или проверьте выдачу в браузере."
                         else->"Найдено страниц: "+hits.size
                     }
-                    hits.forEach{hit->results.addView(btn(listOf(hit.title,hit.site).filter{it.isNotBlank()}.joinToString("\n")){openSearchPage(hit.url)})}
+                    hits.forEach{hit->
+                        val site=hit.site.ifBlank{android.net.Uri.parse(hit.url).host.orEmpty()}
+                        val item=column().apply{
+                            minimumHeight=dp(56);setPadding(dp(8),dp(8),dp(8),dp(8))
+                            contentDescription=listOf(hit.title,site).filter{it.isNotBlank()}.joinToString(", ")
+                            isFocusable=true;setOnClickListener{openSearchPage(hit.url)}
+                            val ripple=android.util.TypedValue()
+                            if(theme.resolveAttribute(android.R.attr.selectableItemBackground,ripple,true))setBackgroundResource(ripple.resourceId)
+                        }
+                        item.addView(label(hit.title,16,Color.WHITE,true).apply{setPadding(0,0,0,dp(2));importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO})
+                        if(site.isNotBlank())item.addView(label(site,13,muted).apply{setPadding(0,0,0,0);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO})
+                        results.addView(item)
+                    }
                     if(hits.isEmpty()){
                         results.addView(btn("Искать эту фразу в Яндексе"){openSearchPage(FragmentSearch.url(input,yandex=true))})
                         results.addView(btn("Открыть этот запрос в браузере"){openSearchPage(url)})
@@ -80,7 +98,7 @@
                 if(words==null)toast("Сейчас нет строки для этой позиции")
                 else {phrase.setText(words);phrase.setSelection(phrase.length())}
             })
-            panel.addView(btn("Взять слова из 10 секунд песни"){
+            panel.addView(btn("Распознать 10 секунд"){
                 if(stemBusy||current()?.uri!=track.uri){toast("Сначала выберите песню и завершите обработку");return@btn}
                 if(!WhisperLocal.available||WhisperLocal.installed(this)==null){dialog.dismiss();whisperModelDialog();return@btn}
                 val start=position()?.takeIf{it in 0..86400000L}?:return@btn toast("Дождитесь загрузки текущей песни")
