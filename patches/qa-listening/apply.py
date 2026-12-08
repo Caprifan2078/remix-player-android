@@ -81,3 +81,7 @@ subprocess.run([sys.executable, str(base/'fix-draft-save.py'), str(root)], check
 
 # Recover measured novel words at a discarded adjacent-window edge.
 subprocess.run([sys.executable, str(base/'fix-whisper-edge.py'), str(root)], check=True)
+
+# Independent QA: current cue, clock-safe and deadline-safe audio handoff, bilingual SRT pairs.
+for script in ('fix-fragment-actions.py','fix-overlap-clock.py','fix-overlap-deadline.py','fix-srt.py'):
+    subprocess.run([sys.executable,str(base/script),str(root)],check=True)
