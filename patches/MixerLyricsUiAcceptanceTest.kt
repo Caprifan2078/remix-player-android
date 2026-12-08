@@ -310,6 +310,19 @@ class MixerLyricsUiAcceptanceTest {
             assertEquals("Текст",lyrics.text.toString())
             assertEquals(View.VISIBLE,lyrics.visibility)
             assertTrue(lyrics.hasOnClickListeners())
+            val queue=root.findViewById<TextView>(R.id.widget_queue)
+            val effect=root.findViewById<TextView>(R.id.widget_edit)
+            assertEquals("Очередь",queue.text.toString())
+            assertEquals("Эффект",effect.text.toString())
+            val footer=lyrics.parent as android.view.ViewGroup
+            assertSame(footer,queue.parent);assertSame(footer,effect.parent)
+            assertTrue(footer.indexOfChild(lyrics)<footer.indexOfChild(queue))
+            assertTrue(footer.indexOfChild(queue)<footer.indexOfChild(effect))
+            for(shortcut in listOf(lyrics,queue,effect)){
+                assertEquals(View.VISIBLE,shortcut.visibility)
+                assertTrue(shortcut.hasOnClickListeners())
+                assertTrue(shortcut.background is android.graphics.drawable.RippleDrawable)
+            }
             val back=root.findViewById<View>(R.id.widget_back10)
             val next=root.findViewById<View>(R.id.widget_forward10)
             val output=root.findViewById<TextView>(R.id.widget_quarter)
@@ -1002,7 +1015,7 @@ class MixerLyricsUiAcceptanceTest {
                 click("Найти песню по фрагменту")
                 await("Fragment input and search action missing") {
                     val root=inst.uiAutomation.rootInActiveWindow
-                    root?.findAccessibilityNodeInfosByText("Найти песню по словам")?.any{it.isVisibleToUser}==true &&
+                    root?.findAccessibilityNodeInfosByText("Поиск по словам")?.any{it.isVisibleToUser}==true &&
                         root.findAccessibilityNodeInfosByText("Искать по фрагменту").any{it.isClickable}
                 }
                 capture("fragment-search")
