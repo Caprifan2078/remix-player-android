@@ -112,3 +112,10 @@ subprocess.run([sys.executable,str(base/'fix-source-access.py'),str(root)],check
 # Device feedback: interrupt native inference, keep search and translation review safe.
 for script in ('apply.py','fix-search.py'):
     subprocess.run([sys.executable,str(base.parent/'qa-device-feedback'/script),str(root)],check=True)
+
+# Mobile feedback: auto language, separate model downloads, quick sync and exact artwork hiding.
+mobile=base.parent/'qa-mobile-media'
+subprocess.run([sys.executable,str(mobile/'apply.py'),str(root)],check=True)
+target=root/'app/src/androidTest/java/app/remix/player/MobileMediaAcceptanceTest.kt'
+target.parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(mobile/'MobileMediaAcceptanceTest.kt',target)
