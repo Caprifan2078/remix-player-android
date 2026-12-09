@@ -349,6 +349,15 @@ jobs:
           src="source/$PROJECT/app/src/main/java/app/remix/player"
           kotlinc "$src/AudioSourceCheck.kt" patches/qa-listening/AudioSourceCheckTest.kt -include-runtime -d "$RUNNER_TEMP/audio-source.jar"
           java -jar "$RUNNER_TEMP/audio-source.jar"
+      - name: Device feedback cancellation, web fallback and review regression
+        run: |
+          src="source/$PROJECT/app/src/main/java/app/remix/player"
+          python3 patches/qa-device-feedback/test_ui_contract.py "source/$PROJECT"
+          python3 patches/qa-device-feedback/native_abort_test.py "source/$PROJECT"
+          kotlinc "$src/WorkGate.kt" patches/qa-device-feedback/WorkCancellationTest.kt -include-runtime -d "$RUNNER_TEMP/work-cancel.jar"
+          java -jar "$RUNNER_TEMP/work-cancel.jar"
+          kotlinc "$src/FragmentWebPolicy.kt" patches/qa-device-feedback/FragmentWebPolicyTest.kt -include-runtime -d "$RUNNER_TEMP/web-fallback.jar"
+          java -jar "$RUNNER_TEMP/web-fallback.jar"
       - name: Whisper boundary word timing regression
         run: bash patches/run-whisper-window.sh "source/$PROJECT"
       - name: Measured offline transition energy regression
