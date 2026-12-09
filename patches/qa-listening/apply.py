@@ -108,3 +108,7 @@ for script in ('fix-fragment-draft.py','fix-fragment-queue.py'):
 
 # Renew read permission for selected existing files; report unreadable audio without altering sources.
 subprocess.run([sys.executable,str(base/'fix-source-access.py'),str(root)],check=True)
+
+# Device feedback: interrupt native inference, keep search and translation review safe.
+for script in ('apply.py','fix-search.py'):
+    subprocess.run([sys.executable,str(base.parent/'qa-device-feedback'/script),str(root)],check=True)
