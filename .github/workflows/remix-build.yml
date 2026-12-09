@@ -361,6 +361,8 @@ jobs:
           python3 patches/qa-mobile-media/test.py "source/$PROJECT"
           kotlinc "$src/MediaFeedbackPolicy.kt" patches/qa-mobile-media/MediaFeedbackPolicyTest.kt -include-runtime -d "$RUNNER_TEMP/mobile-media.jar"
           java -jar "$RUNNER_TEMP/mobile-media.jar"
+      - name: Runtime repair regression (stalled HTTP, disk transcript, repeated translation)
+        run: bash patches/qa-runtime-repair/run.sh "source/$PROJECT"
       - name: Whisper boundary word timing regression
         run: bash patches/run-whisper-window.sh "source/$PROJECT"
       - name: Measured offline transition energy regression
