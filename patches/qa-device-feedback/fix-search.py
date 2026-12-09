@@ -55,8 +55,21 @@ edit(p,'            if(WhisperModelSpec.fit(best,fresh.availMem,fresh.lowMemory,
             if(latest.useInstalled){ready(t);return@download}
             if(latest.replacement!=best){prepareSubtitleModel(t,revision,before,ready);return@download}
             if(WhisperModelSpec.fit(best,fresh.availMem,fresh.lowMemory,filesDir.usableSpace,null)!=WhisperModelSpec.Fit.READY){''')
-p=root/'app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt'
-edit(p,'    @Test fun lyricFragmentSearchReadsOnlyWebResults(){','''    @Test fun alternateFragmentSearchRejectsAdsAndUnsafeRedirects(){
+# The acceptance suite is copied by CI after this generator. Own a separate test
+# file so it is available in all jobs, without being overwritten by that copy.
+p=root/'app/src/androidTest/java/app/remix/player/DeviceFeedbackWebAcceptanceTest.kt'
+p.parent.mkdir(parents=True,exist_ok=True)
+assert not p.exists(),str(p)
+p.write_text('''package app.remix.player
+
+import org.junit.Test
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import androidx.test.ext.junit.runners.AndroidJUnit4
+
+@RunWith(AndroidJUnit4::class)
+class DeviceFeedbackWebAcceptanceTest {
+    @Test fun alternateFragmentSearchRejectsAdsAndUnsafeRedirects(){
         val html="""<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Flyrics">Lyrics</a></div>
             <div class="result result--ad"><a class="result__a" href="https://example.org/ad">Ad</a></div>
             <div class="result"><a class="result__a" href="https://duckduckgo.com/l/?uddg=file%3A%2F%2Fprivate">Bad</a></div>"""
@@ -64,5 +77,5 @@ edit(p,'    @Test fun lyricFragmentSearchReadsOnlyWebResults(){','''    @Test fu
         assertEquals(listOf("Lyrics"),hits.map{it.title});assertEquals("https://example.org/lyrics",hits.single().url)
         assertTrue(runCatching{FragmentSearch.parseDuck(org.jsoup.Jsoup.parse("<form id='challenge-form'></form>"))}.isFailure)
     }
-    @Test fun lyricFragmentSearchReadsOnlyWebResults(){''')
+}\n''')
 print('PASS: alternate web search, model dialog freshness and wave retention')
