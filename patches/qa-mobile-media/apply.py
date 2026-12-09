@@ -165,4 +165,7 @@ edit(p,'    internal fun transcribeProfile(','''    fun transcribeFast(c:Context
     internal fun transcribeProfile(''')
 edit(p,'weights:File,status:(String)->Unit):String{','weights:File,status:(String)->Unit,fast:Boolean=false):String{')
 edit(p,'val beam=profile?.beam?:spec.beamSize(memory.availMem,memory.lowMemory,language);','val beam=profile?.beam?:if(fast)1 else spec.beamSize(memory.availMem,memory.lowMemory,language);')
+# Kotlin trailing lambdas bind to the last argument; fast now follows status.
+edit(p,'transcribeFile(c,uri,null,language,null,weights){status("Оригинал · "+it)}','transcribeFile(c,uri,null,language,null,weights,status={status("Оригинал · "+it)})')
+edit(p,'transcribeFile(c,uri,stem,language,null,weights){status("Вокал · "+it)}','transcribeFile(c,uri,stem,language,null,weights,status={status("Вокал · "+it)})')
 print('PASS: auto language, separate model download, portable JNI, artwork hiding and opt-in quick sync')
