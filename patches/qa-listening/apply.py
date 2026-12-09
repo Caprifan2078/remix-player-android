@@ -119,3 +119,6 @@ subprocess.run([sys.executable,str(mobile/'apply.py'),str(root)],check=True)
 target=root/'app/src/androidTest/java/app/remix/player/MobileMediaAcceptanceTest.kt'
 target.parent.mkdir(parents=True,exist_ok=True)
 shutil.copyfile(mobile/'MobileMediaAcceptanceTest.kt',target)
+
+# Runtime repair from the exact accepted generated source and reproduced failures.
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'apply.py'),str(root)],check=True)
