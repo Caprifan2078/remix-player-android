@@ -337,6 +337,8 @@ jobs:
         run: python3 patches/qa-listening/design/check-design.py "source/$PROJECT"
       - name: Translation continuity, bounded rows and archive regression
         run: bash patches/qa-translation-continuity/run-translation-tests.sh "source/$PROJECT"
+      - name: Lint retry policy regression
+        run: python3 patches/qa-runtime-repair/test-lint-retry.py
       - name: Fragment recognition draft and bounded network queue regression
         run: |
           python3 patches/qa-listening/test-fragment-draft.py "source/$PROJECT"
@@ -941,7 +943,7 @@ jobs:
           "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
-      - run: gradle --no-daemon :app:lintDebug --stacktrace
+      - run: bash "$GITHUB_WORKSPACE/patches/qa-runtime-repair/run-lint-with-retry.sh"
         working-directory: source/RemixPlayer_v0.66
       - name: Print lint issue details
         if: always()
