@@ -84,6 +84,21 @@ edit(p,'    private val lastTranscript=TranscriptReuse()','    private fun trans
 edit(p,'val cacheKey=if(profile==null&&tmp!=null&&weights==model(c)){','val cache=transcriptCache(c);val cacheKey=if(profile==null&&weights==model(c)){')
 edit(p,'TranscriptReuse.Key(it,spec.sha,language,beam,false)','TranscriptReuse.Key(it,spec.sha,language,beam,stem!=null)')
 edit(p,'lastTranscript.get(key)','cache.get(key)');edit(p,'lastTranscript.put(cacheKey,it)','cache.put(cacheKey,it)')
+# Reuse the already downloaded model only after checking its full content hash.
+edit(p,'''        checkMemory(c,spec)
+        require(c.filesDir.usableSpace>spec.size+32L*1024*1024){"Недостаточно места для временной модели"}
+        val tmp=File(c.filesDir,"whisper-quality-"+java.util.UUID.randomUUID()+".bin")''','''        checkMemory(c,spec)
+        val staged=stagedModel(c,spec)
+        if(isStaged(c,spec)){
+            status("Проверка скачанной модели "+spec.id)
+            if(VerifiedDownload.matches(staged,spec.sha)){
+                check(!Thread.currentThread().isInterrupted)
+                return work(staged)
+            }
+        }
+        require(c.filesDir.usableSpace>spec.size+32L*1024*1024){"Недостаточно места для временной модели"}
+        val tmp=File(c.filesDir,"whisper-quality-"+java.util.UUID.randomUUID()+".bin")''')
+
 # Route every subtitle setup through the staged file; never download an already staged model.
 p=src/'MainActivity.kt'
 edit(p,'        val best=choice.replacement\n        val actions=mutableListOf<Pair<String,()->Unit>>()','''        val staged=WhisperModelSpec.models.filter{it.id!=active?.id&&!it.weakRussian&&WhisperLocal.isStaged(this,it)}
