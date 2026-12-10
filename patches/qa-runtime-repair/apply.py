@@ -99,6 +99,20 @@ edit(p,'''        checkMemory(c,spec)
         require(c.filesDir.usableSpace>spec.size+32L*1024*1024){"Недостаточно места для временной модели"}
         val tmp=File(c.filesDir,"whisper-quality-"+java.util.UUID.randomUUID()+".bin")''')
 
+# Staged comparison models still require RAM, but no second model download.
+p=src/'WhisperModelSpec.kt'
+edit(p,'fun musicOptions(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long):List<Model> {','fun musicOptions(current:Model,availableRam:Long,lowMemory:Boolean,freeStorage:Long,stagedIds:Set<String> = emptySet()):List<Model> {')
+edit(p,'.filter{it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,null)==Fit.READY}', '.filter{it.id!=current.id&&fit(it,availableRam,lowMemory,freeStorage,if(it.id in stagedIds)it.id else null)==Fit.READY}')
+p=src/'MainActivity.kt'
+edit(p,'        val options=WhisperModelSpec.musicOptions(currentModel,info.availMem,info.lowMemory,filesDir.usableSpace)','''        fun comparisonOptions(mem:android.app.ActivityManager.MemoryInfo):List<WhisperModelSpec.Model>{
+            val staged=WhisperModelSpec.models.filter{WhisperLocal.isStaged(this,it)}.map{it.id}.toSet()
+            return WhisperModelSpec.musicOptions(currentModel,mem.availMem,mem.lowMemory,filesDir.usableSpace,staged)
+        }
+        val options=comparisonOptions(info)''')
+edit(p,'spec !in WhisperModelSpec.musicOptions(currentModel,fresh.availMem,fresh.lowMemory,filesDir.usableSpace)','spec !in comparisonOptions(fresh)')
+edit(p,'inputs.add("Выделенный вокал · скачать и распознать" to {run(stem)})','inputs.add("Выделенный вокал · распознать" to {run(stem)})')
+edit(p,'inputs.add("Оригинальный микс · скачать и распознать" to {run(null)})','inputs.add("Оригинальный микс · распознать" to {run(null)})')
+edit(p,'"\\nВременная загрузка: "+(spec.size/1000000)+" МБ. Текущая "','"\\n"+(if(WhisperLocal.isStaged(this,spec))"Скачанная модель будет проверена; при ошибке потребуется повторное скачивание." else "Временная загрузка: "+(spec.size/1000000)+" МБ.")+" Текущая "')
 # Route every subtitle setup through the staged file; never download an already staged model.
 p=src/'MainActivity.kt'
 edit(p,'        val best=choice.replacement\n        val actions=mutableListOf<Pair<String,()->Unit>>()','''        val staged=WhisperModelSpec.models.filter{it.id!=active?.id&&!it.weakRussian&&WhisperLocal.isStaged(this,it)}
