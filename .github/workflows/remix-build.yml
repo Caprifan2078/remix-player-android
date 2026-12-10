@@ -375,6 +375,7 @@ jobs:
           python3 patches/qa-runtime-repair/test-catalogue-scan.py "source/$PROJECT"
           python3 patches/qa-runtime-repair/test-lyrics-quick-actions.py "source/$PROJECT"
           python3 patches/qa-runtime-repair/test-auto-playing-lyrics.py "source/$PROJECT"
+          python3 patches/qa-runtime-repair/test-quality-reuse.py "source/$PROJECT"
           kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/CatalogueLookupMemo.kt" patches/qa-runtime-repair/CatalogueLookupMemoTest.kt -include-runtime -d "$RUNNER_TEMP/catalogue-memo.jar"
           java -jar "$RUNNER_TEMP/catalogue-memo.jar"
       - name: Lyrics discovery and equivalent-timing regression
