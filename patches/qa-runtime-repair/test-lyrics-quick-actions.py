@@ -11,4 +11,8 @@ assert 'Быстрая синхронизация · один проход"){aut
 assert 'Обычная синхронизация · может быть дольше"){autoSyncKnownLyrics(t)}' in text
 fast=text.split('private fun runAutoSyncKnownLyrics(',1)[1].split('private fun ',1)[0]
 assert 'WhisperLocal.transcribeFast' in fast and 'if(!fast&&stem!=null)' in fast
+test=(Path(sys.argv[1])/'app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt').read_text()
+section=test.split('@Test fun plainLyricsExposeOneTapAutomaticSync()',1)[1].split('    @Test ',1)[0]
+assert 'button("Быстрая синхронизация · один проход")' in section
+assert 'button("Обычная синхронизация · может быть дольше")' in section
 print('PASS: fast and full sync remain selectable; catalogue fallback offers in-app and browser search')
