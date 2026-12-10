@@ -337,6 +337,8 @@ jobs:
         run: python3 patches/qa-listening/design/check-design.py "source/$PROJECT"
       - name: Translation continuity, bounded rows and archive regression
         run: bash patches/qa-translation-continuity/run-translation-tests.sh "source/$PROJECT"
+      - name: Lint retry policy regression
+        run: python3 patches/qa-runtime-repair/test-lint-retry.py
       - name: Fragment recognition draft and bounded network queue regression
         run: |
           python3 patches/qa-listening/test-fragment-draft.py "source/$PROJECT"
@@ -363,6 +365,18 @@ jobs:
           java -jar "$RUNNER_TEMP/mobile-media.jar"
       - name: Runtime repair regression (stalled HTTP, disk transcript, repeated translation)
         run: bash patches/qa-runtime-repair/run.sh "source/$PROJECT"
+      - name: Preserve user-selected export documents on failure
+        run: |
+          python3 patches/qa-runtime-repair/test-export-dest.py "source/$PROJECT"
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/ExportTargetGuard.kt" patches/qa-runtime-repair/ExportTargetGuardTest.kt -include-runtime -d "$RUNNER_TEMP/export-target.jar"
+          java -jar "$RUNNER_TEMP/export-target.jar"
+      - name: Avoid repeated catalogue requests for identical tracks
+        run: |
+          python3 patches/qa-runtime-repair/test-catalogue-scan.py "source/$PROJECT"
+          python3 patches/qa-runtime-repair/test-lyrics-quick-actions.py "source/$PROJECT"
+          python3 patches/qa-runtime-repair/test-auto-playing-lyrics.py "source/$PROJECT"
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/CatalogueLookupMemo.kt" patches/qa-runtime-repair/CatalogueLookupMemoTest.kt -include-runtime -d "$RUNNER_TEMP/catalogue-memo.jar"
+          java -jar "$RUNNER_TEMP/catalogue-memo.jar"
       - name: Whisper boundary word timing regression
         run: bash patches/run-whisper-window.sh "source/$PROJECT"
       - name: Measured offline transition energy regression
@@ -930,7 +944,7 @@ jobs:
           "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
-      - run: gradle --no-daemon :app:lintDebug --stacktrace
+      - run: bash "$GITHUB_WORKSPACE/patches/qa-runtime-repair/run-lint-with-retry.sh"
         working-directory: source/RemixPlayer_v0.66
       - name: Print lint issue details
         if: always()

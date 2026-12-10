@@ -122,3 +122,10 @@ shutil.copyfile(mobile/'MobileMediaAcceptanceTest.kt',target)
 
 # Runtime repair from the exact accepted generated source and reproduced failures.
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'apply.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'protect-export-dest.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'guard-export-target.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'cache-catalogue-scan.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'retain-scan-progress.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'lyrics-quick-actions.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'translation-context-markers.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'auto-playing-lyrics.py'),str(root)],check=True)

@@ -1,0 +1,14 @@
+from pathlib import Path
+import sys
+
+text=(Path(sys.argv[1])/'app/src/main/java/app/remix/player/MainActivity.kt').read_text()
+scan=text.split('    private fun scanLibraryLyrics(){',1)[1].split('    private fun reviewCatalogueScan(',1)[0]
+work=text.split('    private fun <T> stemWork(',1)[1].split('    private val picker=',1)[0]
+assert 'val memo=CatalogueLookupMemo<LyricsLookup.AutomaticResult>({!it.incomplete}' in scan
+assert 'memo.getOrLoad(t.title,t.artist,seconds)' in scan
+assert 'LibraryLyricsPlan.propose(t,duration,found.suggestions' in scan
+assert 'if(!reported&&rows.isNotEmpty())reviewCatalogueScan(CatalogueScan(rows.toList()' in scan
+assert 'report->reported=true;reviewCatalogueScan(report)' in scan
+assert 'workGate.finish(ticket)' in work and 'render();finished()' in work
+assert 'live.lyrics=' not in scan and 'saveLibrary(' not in scan
+print('PASS: bounded reuse, independent proposal and partial review without auto-saving')
