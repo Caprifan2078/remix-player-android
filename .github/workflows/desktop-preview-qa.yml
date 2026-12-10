@@ -28,6 +28,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check ui/app.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/polling.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and start Windows application
         run: |
           go build -o remix-ci.exe .
