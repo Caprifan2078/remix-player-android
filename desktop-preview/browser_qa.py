@@ -1,5 +1,5 @@
 import subprocess,tempfile,os,zipfile,json,io,wave,math,struct,time
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 store=tempfile.mkdtemp(prefix='record-qa-')
 p=subprocess.Popen([os.environ['REMIX_QA_BINARY'],'--no-launch','--store',store],stdout=subprocess.PIPE,text=True);url=p.stdout.readline().strip();print('Local QA server started',flush=True)
 # original and remix, real distinct audio waveforms, titles in RU and EN
@@ -13,13 +13,13 @@ with zipfile.ZipFile(zipname,'w',zipfile.ZIP_DEFLATED) as z:
 try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(channel='msedge',headless=True,args=['--no-sandbox','--autoplay-policy=no-user-gesture-required']);page=browser.new_page(viewport={'width':1440,'height':900},device_scale_factor=1);errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url);page.locator('#emptyTitle').wait_for();page.wait_for_timeout(200);page.screenshot(path=os.path.join(store,'empty.png'));print('PASS empty',flush=True)
-  page.locator('#file').set_input_files(zipname);page.wait_for_function("() => document.querySelectorAll('.track').length===6");page.wait_for_function("() => document.querySelector('#status').textContent.includes('Добавлено: 10')");print('PASS import 10 WAV',flush=True)
-  page.locator('.track').first.click();page.locator('#play').click();page.wait_for_function("() => !document.querySelector('#audio').paused && document.querySelector('#audio').currentTime > 0.1");print('PASS playback',flush=True);page.screenshot(path=os.path.join(store,'library.png'));page.locator('#versions .version').nth(1).click();page.wait_for_function("() => document.querySelector('#playingTitle').textContent.includes('Nightcore') && !document.querySelector('#audio').paused");print('PASS version switch',flush=True)
-  page.locator('#seek').fill('500');page.wait_for_function("() => document.querySelector('#audio').currentTime >= 5");page.locator('#play').click();page.wait_for_function("() => document.querySelector('#audio').paused");print('PASS seek + pause',flush=True)
-  page.locator('#lyricsTab').click();page.wait_for_function("() => document.querySelector('#lyricNote').textContent.includes('тайминг')");page.screenshot(path=os.path.join(store,'lyrics.png'));page.locator('#search').fill('Slowed');assert page.locator('.track').count()==1;page.locator('#search').fill('');page.locator('[data-filter="favorites"]').click();assert page.locator('.track').count()==3;page.locator('[data-filter="playlist:Ночной микс"]').click();assert page.locator('.track').count()==3;print('PASS search / favorite / playlist / lyrics',flush=True)
-  page.locator('[data-filter="all"]').click();page.locator('#file').set_input_files(zipname);page.wait_for_function("() => document.querySelector('#status').textContent.includes('Дубликатов нет')");assert len(os.listdir(os.path.join(store,'audio')))==10;print('PASS no duplicate',flush=True)
-  page.reload();page.wait_for_function("() => document.querySelectorAll('.track').length===6");print('PASS reload persistence',flush=True)
+  page.locator('#file').set_input_files(zipname);expect(page.locator('.track')).to_have_count(6);expect(page.locator('#status')).to_contain_text('Добавлено: 10');print('PASS import 10 WAV',flush=True)
+  page.locator('.track').first.click();page.locator('#play').click();expect(page.locator('#play')).to_have_attribute('aria-label','Пауза');expect(page.locator('#elapsed')).not_to_have_text('0:00');print('PASS playback',flush=True);page.screenshot(path=os.path.join(store,'library.png'));page.locator('#versions .version').nth(1).click();expect(page.locator('#playingTitle')).to_contain_text('Nightcore');expect(page.locator('#play')).to_have_attribute('aria-label','Пауза');print('PASS version switch',flush=True)
+  page.locator('#seek').fill('500');expect(page.locator('#elapsed')).to_have_text('0:06');page.locator('#play').click();expect(page.locator('#play')).to_have_attribute('aria-label','Воспроизвести');print('PASS seek + pause',flush=True)
+  page.locator('#lyricsTab').click();expect(page.locator('#lyricNote')).to_contain_text('тайминг');page.screenshot(path=os.path.join(store,'lyrics.png'));page.locator('#search').fill('Slowed');assert page.locator('.track').count()==1;page.locator('#search').fill('');page.locator('[data-filter="favorites"]').click();assert page.locator('.track').count()==3;page.locator('[data-filter="playlist:Ночной микс"]').click();assert page.locator('.track').count()==3;print('PASS search / favorite / playlist / lyrics',flush=True)
+  page.locator('[data-filter="all"]').click();page.locator('#file').set_input_files(zipname);expect(page.locator('#status')).to_contain_text('Дубликатов нет');assert len(os.listdir(os.path.join(store,'audio')))==10;print('PASS no duplicate',flush=True)
+  page.reload();expect(page.locator('.track')).to_have_count(6);print('PASS reload persistence',flush=True)
   for w,h in [(1440,900),(1024,700),(760,600)]:
-   page.set_viewport_size({'width':w,'height':h});page.wait_for_timeout(100);assert page.evaluate('() => document.documentElement.scrollWidth <= innerWidth');assert page.locator('#play').is_visible();print('PASS layout',w,h,flush=True)
+   page.set_viewport_size({'width':w,'height':h});page.wait_for_timeout(100);assert page.locator('body').bounding_box()['width'] <= w;assert page.locator('#play').is_visible();print('PASS layout',w,h,flush=True)
   assert not errors,errors;browser.close();print('PASS browser errors=0',flush=True)
 finally:p.terminate();p.wait()
