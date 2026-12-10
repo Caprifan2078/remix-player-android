@@ -2,6 +2,10 @@ from pathlib import Path
 import subprocess, sys, tempfile
 src=Path(sys.argv[1])/'app/src/main/java/app/remix/player'
 s=(src/'WhisperLocal.kt').read_text()
+ui=(src/'MainActivity.kt').read_text()
+assert 'val options=comparisonOptions(info)' in ui
+assert 'spec !in comparisonOptions(fresh)' in ui
+assert 'WhisperLocal.isStaged(this,it)' in ui
 method=s[s.index('    private fun <T> withQualityWeights'):s.index('    private fun whisperWorkerCount')]
 prefix='''import java.io.File
 class Context(val filesDir:File)
