@@ -368,6 +368,11 @@ jobs:
           python3 patches/qa-runtime-repair/test-export-dest.py "source/$PROJECT"
           kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/ExportTargetGuard.kt" patches/qa-runtime-repair/ExportTargetGuardTest.kt -include-runtime -d "$RUNNER_TEMP/export-target.jar"
           java -jar "$RUNNER_TEMP/export-target.jar"
+      - name: Avoid repeated catalogue requests for identical tracks
+        run: |
+          python3 patches/qa-runtime-repair/test-catalogue-scan.py "source/$PROJECT"
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/CatalogueLookupMemo.kt" patches/qa-runtime-repair/CatalogueLookupMemoTest.kt -include-runtime -d "$RUNNER_TEMP/catalogue-memo.jar"
+          java -jar "$RUNNER_TEMP/catalogue-memo.jar"
       - name: Whisper boundary word timing regression
         run: bash patches/run-whisper-window.sh "source/$PROJECT"
       - name: Measured offline transition energy regression
