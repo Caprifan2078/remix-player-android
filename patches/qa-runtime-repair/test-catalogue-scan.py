@@ -9,7 +9,9 @@ assert 'memo.getOrLoad(t.title,t.artist,seconds)' in scan
 assert 'LibraryLyricsPlan.propose(t,duration,found.suggestions' in scan
 assert 'if(!reported)reviewCatalogueScan(CatalogueScan(rows.toList()' in scan
 assert 'for((i,t) in snapshots.withIndex().drop(rows.size))' in scan
-assert 'continueCatalogueScan(pending,report.rows)' in text
+assert 'continueCatalogueScan(pending,completed)' in text
+assert 'report.rows.dropLast(1)' in text
+assert 'rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null' in scan
 assert 'LibraryLyricsPlan.canApply(r,catalogueSnapshot(live))' in text
 assert 'report->reported=true;reviewCatalogueScan(report)' in scan
 assert 'workGate.finish(ticket)' in work and 'render();finished()' in work
