@@ -7,7 +7,10 @@ work=text.split('    private fun <T> stemWork(',1)[1].split('    private val pic
 assert 'val memo=CatalogueLookupMemo<LyricsLookup.AutomaticResult>({!it.incomplete}' in scan
 assert 'memo.getOrLoad(t.title,t.artist,seconds)' in scan
 assert 'LibraryLyricsPlan.propose(t,duration,found.suggestions' in scan
-assert 'if(!reported&&rows.isNotEmpty())reviewCatalogueScan(CatalogueScan(rows.toList()' in scan
+assert 'if(!reported)reviewCatalogueScan(CatalogueScan(rows.toList()' in scan
+assert 'for((i,t) in snapshots.withIndex().drop(rows.size))' in scan
+assert 'continueCatalogueScan(pending,report.rows)' in text
+assert 'LibraryLyricsPlan.canApply(r,catalogueSnapshot(live))' in text
 assert 'report->reported=true;reviewCatalogueScan(report)' in scan
 assert 'workGate.finish(ticket)' in work and 'render();finished()' in work
 assert 'live.lyrics=' not in scan and 'saveLibrary(' not in scan

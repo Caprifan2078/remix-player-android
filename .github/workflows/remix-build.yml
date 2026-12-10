@@ -373,6 +373,7 @@ jobs:
       - name: Avoid repeated catalogue requests for identical tracks
         run: |
           python3 patches/qa-runtime-repair/test-catalogue-scan.py "source/$PROJECT"
+          python3 patches/qa-runtime-repair/test-catalogue-resume.py "source/$PROJECT"
           python3 patches/qa-runtime-repair/test-lyrics-quick-actions.py "source/$PROJECT"
           python3 patches/qa-runtime-repair/test-auto-playing-lyrics.py "source/$PROJECT"
           python3 patches/qa-runtime-repair/test-quality-reuse.py "source/$PROJECT"
