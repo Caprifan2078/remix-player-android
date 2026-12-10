@@ -10,6 +10,10 @@ fun main(){
         check(results.size<=6&&results.size==results.distinct().size)
         check(LyricsMatch.choose(q,180,listOf(LyricsMatch.Candidate("Neon","Artist",180,true)))==null){"Original timing was attached to $title"}
     }
+    val combined=LyricsMatch.query("Tatu - Nas ne dogonyat (Hardstyle Remix)","unknown artist")
+    check(combined.artist=="Tatu"&&combined.title=="Nas ne dogonyat (Hardstyle Remix)"){combined}
+    check(paths(combined).any{it.contains("track_name=нас не догонят")&&it.contains("artist_name=Тату")}){paths(combined)}
+    check(LyricsMatch.choose(combined,200,listOf(LyricsMatch.Candidate("Нас не догонят","Тату",200,true)))==null)
     val punct=LyricsMatch.Query("Falling ✦ Stars","The • Artist")
     check(paths(punct).any{it=="search?track_name=Falling Stars&artist_name=The Artist"})
     val noisy=LyricsMatch.Query("~~~Falling, .. Stars~~~ (Jumpstyle)","The, ~~ Artist")
