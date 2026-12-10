@@ -15,7 +15,7 @@ object LyricsLookup {
         val c=URL("https://lrclib.net/api/"+path).openConnection() as HttpURLConnection
         try{
             c.connectTimeout=budget.remaining();c.readTimeout=budget.remaining();c.instanceFollowRedirects=false
-            c.setRequestProperty("User-Agent","RemixPlayer/0.66 (Android lyrics lookup)");c.setRequestProperty("Accept","application/json")
+            c.setRequestProperty("User-Agent","RemixPlayer/0.66 (https://github.com/Caprifan2078/remix-player-android)");c.setRequestProperty("Accept","application/json")
             val code=c.responseCode;budget.remaining();if(code==404||exact&&code==400)return null;if(code!=200)throw LyricRequestPlan.HttpFailure(code)
             return c.inputStream.use{input->val out=java.io.ByteArrayOutputStream();val b=ByteArray(8192);var total=0;while(true){c.readTimeout=budget.remaining();val n=input.read(b);if(n<0)break;total+=n;if(total>2*1024*1024)throw IOException("Ответ слишком большой");out.write(b,0,n)};out.toString("UTF-8")}
         }finally{c.disconnect()}

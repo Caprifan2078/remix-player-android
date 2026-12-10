@@ -183,7 +183,7 @@ internal object LyricsMatch {
         // Reserve one bounded request for the original's bilingual identity, not
         // merely an artist alias attached to the remix filename.
         val bilingualOriginal=variants(original).asReversed().map(::structured).firstOrNull{it !in primary}
-        if(!manual)return (primary.take(3)+punctuationPath+primary.drop(3).take(1)+titleOnly+listOfNotNull(bilingualOriginal)+primary.drop(4)+alternate).distinct().take(6)
+        if(!manual)return (primary.take(1)+punctuationPath+primary.drop(1).take(3)+titleOnly+listOfNotNull(bilingualOriginal)+primary.drop(4)+alternate).distinct().take(6)
         val corrected=layoutVariants(original.title).firstOrNull{key(it)!=key(original.title)}
         val correctedArtist=layoutVariants(original.artist).firstOrNull{key(it)!=key(original.artist)}
         val layout=if(corrected.isNullOrBlank())emptyList() else {
@@ -192,7 +192,7 @@ internal object LyricsMatch {
             listOf(structured(sameArtist),generic(both))
         }
         // Keep at least one transliteration/artist-alias fallback when available.
-        return (primary.take(3)+punctuationPath+primary.drop(3).take(1)+titleOnly+layout+primary.drop(4)+alternate).distinct().take(6)
+        return (primary.take(1)+punctuationPath+primary.drop(1).take(3)+titleOnly+layout+primary.drop(4)+alternate).distinct().take(6)
     }
     /** Ratio is proposed only after a human identifies the same full song. */
     fun confirmedRatio(originalSeconds:Long,versionMs:Long):Double?{
