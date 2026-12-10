@@ -1083,7 +1083,10 @@ class MixerLyricsUiAcceptanceTest {
     @Test fun plainLyricsExposeOneTapAutomaticSync(){
         fixture(plainLyrics=true){p->
             click("Текст")
-            await("Automatic synchronization must be offered directly for plain lyrics"){button("Синхронизировать автоматически")!=null}
+            await("Fast and regular synchronization must be offered directly for plain lyrics"){
+                button("Быстрая синхронизация · один проход")!=null &&
+                    button("Обычная синхронизация · может быть дольше")!=null
+            }
             main{
                 assertFalse("Opening lyrics should not start playback",p.playWhenReady)
                 assertTrue("Plain reference text must remain visible",texts().any{it.isShown&&it.text.toString().contains("Первое второе третье")})
