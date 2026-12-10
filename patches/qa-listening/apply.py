@@ -108,3 +108,17 @@ for script in ('fix-fragment-draft.py','fix-fragment-queue.py'):
 
 # Renew read permission for selected existing files; report unreadable audio without altering sources.
 subprocess.run([sys.executable,str(base/'fix-source-access.py'),str(root)],check=True)
+
+# Device feedback: interrupt native inference, keep search and translation review safe.
+for script in ('apply.py','fix-search.py'):
+    subprocess.run([sys.executable,str(base.parent/'qa-device-feedback'/script),str(root)],check=True)
+
+# Mobile feedback: auto language, separate model downloads, quick sync and exact artwork hiding.
+mobile=base.parent/'qa-mobile-media'
+subprocess.run([sys.executable,str(mobile/'apply.py'),str(root)],check=True)
+target=root/'app/src/androidTest/java/app/remix/player/MobileMediaAcceptanceTest.kt'
+target.parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(mobile/'MobileMediaAcceptanceTest.kt',target)
+
+# Runtime repair from the exact accepted generated source and reproduced failures.
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'apply.py'),str(root)],check=True)

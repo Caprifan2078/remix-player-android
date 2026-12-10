@@ -56,5 +56,12 @@ fun main(){
         show(.9f)
         println("PASS: six stale preview order/outcome combinations; unchanged partial and fresh recovery controls")
         println("PASS: same URI replacement, validated disk reuse, missing metadata, 64 idle ticks, cancel/reopen, queued work and worker-only metadata")
+        // AI work permits only cached waveforms; defer cache misses until idle.
+        val previous=WaveReader.reads
+        a.close();a.busy(true);a.open();a.drain();check(a.peaks()?.firstOrNull()==.9f&&WaveReader.reads==previous)
+        a.song("content://test/other");a.drain();check(a.peaks()==null&&WaveReader.reads==previous)
+        repeat(64){a.tick();a.drain()};check(WaveReader.reads==previous)
+        a.busy(false);a.drain();check(a.peaks()?.firstOrNull()==.9f&&WaveReader.reads==previous+1)
+        println("PASS: busy cache hit, miss, idle ticks, deferred decode")
     }finally{dir.deleteRecursively()}
 }

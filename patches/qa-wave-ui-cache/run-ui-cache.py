@@ -12,8 +12,8 @@ header='''package app.remix.player
 import android.content.Context
 import android.net.Uri
 class ActualWaveUi(val applicationContext:Context){
-    private var screen="Плеер";private var uiStarted=true;private val isDestroyed=false;private val stemBusy=false
-    private val track=Track("content://test/song");private fun current()=track
+    private var screen="Плеер";private var uiStarted=true;private val isDestroyed=false;private var stemBusy=false
+    private var track=Track("content://test/song");private fun current()=track
     private val controller=Controller(MediaItem(track.uri))
     private lateinit var seek:WaveSeekBar
     init{seek=WaveSeekBar()}
@@ -25,6 +25,8 @@ class ActualWaveUi(val applicationContext:Context){
     private var waveRetryUri:String?=null
     private var waveFailures=0
     private var waveRetryAt=0L
+    private var waveReadingCacheOnly=false
+    private var waveDeferredUri:String?=null
     private fun updateTransportLayout(){}
     private val uiTasks=java.util.ArrayDeque<()->Unit>()
     private fun runOnUiThread(task:()->Unit){uiTasks.add(task)}
@@ -35,6 +37,8 @@ class ActualWaveUi(val applicationContext:Context){
     fun tick(){syncWave()}
     fun peaks()=seek.peaks
     fun isWorker()=waveIo.worker
+    fun busy(value:Boolean){stemBusy=value;syncWave()}
+    fun song(uri:String){track=Track(uri);controller.currentMediaItem=MediaItem(uri);syncWave()}
 '''
 # Existing Uri fixture has only a constructor. Add the same parse entry point used by Activity.
 with tempfile.TemporaryDirectory() as td:
