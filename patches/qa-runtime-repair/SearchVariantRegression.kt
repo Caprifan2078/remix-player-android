@@ -1,0 +1,18 @@
+package app.remix.player
+
+fun main(){
+    val titles=listOf("Neon (Jumpstyle)","Neon [jump style]", "Neon | jumpstyle", "Neon ✦ (Jumpstyle + Reverb)", "Neon - Jumpstyle Remix", "Neon (Slowed + Reverb)", "Neon (Sped Up)", "Neon [Hardstyle Remix]", "Neon [Remix]", "Neon | Reverb")
+    fun paths(q:LyricsMatch.Query)=LyricsMatch.discoveryPaths(q,true).map{java.net.URLDecoder.decode(it,"UTF-8")}
+    for(title in titles){
+        val q=LyricsMatch.Query(title,"Artist")
+        val results=paths(q)
+        check(results.any{it=="search?track_name=Neon&artist_name=Artist"}){"$title -> $results"}
+        check(results.size<=6&&results.size==results.distinct().size)
+        check(LyricsMatch.choose(q,180,listOf(LyricsMatch.Candidate("Neon","Artist",180,true)))==null){"Original timing was attached to $title"}
+    }
+    val punct=LyricsMatch.Query("Falling ✦ Stars","The • Artist")
+    check(paths(punct).any{it=="search?track_name=Falling Stars&artist_name=The Artist"})
+    val live=LyricsMatch.Query("Neon (Live)","Artist")
+    check(LyricsMatch.originalQuery(live).title=="Neon (Live)")
+    println("PASS jumpstyle and decorative discovery; bounded requests and strict version identity")
+}

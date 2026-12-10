@@ -78,10 +78,10 @@ internal object LibraryLyricsPlan {
         val q=LyricsMatch.query(t.title,t.artist)
         if(q.artist.isBlank()||q.title.isBlank())return result(Status.REVIEW)
         val matches=rows.map{LyricsMatch.Candidate(it.title,it.artist,it.seconds,it.timed!=null)}
-        val index=LyricsMatch.choose(q,kotlin.math.round(duration/1000.0).toLong(),matches)
+        val index=LyricsMatch.chooseEquivalentTimed(q,kotlin.math.round(duration/1000.0).toLong(),matches,rows.map{it.timed})
         // An unknown remix cannot inherit an original timeline merely because both have the same title.
         // Known locally derived tempo variants may still be reviewed individually.
-        val exact=if(index!=null&&t.id==t.group&&t.ratio==null&&LyricsMatch.manualStop(q,kotlin.math.round(duration/1000.0).toLong(),matches))rows[index]else null
+        val exact=if(index!=null&&t.id==t.group&&t.ratio==null)rows[index]else null
         val timed=exact?.takeIf{it.seconds in 5..86400&&kotlin.math.abs(it.seconds*1000-duration)<=1000}?.let{candidate->
             checked(candidate.timed,duration)?.takeIf{raw->candidate.plain.isNullOrBlank()||normalized(LyricDocument.plain(raw))==normalized(candidate.plain)}
         }

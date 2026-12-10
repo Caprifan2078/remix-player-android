@@ -129,3 +129,4 @@ subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'retain-scan-
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'lyrics-quick-actions.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'translation-context-markers.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'auto-playing-lyrics.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'catalogue-identical-timings.py'),str(root)],check=True)

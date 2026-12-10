@@ -1,0 +1,12 @@
+from pathlib import Path
+import sys
+
+src=Path(sys.argv[1])/'app/src/main/java/app/remix/player'
+lookup=(src/'LyricsLookup.kt').read_text()
+bulk=(src/'LibraryLyricsPlan.kt').read_text()
+assert 'LyricsMatch.chooseEquivalentTimed(q,seconds,candidates(rows),rows.map{it.synced})' in lookup
+assert 'exact(q,durationSeconds,rows)!=null' in lookup
+assert 'if(found.incomplete)null else exact(q,durationSeconds,found.rows)' in lookup
+assert 'LyricsMatch.chooseEquivalentTimed(q,kotlin.math.round(duration/1000.0).toLong(),matches,rows.map{it.timed})' in bulk
+assert 't.id==t.group&&t.ratio==null' in bulk
+print('PASS identical-timing selection bound to manual, automatic and bulk lookup with existing safety gates')
