@@ -364,7 +364,10 @@ jobs:
       - name: Runtime repair regression (stalled HTTP, disk transcript, repeated translation)
         run: bash patches/qa-runtime-repair/run.sh "source/$PROJECT"
       - name: Preserve user-selected export documents on failure
-        run: python3 patches/qa-runtime-repair/test-export-dest.py "source/$PROJECT"
+        run: |
+          python3 patches/qa-runtime-repair/test-export-dest.py "source/$PROJECT"
+          kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/ExportTargetGuard.kt" patches/qa-runtime-repair/ExportTargetGuardTest.kt -include-runtime -d "$RUNNER_TEMP/export-target.jar"
+          java -jar "$RUNNER_TEMP/export-target.jar"
       - name: Whisper boundary word timing regression
         run: bash patches/run-whisper-window.sh "source/$PROJECT"
       - name: Measured offline transition energy regression
