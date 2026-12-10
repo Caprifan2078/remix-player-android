@@ -12,6 +12,15 @@ fun main(){
     }
     val punct=LyricsMatch.Query("Falling ✦ Stars","The • Artist")
     check(paths(punct).any{it=="search?track_name=Falling Stars&artist_name=The Artist"})
+    val noisy=LyricsMatch.Query("~~~Falling, .. Stars~~~ (Jumpstyle)","The, ~~ Artist")
+    val noisyPaths=paths(noisy)
+    check(noisyPaths.any{it=="search?track_name=Falling Stars&artist_name=The Artist"}){noisyPaths}
+    check(LyricsMatch.choose(noisy,180,listOf(LyricsMatch.Candidate("Falling Stars","The Artist",180,true)))==null)
+    val dots=paths(LyricsMatch.Query("Mr. Brightside","The Killers"))
+    check(dots.any{it=="search?track_name=Mr Brightside&artist_name=The Killers"})
+    check(dots.any{it=="search?track_name=Mr. Brightside&artist_name=The Killers"})
+    val waves=paths(LyricsMatch.Query("〜 Neon ～","Artist"))
+    check(waves.any{it=="search?track_name=Neon&artist_name=Artist"})
     val live=LyricsMatch.Query("Neon (Live)","Artist")
     check(LyricsMatch.originalQuery(live).title=="Neon (Live)")
     println("PASS jumpstyle and decorative discovery; bounded requests and strict version identity")
