@@ -38,6 +38,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -trimpath -ldflags '-s -w -H windowsgui' -o RemixPlayer_Windows_Preview.exe .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Windows browser import and playback
+        run: |
+          python -m pip install playwright==1.51.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:REMIX_QA_BINARY = (Resolve-Path remix-ci.exe).Path
+          python browser_qa.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: RemixPlayer-Windows-Preview-QA
