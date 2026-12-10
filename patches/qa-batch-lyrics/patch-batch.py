@@ -6,7 +6,7 @@ shutil.copyfile(base/'LibraryLyricsPlan.kt',src/'LibraryLyricsPlan.kt')
 def edit(p,a,b):
     s=p.read_text();assert s.count(a)==1,(p,a[:100],s.count(a));p.write_text(s.replace(a,b))
 p=src/'LyricsMatch.kt'
-edit(p,'return (primary.take(3)+punctuationPath+primary.drop(3).take(1)+titleOnly+layout+primary.drop(4)+alternate).distinct().take(6)','return (primary.take(3)+punctuationPath+primary.drop(3).take(1)+titleOnly+listOfNotNull(bilingualOriginal)+layout+primary.drop(4)+alternate).distinct().take(6)')
+edit(p,'return (primary.take(1)+punctuationPath+primary.drop(1).take(3)+titleOnly+layout+primary.drop(4)+alternate).distinct().take(6)','return (primary.take(1)+punctuationPath+primary.drop(1).take(3)+titleOnly+listOfNotNull(bilingualOriginal)+layout+primary.drop(4)+alternate).distinct().take(6)')
 p=src/'MainActivity.kt'
 edit(p,'    private fun libraryMenu(){','''    private fun catalogueSnapshot(t:Track)=LibraryLyricsPlan.Track(t.uri,t.title,t.artist,t.group,t.tempoRatio,t.lyrics,rawLyrics(t))
     private data class CatalogueScan(val rows:List<LibraryLyricsPlan.Result>,val total:Int,val stopped:String?)

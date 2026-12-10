@@ -15,6 +15,8 @@ fun main(){
     val noisy=LyricsMatch.Query("~~~Falling, .. Stars~~~ (Jumpstyle)","The, ~~ Artist")
     val noisyPaths=paths(noisy)
     check(noisyPaths.any{it=="search?track_name=Falling Stars&artist_name=The Artist"}){noisyPaths}
+    check(noisyPaths.indexOf("search?track_name=Falling Stars&artist_name=The Artist") in 0..1){noisyPaths}
+    check(LyricsMatch.discoveryPaths(noisy,false).map{java.net.URLDecoder.decode(it,"UTF-8")}.indexOf("search?track_name=Falling Stars&artist_name=The Artist") in 0..1)
     check(LyricsMatch.choose(noisy,180,listOf(LyricsMatch.Candidate("Falling Stars","The Artist",180,true)))==null)
     val dots=paths(LyricsMatch.Query("Mr. Brightside","The Killers"))
     check(dots.any{it=="search?track_name=Mr Brightside&artist_name=The Killers"})
