@@ -40,5 +40,13 @@ edit('''        val actions=mutableListOf<Pair<String,()->Unit>>()
             continueCatalogueScan(pending,report.rows)
         })
         if(proposals.isNotEmpty())actions.add("Проверить и применить предложения · "+proposals.size''')
+# Preserve successful results on a network failure; retry the failed track only.
+edit('CatalogueScan(rows.toList(),snapshots.size,stopped)\n                },finished=', 'CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null)\n                },finished=')
+edit('''        if(pending!=null&&report.rows.size<pending.size)actions.add("Продолжить поиск · "+report.rows.size+" / "+pending.size to {
+            continueCatalogueScan(pending,report.rows)
+        })''','''        val completed=if(report.rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)report.rows.dropLast(1) else report.rows
+        if(pending!=null&&completed.size<pending.size)actions.add("Продолжить поиск · "+completed.size+" / "+pending.size to {
+            continueCatalogueScan(pending,completed)
+        })''')
 p.write_text(s)
 print('PASS: interrupted catalogue scan can continue in the same session')
