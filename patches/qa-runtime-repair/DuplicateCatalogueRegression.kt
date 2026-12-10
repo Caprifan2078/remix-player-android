@@ -14,6 +14,10 @@ fun main(){
     check(pick(listOf(row.copy(seconds=200),row.copy(seconds=200)),listOf(lrc,lrc))==null)
     check(pick(listOf(row),listOf(lrc))==0)
     check(pick(listOf(row,row),listOf(lrc))==null)
+    val crowded=List(17){row}
+    val conflicting=List(17){i->"[00:01.${(i%8).toString().padStart(2,'0')}]synthetic"}
+    check(pick(crowded,conflicting)==null)
+    check(pick(crowded,List(17){lrc})==0)
     val t=LibraryLyricsPlan.Track("id","Neon","Artist","id",null,"","")
     val c=LibraryLyricsPlan.Candidate("Neon","Artist",180,lrc,null)
     check(LibraryLyricsPlan.propose(t,180000,listOf(c,c),false).status==LibraryLyricsPlan.Status.TIMED)

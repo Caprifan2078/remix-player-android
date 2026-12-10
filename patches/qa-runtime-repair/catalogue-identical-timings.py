@@ -15,5 +15,10 @@ change('''    internal fun searchPaths(q:LyricsMatch.Query,manual:Boolean=false)
 change('''            LyricsMatch.manualStop(q,durationSeconds,candidates(rows))''','''            exact(q,durationSeconds,rows)!=null''')
 change('''        val index=if(found.incomplete||!LyricsMatch.manualStop(q,durationSeconds,candidates(found.rows)))null else LyricsMatch.choose(q,durationSeconds,candidates(found.rows))''',
        '''        val index=if(found.incomplete)null else exact(q,durationSeconds,found.rows)''')
+change('''                        if(LyricsMatch.manualStop(q,durationSeconds,candidates(listOf(r))))return AutomaticResult(r,listOf(r))
+                        seed=listOf(r)''',
+       '''                        // A cached exact row may have conflicting editions with the same duration.
+                        // Search the catalogue before allowing automatic timestamp attachment.
+                        seed=listOf(r)''')
 p.write_text(s)
 print('PASS: identical timed releases are accepted without weakening identity checks')
