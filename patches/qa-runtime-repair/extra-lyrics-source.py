@@ -45,4 +45,6 @@ method='''    private fun askExtraLyrics(t:Track,revision:Any?,title:String,arti
 '''
 s=s.replace(anchor,method+anchor);p.write_text(s)
 shutil.copyfile(Path(__file__).with_name('ExtraLyrics.kt'),src/'ExtraLyrics.kt')
+androidTests=root/'app/src/androidTest/java/app/remix/player';androidTests.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(Path(__file__).with_name('ExtraLyricsAndroidTest.kt'),androidTests/'ExtraLyricsAndroidTest.kt')
 print('PASS: explicit alternate plain-lyrics source with confirmation')
