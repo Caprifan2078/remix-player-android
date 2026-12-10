@@ -1,4 +1,5 @@
 # Runtime repair — 2026-12-09
+Update 2026-12-10: based on 78c0ebb. Export failure handling no longer deletes selected SAF destination documents (audio, lyrics, ZIP and backup); the provider may return an existing file. Baseline static regression failed and patched generated source passed; clean source regeneration and existing UI contracts passed. This prevents explicit deletion only: a provider may truncate a selected existing document once writing begins, and partial output may remain. Android provider/device verification and an atomic, recoverable export design remain open. CI for 78c0ebb: APK, host, API 29/35 passed; lint was blocked by Maven 429; real-model job in progress at inspection. No claim of testing user media.
 Base: bea589d94ed3e519601dca4cf9ab4e8734e460f0, generated source artifact 16280770200 from successful run 48295709348.
 Reproduced prior defects: stalled HTTP body remains blocked >2 s, memory-only transcript cache, repeated identical context retranslated, low-RAM sync setup does not offer staged download, cached next-track wave suppressed while AI works.
 
