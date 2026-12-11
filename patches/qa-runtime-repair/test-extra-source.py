@@ -3,6 +3,8 @@ import sys
 src=Path(sys.argv[1])/'app/src/main/java/app/remix/player'
 ui=(src/'MainActivity.kt').read_text();impl=(src/'ExtraLyrics.kt').read_text()
 assert 'askExtraLyrics(t,revision,title,artist)' in ui
+results=ui.split('    private fun showLyricSearchResults(',1)[1].split('    private fun lyricDurationGreen(',1)[0]
+assert 'dialog.dismiss();askExtraLyrics(t,revision,title,artist)' in results
 assert 'askExtraLyrics(t,rev,title,artist)' in ui
 assert 'error is LyricRequestPlan.HttpFailure&&error.status==429' in ui
 assert 'Сервис lyrics.ovh получит название и исполнителя; аудиофайл не отправляется' in ui
