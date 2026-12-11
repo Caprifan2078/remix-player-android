@@ -1275,6 +1275,32 @@ class MixerLyricsUiAcceptanceTest {
             }
         }
     }
+    @Test fun alternateLyricsSourceCanBeOpenedFromResults(){
+        fixture { p->
+            click("Текст")
+            var id="";main{id=p.currentMediaItem!!.mediaId}
+            fun stored():String{
+                val rows=org.json.JSONArray(c.getSharedPreferences("library",0).getString("tracks","[]"))
+                for(i in 0 until rows.length()){val r=rows.getJSONObject(i);if(r.optString("uri")==id)return r.optString("lyrics")}
+                error("Fixture lyric missing")
+            }
+            val before=stored()
+            main{
+                val a=activity()?:error("No activity");val methods=a.javaClass.declaredMethods
+                val track=methods.single{it.name=="current"&&it.parameterCount==0}.apply{isAccessible=true}.invoke(a)?:error("Missing track")
+                val rev=methods.single{it.name=="lyricRevision"&&it.parameterCount==1}.apply{isAccessible=true}.invoke(a,track)
+                val rows=listOf(LyricsLookup.Result("Wrong result","QA",30,null,"other words"))
+                methods.single{it.name=="showLyricSearchResults"&&it.parameterCount==7}.apply{isAccessible=true}.invoke(a,track,rev,"QA UI synthetic","QA",rows,false,false)
+            }
+            clickSheetText("Другой источник текста · lyrics.ovh")
+            await("Source disclosure not shown"){
+                inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Сервис lyrics.ovh получит название и исполнителя")?.any{it.isVisibleToUser}==true
+            }
+            assertEquals("Opening alternate source modified lyrics",before,stored())
+            shell("input keyevent 4")
+            assertEquals("Dismissing consent modified lyrics",before,stored())
+        }
+    }
     @Test fun lyricPreviewDoesNotOverwriteUntilConfirmed(){
         fixture { p->
             click("Текст")
