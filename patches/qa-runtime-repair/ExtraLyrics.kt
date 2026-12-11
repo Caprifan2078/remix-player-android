@@ -24,6 +24,15 @@ internal object ExtraLyrics {
         if(raw.isBlank()||raw.length>200000||raw.indexOf('\u0000')>=0||Regex("\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?]").containsMatchIn(raw))return null
         return raw
     }
+    /** At most two explicitly requested spellings; never keep searching after a match. */
+    fun lookupFirst(candidates:List<Pair<String,String>>,transport:(URL)->String?=::request):String? {
+        for((artist,title) in candidates.distinct().take(2)){
+            cancelled()
+            val result=lookup(artist,title,transport)
+            if(result!=null)return result
+        }
+        return null
+    }
     private fun request(url:URL):String? {
         cancelled();val c=url.openConnection() as HttpURLConnection
         try {

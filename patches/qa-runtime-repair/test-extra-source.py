@@ -9,6 +9,8 @@ assert 'askExtraLyrics(t,rev,title,artist)' in ui
 assert 'error is LyricRequestPlan.HttpFailure&&error.status==429' in ui
 assert 'Сервис lyrics.ovh получит название и исполнителя; аудиофайл не отправляется' in ui
 assert 'LyricsLookup.Result(q.title,"",0,null,raw)' in ui
+assert 'LyricsMatch.variants(q).asReversed()' in ui and 'ExtraLyrics.lookupFirst(candidates)' in ui
+assert 'candidates.distinct().take(2)' in impl
 assert 'manualLyricGeneration!=request||cancelled.get()' in ui
 assert 'c.instanceFollowRedirects=false' in impl and 'if(total>262144)' in impl
 assert 'lyrics.ovh' in ui and 'previewLyricResult(t,revision,' in ui

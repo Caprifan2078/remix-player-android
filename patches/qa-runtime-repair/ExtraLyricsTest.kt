@@ -12,6 +12,13 @@ fun main(){
     check(result("{\"lyrics\":\"Words [00:01]lyrics\"}")==null)
     check(result("{\"lyrics\":null}")==null)
     check(ExtraLyrics.lookup("A","B"){null}==null)
+    val calls=mutableListOf<String>()
+    val forms=listOf("Tatu" to "Nas ne dogonyat","Тату" to "Нас не догонят","ignored" to "third")
+    check(ExtraLyrics.lookupFirst(forms){url->calls.add(url.toString());if(calls.size==1)null else "{\"lyrics\":\"alternate\"}"}=="alternate")
+    check(calls.size==2&&calls[1].contains("%D0%9D"))
+    calls.clear();check(ExtraLyrics.lookupFirst(forms){url->calls.add(url.toString());"{\"lyrics\":\"first\"}"}=="first");check(calls.size==1)
+    calls.clear();check(ExtraLyrics.lookupFirst(forms){url->calls.add(url.toString());null}==null);check(calls.size==2)
+
     try{result("x".repeat(262145));error("large response accepted")}catch(_:IOException){}
     try{ExtraLyrics.lookup("","Title"){error("must not call transport")};error("empty artist")}catch(_:IllegalArgumentException){}
     Thread.currentThread().interrupt()
