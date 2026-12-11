@@ -4,6 +4,9 @@ import sys
 src=Path(sys.argv[1])/'app/src/main/java/app/remix/player'
 lookup=(src/'LyricsLookup.kt').read_text()
 bulk=(src/'LibraryLyricsPlan.kt').read_text()
+request=lookup.split('    private fun request(',1)[1].split('    internal fun row(',1)[0]
+assert request.index('LyricRequestPlan.checkCooldown()') < request.index('.openConnection()')
+assert 'if(code==429) LyricRequestPlan.rememberRateLimit(c.getHeaderField("Retry-After"))' in request
 assert 'LyricsMatch.chooseEquivalentTimed(q,seconds,candidates(rows),rows.map{it.synced})' in lookup
 assert 'exact(q,durationSeconds,rows)!=null' in lookup
 assert 'if(found.incomplete)null else exact(q,durationSeconds,found.rows)' in lookup

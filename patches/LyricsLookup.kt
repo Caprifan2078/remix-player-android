@@ -12,11 +12,14 @@ object LyricsLookup {
     data class Result(val title:String,val artist:String,val seconds:Long,val synced:String?,val plain:String?)
     private fun enc(s:String)=URLEncoder.encode(s.take(200),"UTF-8")
     private fun request(path:String,budget:LyricRequestPlan.Budget,exact:Boolean=false):String?{
+        budget.remaining();LyricRequestPlan.checkCooldown()
         val c=URL("https://lrclib.net/api/"+path).openConnection() as HttpURLConnection
         try{
             c.connectTimeout=budget.remaining();c.readTimeout=budget.remaining();c.instanceFollowRedirects=false
             c.setRequestProperty("User-Agent","RemixPlayer/0.66 (https://github.com/Caprifan2078/remix-player-android)");c.setRequestProperty("Accept","application/json")
-            val code=c.responseCode;budget.remaining();if(code==404||exact&&code==400)return null;if(code!=200)throw LyricRequestPlan.HttpFailure(code)
+            val code=c.responseCode
+            if(code==429) LyricRequestPlan.rememberRateLimit(c.getHeaderField("Retry-After"))
+            budget.remaining();if(code==404||exact&&code==400)return null;if(code!=200)throw LyricRequestPlan.HttpFailure(code)
             return c.inputStream.use{input->val out=java.io.ByteArrayOutputStream();val b=ByteArray(8192);var total=0;while(true){c.readTimeout=budget.remaining();val n=input.read(b);if(n<0)break;total+=n;if(total>2*1024*1024)throw IOException("Ответ слишком большой");out.write(b,0,n)};out.toString("UTF-8")}
         }finally{c.disconnect()}
     }
