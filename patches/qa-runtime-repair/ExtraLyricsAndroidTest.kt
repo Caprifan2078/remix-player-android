@@ -16,4 +16,16 @@ class ExtraLyricsAndroidTest {
         assertNull(parse("""{"lyrics":""}"""))
         try{parse("not-json");fail("Malformed JSON accepted")}catch(_:IOException){}
     }
+    @Test fun triesAlternativeOnceAfterEmptyResult(){
+        val calls=mutableListOf<String>()
+        val forms=listOf("Tatu" to "Nas ne dogonyat","Тату" to "Нас не догонят")
+        val result=ExtraLyrics.lookupFirst(forms){url->
+            calls.add(url.toString())
+            if(calls.size==1)null else """{"lyrics":"Тестовые слова"}"""
+        }
+        assertEquals("Тестовые слова",result)
+        assertEquals(2,calls.size)
+        assertTrue(calls[1].contains("%D0%9D"))
+    }
+
 }
