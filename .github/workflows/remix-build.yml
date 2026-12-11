@@ -376,6 +376,7 @@ jobs:
           python3 patches/qa-runtime-repair/test-catalogue-resume.py "source/$PROJECT"
           python3 patches/qa-runtime-repair/test-lyrics-quick-actions.py "source/$PROJECT"
           python3 patches/qa-runtime-repair/test-extra-source.py "source/$PROJECT"
+          python3 patches/qa-runtime-repair/test-hash-decode.py "source/$PROJECT"
           kotlinc "source/$PROJECT/app/src/main/java/app/remix/player/ExtraLyrics.kt" patches/qa-runtime-repair/{ExtraLyricsJsonStub,ExtraLyricsTest}.kt -include-runtime -d "$RUNNER_TEMP/extra-lyrics.jar"
           java -jar "$RUNNER_TEMP/extra-lyrics.jar"
           python3 patches/qa-runtime-repair/test-auto-playing-lyrics.py "source/$PROJECT"
