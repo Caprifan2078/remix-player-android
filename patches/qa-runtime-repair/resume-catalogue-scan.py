@@ -6,6 +6,9 @@ def edit(a,b):
  global s
  assert s.count(a)==1,(a[:100],s.count(a))
  s=s.replace(a,b)
+# The pending scan currently lives only in memory. Tell users before they start
+# a potentially long library scan, rather than implying restart recovery.
+edit('Проверка может занять время.', 'Проверка может занять время. Продолжение доступно только до закрытия приложения; после перезапуска поиск нужно начать заново.')
 edit('private data class CatalogueScan(val rows:List<LibraryLyricsPlan.Result>,val total:Int,val stopped:String?)','private data class CatalogueScan(val rows:List<LibraryLyricsPlan.Result>,val total:Int,val stopped:String?,val resumeSnapshots:List<LibraryLyricsPlan.Track>?=null)')
 edit('''                val rows=ArrayList<LibraryLyricsPlan.Result>()
                 var reported=false
