@@ -129,6 +129,7 @@ subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'guard-export
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'cache-catalogue-scan.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'retain-scan-progress.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'resume-catalogue-scan.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'persist-catalogue-scan.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'lyrics-quick-actions.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'extra-lyrics-source.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'translation-context-markers.py'),str(root)],check=True)
