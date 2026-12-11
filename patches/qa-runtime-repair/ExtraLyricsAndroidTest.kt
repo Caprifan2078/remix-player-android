@@ -28,4 +28,13 @@ class ExtraLyricsAndroidTest {
         assertTrue(calls[1].contains("%D0%9D"))
     }
 
+    @Test fun mixedScriptFallbackKeepsTheUnchangedField(){
+        val latinTitle=LyricsMatch.alternateProviderQuery(LyricsMatch.Query("All About Us","Тату"))!!
+        assertEquals("All About Us",latinTitle.title)
+        assertEquals("t.A.T.u.",latinTitle.artist)
+        val latinArtist=LyricsMatch.alternateProviderQuery(LyricsMatch.Query("Нас не догонят","t.A.T.u."))!!
+        assertEquals("t.A.T.u.",latinArtist.artist)
+        assertEquals("nas ne dogonyat",latinArtist.title)
+    }
+
 }

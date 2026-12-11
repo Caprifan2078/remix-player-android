@@ -36,7 +36,7 @@ method='''    private fun askExtraLyrics(t:Track,revision:Any?,title:String,arti
         header.addView(iconButton(R.drawable.remix_close,"Отменить поиск"){loading.dismiss()});panel.addView(header)
         panel.addView(label(q.artist+" · "+q.title,15,muted));showLyricPanel(loading,panel)
         manualLyricSearchIo.replace {
-            val alternative=LyricsMatch.variants(q).asReversed().firstOrNull{LyricsMatch.key(it.title)!=LyricsMatch.key(q.title)}
+            val alternative=LyricsMatch.alternateProviderQuery(q)
             val candidates=listOfNotNull(q,alternative).map{it.artist to it.title}
             val result=runCatching{ExtraLyrics.lookupFirst(candidates)}
             runOnUiThread{
