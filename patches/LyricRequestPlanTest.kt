@@ -6,6 +6,17 @@ import java.net.SocketTimeoutException
 
 fun main(){
     boundaryRegressions()
+    var tick=1000L
+    val cooldown=LyricRequestPlan.Cooldown{tick}
+    check(!cooldown.blocked());cooldown.reject("3",wallNow=0);check(cooldown.blocked())
+    tick=4249;check(cooldown.blocked());tick=4250;check(!cooldown.blocked())
+    cooldown.reject("Wed, 21 Oct 2015 07:28:00 GMT",wallNow=1445412478000L)
+    check(cooldown.blocked());tick+=2250;check(!cooldown.blocked())
+    cooldown.reject(null,wallNow=0);tick+=60_249;check(cooldown.blocked());tick++;check(!cooldown.blocked())
+    cooldown.reject("20",wallNow=0);cooldown.reject("1",wallNow=0)
+    tick+=1250;check(cooldown.blocked());tick+=19000;check(!cooldown.blocked())
+    cooldown.reject("999999999999999999999999",wallNow=0);check(cooldown.blocked())
+
     val paths=listOf("a","b","c")
     fun collect(load:(String,LyricRequestPlan.Budget)->List<Int>)=LyricRequestPlan.collect(paths,LyricRequestPlan.Budget(),load=load,stop={false})
     val partial=collect{p,_->when(p){"a"->listOf(1,2);"b"->throw IOException("broken");else->listOf(2,3)}}

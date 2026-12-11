@@ -8,6 +8,9 @@ assert s.count(old)==1;s=s.replace(old,new)
 old='listOf("Повторить поиск" to {startLyricSearch(t,title,artist)},"Поиск в приложении"'
 new='listOf("Повторить поиск" to {startLyricSearch(t,title,artist)},"Другой источник текста · lyrics.ovh" to {askExtraLyrics(t,rev,title,artist)},"Поиск в приложении"'
 assert s.count(old)==1;s=s.replace(old,new)
+old='}.onFailure{sheet("Поиск недоступен","Проверьте подключение к интернету и повторите запрос.",listOf('
+new='}.onFailure{error->sheet("Поиск недоступен",if(error is LyricRequestPlan.HttpFailure&&error.status==429)"Каталог временно ограничил запросы. Подождите и повторите поиск либо выберите другой источник." else "Проверьте подключение к интернету и повторите запрос.",listOf('
+assert s.count(old)==1;s=s.replace(old,new)
 anchor='    private fun canRecognizeMissingLyrics(t:Track,revision:Any?)='
 assert s.count(anchor)==1
 method='''    private fun askExtraLyrics(t:Track,revision:Any?,title:String,artist:String){
