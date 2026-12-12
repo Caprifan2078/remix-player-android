@@ -1,5 +1,11 @@
 package app.remix.player
 fun main(){
+    val mixedArtist=LyricsMatch.alternateProviderQuery(LyricsMatch.Query("All About Us","Тату"))!!
+    check(mixedArtist.title=="All About Us" && mixedArtist.artist=="t.A.T.u."){mixedArtist}
+    val mixedTitle=LyricsMatch.alternateProviderQuery(LyricsMatch.Query("Нас не догонят","t.A.T.u."))!!
+    check(mixedTitle.title=="nas ne dogonyat" && mixedTitle.artist=="t.A.T.u."){mixedTitle}
+    val bothLatin=LyricsMatch.alternateProviderQuery(LyricsMatch.Query("Nas ne dogonyat","Tatu"))!!
+    check(bothLatin.title=="нас не догонят" && bothLatin.artist=="Тату"){bothLatin}
     videoRegression147()
     artistAliasIndexRegression()
     bilingualOriginalDiscovery()

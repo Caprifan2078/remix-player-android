@@ -119,6 +119,20 @@ internal object LyricsMatch {
         val alternate=Query(other(q.title),if(alias!=q.artist)alias else other(q.artist))
         return listOf(q,Query(q.title,if(alias!=q.artist)alias else other(q.artist)),Query(alternate.title,q.artist),alternate).filter{it.title.isNotBlank()}.distinctBy{key(it.title) to key(it.artist)}.take(4)
     }
+    /** Pick the most useful second spelling for manual plain-text lookup.
+     * When scripts differ, keep the already-readable field unchanged. */
+    fun alternateProviderQuery(q:Query):Query? {
+        val options=variants(q).drop(1)
+        val titleRu=key(q.title).any{it in ru};val artistRu=key(q.artist).any{it in ru}
+        if(titleRu!=artistRu){
+            val single=options.firstOrNull{candidate->
+                if(titleRu)key(candidate.artist)==key(q.artist)&&key(candidate.title)!=key(q.title)
+                else key(candidate.title)==key(q.title)&&key(candidate.artist)!=key(q.artist)
+            }
+            if(single!=null)return single
+        }
+        return options.asReversed().firstOrNull{key(it.title)!=key(q.title)||key(it.artist)!=key(q.artist)}
+    }
     // Discovery only: never automatically attach a timed original to an unknown edit.
     private val versionTag=Regex("(?i)\\s*(?:[\\[(]\\s*(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?\\s*[\\])]|\\s+[·–—-]\\s+(?:sped[ -]?up|speed[ -]?up|slowed(?:\\s*(?:\\+|&)\\s*reverb)?|nightcore(?:\\s+reverb)?|remix)(?:\\s+version)?|\\s+(?:sped[ -]?up|speed[ -]?up|slowed\\s*\\+\\s*reverb|nightcore))\\s*$")
     // Only trailing, explicitly version-marked brackets are removed for discovery.
