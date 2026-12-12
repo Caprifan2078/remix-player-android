@@ -27,6 +27,14 @@ edit('''                        chars+=next;rows.add(r)
                         if(rows.size%5==0||r.status==LibraryLyricsPlan.Status.NETWORK||rows.size==snapshots.size)
                             checkpointOk=CatalogueScanCheckpoint.save(catalogueCheckpoint(),snapshots,rows)
                         if(r.status==LibraryLyricsPlan.Status.NETWORK)''')
+# Flush the final partial group even if lookup is interrupted by cancellation.
+# AtomicFile leaves the last successful checkpoint in place on write failure.
+edit('for((i,t) in snapshots.withIndex().drop(rows.size)){', 'try {\n                    for((i,t) in snapshots.withIndex().drop(rows.size)){')
+edit('''                    CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null)''', '''                    } finally {
+                        if(rows.isNotEmpty()&&(rows.size%5!=0||!checkpointOk))
+                            checkpointOk=CatalogueScanCheckpoint.save(catalogueCheckpoint(),snapshots,rows)
+                    }
+                    CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null)''')
 edit('''                    CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null)''','''                    if(!checkpointOk)stopped=listOfNotNull(stopped,"Не удалось сохранить прогресс; продолжение после закрытия приложения недоступно.").joinToString("\\n")
                     CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null)''')
 edit('''            "Найти тексты для медиатеки" to {scanLibraryLyrics()},''','''            "Найти тексты для медиатеки" to {scanLibraryLyrics()},
