@@ -189,6 +189,8 @@ private fun bilingualOriginalDiscovery(){
     )
     for((q,wanted) in cases){
         val p=decoded(q)
+        val manual=decoded(q,true)
+        check(manual.any{it.equals(wanted,true)}){"Missing manual bilingual original: $wanted; actual=$manual"}
         check(p.any{it.equals(wanted,true)}){"Missing bilingual original: $wanted; actual=$p"}
         check(p.first().startsWith("search?track_name="))
         check(p.size<=6&&p.size==p.distinct().size)

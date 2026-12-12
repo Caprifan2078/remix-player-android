@@ -29,12 +29,31 @@ change('''    fun translate(lines: List<String>, request: (String) -> String, pr
     fun translate(lines: List<String>, request: (String) -> String, progress: (Int) -> Unit = {}): List<String> =
         translate(lines,request,false,progress)
     fun translate(lines: List<String>, request: (String) -> String, contextualMarkers:Boolean, progress: (Int) -> Unit = {}): List<String> {''')
+change('''        val out = ArrayList<String>(lines.size)
+        var i = 0''', '''        val out = ArrayList<String>(lines.size)
+        // Probe paired context at most once after a failed block/marker translation.
+        // If a translator collapses pairs too, fall back without repeated probes.
+        var pairContextAvailable=true
+        var i = 0''')
 change('''            } else {
                 for (line in block) {
                     cancelled()''',
-'''            } else {
+r'''            } else {
                 val contextual=if(contextualMarkers)marked(block,::translateBlock)else null
-                if(contextual!=null){out.addAll(contextual)}else for (line in block) {
+                if(contextual!=null){out.addAll(contextual)}else if(contextualMarkers&&pairContextAvailable&&block.size>=3){
+                    var at=0
+                    while(at<block.size){
+                        cancelled()
+                        if(pairContextAvailable&&at+1<block.size){
+                            val pair=translateBlock(block[at]+"\n"+block[at+1]).replace("\r\n","\n").replace('\r','\n').trim().split('\n').map{it.trim()}
+                            if(pair.size==2&&pair.all{it.isNotBlank()}){out.addAll(pair);at+=2;continue}
+                            pairContextAvailable=false
+                        }
+                        val single=translateBlock(block[at]).trim().replace(Regex("\\s+")," ")
+                        cancelled();require(single.isNotBlank()){ "Пустая строка перевода" }
+                        out.add(single);at++
+                    }
+                }else for (line in block) {
                     cancelled()''')
 p.write_text(s)
 print('PASS: attempt context-preserving line recovery before single-line fallback')
