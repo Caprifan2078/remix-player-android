@@ -192,6 +192,7 @@ jobs:
           "$tools/apksigner" verify --print-certs "$source_apk" > "$RUNNER_TEMP/universal-certs.txt"
           "$tools/apksigner" verify --print-certs arm64/RemixPlayer-v0.66-arm64.apk > "$RUNNER_TEMP/arm64-certs.txt"
           diff <(grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/universal-certs.txt") <(grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/arm64-certs.txt")
+          python3 scripts/write-apk-signing-info.py "$RUNNER_TEMP/arm64-certs.txt" arm64/SIGNING-INFO.txt
           python3 patches/arm64-apk.py verify "$source_apk" arm64/RemixPlayer-v0.66-arm64.apk
           (cd arm64 && sha256sum RemixPlayer-v0.66-arm64.apk > apk.sha256)
       - uses: actions/upload-artifact@v4
@@ -313,6 +314,8 @@ jobs:
         run: |
           kotlinc patches/ModelTransferRetry.kt patches/WhisperResumableDownload.kt patches/qa-model-transfer/NetworkRegression.kt -include-runtime -d "$RUNNER_TEMP/model-transfer.jar"
           java -jar "$RUNNER_TEMP/model-transfer.jar"
+      - name: APK signing metadata regression
+        run: python3 scripts/test-apk-signing-info.py
       - name: Static privacy and accessibility regression
         run: |
           python3 patches/quality-audit.py "source/$PROJECT"
