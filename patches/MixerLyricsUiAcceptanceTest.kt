@@ -1083,8 +1083,9 @@ class MixerLyricsUiAcceptanceTest {
     @Test fun plainLyricsExposeOneTapAutomaticSync(){
         fixture(plainLyrics=true){p->
             click("Текст")
-            await("Fast and regular synchronization must be offered directly for plain lyrics"){
-                button("Быстрая синхронизация · один проход")!=null &&
+            await("Online timing search and both synchronization modes must be offered directly for plain lyrics"){
+                button("Найти готовые тайминги онлайн")!=null &&
+                    button("Быстрая синхронизация · один проход")!=null &&
                     button("Обычная синхронизация · может быть дольше")!=null
             }
             main{

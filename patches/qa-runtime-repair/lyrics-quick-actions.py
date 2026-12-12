@@ -5,6 +5,7 @@ path=Path(sys.argv[1])/'app/src/main/java/app/remix/player/MainActivity.kt'
 text=path.read_text()
 old='''}else if(!stemBusy&&!lyricsBusy)body.addView(btn("Синхронизировать автоматически"){autoSyncKnownLyrics(t)}.apply{background=rounded(accent,12);setTextColor(bg)});if(raw.isNotBlank())body.addView(label("Текст без таймкодов",15,muted));if(raw.isNotBlank()){'''
 new='''}else if(!stemBusy&&!lyricsBusy){
+            body.addView(btn("Найти готовые тайминги онлайн"){findLyricsForTrack(t)})
             body.addView(btn("Быстрая синхронизация · один проход"){autoSyncKnownLyrics(t,true)}.apply{background=rounded(accent,12);setTextColor(bg)})
             body.addView(btn("Обычная синхронизация · может быть дольше"){autoSyncKnownLyrics(t)})
             body.addView(label("Быстрый режим делает один проход; проверьте совпадение строк и слов.",13,muted))
