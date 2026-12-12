@@ -3,6 +3,12 @@ import java.io.IOException
 import java.util.concurrent.CancellationException
 fun main(){
     cancellationBoundaries()
+    var fastFallbackCalls=0
+    fun fast(primary:()->Int?,alternate:()->Int?)=NeuralAudioPass.run(primary,alternate,{true},::maxOf)
+    check(fast({1},{fastFallbackCalls++;2})==1 && fastFallbackCalls==0)
+    check(fast({throw IOException("broken stem")},{fastFallbackCalls++;2})==2 && fastFallbackCalls==1)
+    check(fast({null},{fastFallbackCalls++;3})==3 && fastFallbackCalls==2)
+    check(runCatching{fast({throw InterruptedException()},{error("must not retry cancellation")})}.exceptionOrNull() is InterruptedException)
     fun fail():Int?=throw IOException("decode failed")
     fun run(a:()->Int?,b:(()->Int?)?,events:MutableList<NeuralAudioPass.Event> = mutableListOf()):Int? =
         NeuralAudioPass.run(a,b,{it>=100},::maxOf){events.add(it)}
