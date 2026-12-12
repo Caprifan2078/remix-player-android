@@ -10,6 +10,7 @@ assert 'LibraryLyricsPlan.propose(t,duration,found.suggestions' in scan
 assert 'if(!reported)reviewCatalogueScan(CatalogueScan(rows.toList()' in scan
 assert 'for((i,t) in snapshots.withIndex().drop(rows.size))' in scan
 assert '} finally {' in scan and 'if(rows.isNotEmpty()&&(rows.size%5!=0||!checkpointOk))' in scan
+assert 'checkpointSaved.set(checkpointOk)' in scan and 'if(checkpointSaved.get())' in scan
 assert 'continueCatalogueScan(pending,completed)' in text
 assert 'report.rows.dropLast(1)' in text
 assert 'rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null' in scan
