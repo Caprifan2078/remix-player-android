@@ -45,8 +45,13 @@ r'''            } else {
                     while(at<block.size){
                         cancelled()
                         if(pairContextAvailable&&at+1<block.size){
-                            val pair=translateBlock(block[at]+"\n"+block[at+1]).replace("\r\n","\n").replace('\r','\n').trim().split('\n').map{it.trim()}
-                            if(pair.size==2&&pair.all{it.isNotBlank()}){out.addAll(pair);at+=2;continue}
+                            val pair=try{
+                                translateBlock(block[at]+"\n"+block[at+1]).replace("\r\n","\n").replace('\r','\n').trim().split('\n').map{it.trim()}
+                            }catch(e:Exception){
+                                if(e is InterruptedException||Thread.currentThread().isInterrupted)throw e
+                                null
+                            }
+                            if(pair!=null&&pair.size==2&&pair.all{it.isNotBlank()}){out.addAll(pair);at+=2;continue}
                             pairContextAvailable=false
                         }
                         val single=translateBlock(block[at]).trim().replace(Regex("\\s+")," ")
