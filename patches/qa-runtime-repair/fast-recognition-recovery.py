@@ -10,12 +10,12 @@ def replace_in(name,end_name,a,b):
 replace_in('runAutoSyncKnownLyrics','recognizeMissingLyrics',
  '''alternate=if(!fast&&stem!=null)({align(null)})else null,
                     sufficient={it.wordLevel},''',
- '''alternate=if(stem!=null)({align(null)})else null,
+ '''alternate=if(stem!=null)({if(fast)updateWork("Нет результата с вокала · пробуем микс");align(null)})else null,
                     sufficient={fast||it.wordLevel},''')
 replace_in('runRecognizeMissingLyrics','showLyricSearchResults',
  '''alternate=if(!fast&&stem!=null)({candidate(null)})else null,
                 sufficient={it.second?.wordLevel==true||known==null&&hasWords(it)},''',
- '''alternate=if(stem!=null)({candidate(null)})else null,
+ '''alternate=if(stem!=null)({if(fast)updateWork("Нет результата с вокала · пробуем микс");candidate(null)})else null,
                 sufficient={if(fast)hasWords(it) else it.second?.wordLevel==true||known==null&&hasWords(it)},''')
 a='Быстрый режим делает один проход и может пропустить слова. Обычный может использовать дополнительный проход и занять больше времени. Результат нужно проверить.'
 b='Быстрый режим обычно делает один проход и может пропустить слова. Если вокальная дорожка недоступна, попробуем исходный микс. Обычный режим может занять больше времени. Проверьте результат.'

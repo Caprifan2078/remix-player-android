@@ -25,6 +25,9 @@ replace('private fun runRecognizeMissingLyrics(t:Track,revision:Any?,knownText:S
 start=s.index('    private fun runRecognizeMissingLyrics(')
 end=s.index('    private fun ',start+20)
 part=s[start:end]
+a='stemWork("Распознаём текст текущего аудиофайла…",{'
+b='stemWork(if(fast)"Быстрое распознавание · один проход" else "Распознаём текст текущего аудиофайла…",{'
+assert part.count(a)==1;part=part.replace(a,b)
 a='''return WhisperLocal.transcribe(this,uri,input,language){updateWork((if(input==null)"Микс · " else "Вокал · ")+it)}'''
 b='''return if(fast)WhisperLocal.transcribeFast(this,uri,input,language){updateWork((if(input==null)"Микс · " else "Вокал · ")+it)}
                 else WhisperLocal.transcribe(this,uri,input,language){updateWork((if(input==null)"Микс · " else "Вокал · ")+it)}'''
