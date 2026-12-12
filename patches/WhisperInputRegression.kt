@@ -6,6 +6,15 @@ fun main(){
  fun rms(a:FloatArray)=sqrt(a.sumOf{it.toDouble()*it}/a.size)
  fun checkSignal(a:FloatArray, expected:Double){val out=VocalConditioning.prepareWhisper(a,a.size)!!;check(out.size==a.size);val gain=rms(out)/rms(a);println("RMS ${rms(a)} -> ${rms(out)}; gain=$gain");check(abs(gain-expected)<.0001){"Expected gain $expected, actual $gain"};check(out.all{it.isFinite()&&abs(it)<=1f})}
  val quiet=tone(.008);val copy=quiet.copyOf();checkSignal(quiet,4.0);check(copy.contentEquals(quiet))
+ val normal=tone(.2)
+ val reused=VocalConditioning.prepareWhisper(normal,normal.size,reuseFull=true)!!
+ check(reused===normal && reused.contentEquals(normal))
+ val legacy=VocalConditioning.prepareWhisper(normal,normal.size)!!
+ check(legacy!==normal && legacy.contentEquals(normal))
+ val boosted=tone(.008);val amplified=VocalConditioning.prepareWhisper(boosted,boosted.size,reuseFull=true)!!
+ check(amplified!==boosted)
+ val partial=VocalConditioning.prepareWhisper(normal,normal.size-1,reuseFull=true)!!
+ check(partial!==normal && partial.size==normal.size-1)
  checkSignal(tone(.2),1.0)
  checkSignal(tone(.04),1.0)
  val transient=tone(.008);transient[10]=.8f;val out=VocalConditioning.prepareWhisper(transient,n)!!;check(abs(out[10]-.9f)<1e-6);check(out.all{abs(it)<=.900001f})
