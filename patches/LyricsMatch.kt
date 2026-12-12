@@ -43,15 +43,6 @@ internal object LyricsMatch {
         // Only remove a glued prefix when the original filename explicitly uses an underscore separator.
         val encodedArtist=clean(artist).replace(' ','_')
         if(a.isNotBlank()&&encodedArtist.isNotBlank()&&title.trim().startsWith(encodedArtist+"_",ignoreCase=true)&&t.startsWith(a+" ",ignoreCase=true)&&!t.contains(rx6))t=t.substring(a.length).trim()
-        // A known artist can prefix a filename without spaces around the dash.
-        // Do not guess the artist from an ambiguous undelimited title.
-        if(a.isNotBlank()&&t.startsWith(a,ignoreCase=true)){
-            val rest=t.substring(a.length)
-            if(rest.isNotEmpty()&&rest[0] in "-–—"){
-                val candidate=rest.substring(1).trim()
-                if(candidate.isNotBlank())t=candidate
-            }
-        }
         val parts=t.split(rx6,limit=2)
         if(parts.size==2&&parts.all{it.isNotBlank()}){
             if(a.isBlank()){a=parts[0];t=parts[1]}
@@ -167,8 +158,16 @@ internal object LyricsMatch {
         val uploader=rx11
         // Decorative separators are useful for discovery but do not change strict identity.
         fun decoration(s:String)=s.replace(Regex("[|•★☆✦♫♪]+")," ").replace(rx3," ").trim()
-        val title=decoration(q.title.replace(language,"")).ifBlank{q.title}
+        var title=decoration(q.title.replace(language,"")).ifBlank{q.title}
         val artist=decoration(DiscoveryVersionTags.strip(q.artist.replace(uploader,"").trim(),allowEmpty=true))
+        // Discovery only: matching the explicit artist prefix is not proof of recording identity.
+        if(artist.isNotBlank()&&title.startsWith(artist,ignoreCase=true)){
+            val rest=title.substring(artist.length)
+            if(rest.isNotEmpty()&&rest[0] in "-–—"){
+                val candidate=rest.substring(1).trim()
+                if(candidate.isNotBlank())title=candidate
+            }
+        }
         return Query(title,artist)
     }
     /** A credited remixer can occupy the artist metadata field. Only recover
@@ -215,7 +214,7 @@ internal object LyricsMatch {
             listOf(structured(sameArtist),generic(both))
         }
         // Keep at least one transliteration/artist-alias fallback when available.
-        return (primary.take(1)+punctuationPath+primary.drop(1).take(3)+titleOnly+listOfNotNull(bilingualOriginal)+layout+primary.drop(4)+alternate).distinct().take(6)
+        return (primary.take(1)+punctuationPath+primary.drop(1).take(3)+titleOnly+layout+primary.drop(4)+alternate).distinct().take(6)
     }
     /** Ratio is proposed only after a human identifies the same full song. */
     fun confirmedRatio(originalSeconds:Long,versionMs:Long):Double?{
