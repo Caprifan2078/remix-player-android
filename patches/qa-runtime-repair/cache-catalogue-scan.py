@@ -11,7 +11,7 @@ old='''                    var lastRequest=0L
 new='''                    var lastRequest=0L
                     val memo=CatalogueLookupMemo<LyricsLookup.AutomaticResult>({!it.incomplete},{found->
                         found.suggestions.sumOf{r->r.title.length.toLong()+r.artist.length+(r.synced?.length?:0)+(r.plain?.length?:0)}
-                    })
+                    },{title,artist->LyricsMatch.query(title,artist).let{it.title to it.artist}})
                     for((i,t) in snapshots.withIndex()){'''
 assert text.count(old)==1
 text=text.replace(old,new)

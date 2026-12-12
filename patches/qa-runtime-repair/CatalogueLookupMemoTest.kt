@@ -15,6 +15,13 @@ fun main(){
     try{check(runCatching{fetch()}.exceptionOrNull() is InterruptedException)}finally{Thread.interrupted()}
     repeat(140){fetch(title="Evict$it")}
     val before=requests;fetch();check(requests==before+1)
+    var normalizedCalls=0
+    val normalized=CatalogueLookupMemo<Response>({it.complete},{1L},{title,artist->title.removeSuffix(".mp3").trim() to artist.trim()})
+    check(normalized.getOrLoad("Song.mp3","Singer",180){Response(++normalizedCalls,true)}.value==1)
+    check(normalized.getOrLoad("Song","Singer",180){Response(++normalizedCalls,true)}.value==1)
+    check(normalizedCalls==1)
+    check(normalized.getOrLoad("Song remix","Singer",180){Response(++normalizedCalls,true)}.value==2)
+    check(normalized.getOrLoad("Song","Singer",181){Response(++normalizedCalls,true)}.value==3)
     val bounded=CatalogueLookupMemo<Int>({true},{it.toLong()});var calls=0
     repeat(2){bounded.getOrLoad("large","artist",1){calls++;2_000_001}}
     check(calls==2)
