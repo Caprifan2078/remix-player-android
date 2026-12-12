@@ -55,6 +55,22 @@ fun main(){
         }
     },contextualMarkers=true)
     check(paired==verses.map{"translated $it"}&&calls.size==4){"$paired $calls"}
+    val failedPair=ContextualLyricLines.translate(verses,{s->when{
+        s.contains('⟦')->"collapsed markers"
+        s.count{it=='\n'}==3->"collapsed block"
+        s.count{it=='\n'}==1->throw IllegalStateException("pair unavailable")
+        else->"translated $s"
+    }},contextualMarkers=true)
+    check(failedPair==verses.map{"translated $it"})
+    try{
+        val err=runCatching{ContextualLyricLines.translate(verses,{s->when{
+            s.contains('⟦')->"collapsed markers"
+            s.count{it=='\n'}==3->"collapsed block"
+            s.count{it=='\n'}==1->throw InterruptedException("cancel")
+            else->"translated $s"
+        }},contextualMarkers=true)}.exceptionOrNull()
+        check(err is InterruptedException)
+    }finally{Thread.interrupted()}
     var pairProbes=0
     val many=List(12){"line $it"}
     val singles=ContextualLyricLines.translate(many,{s->

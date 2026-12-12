@@ -11,6 +11,7 @@ checks={
  'browser copy fallback': 'Копировать ссылку' in s,
  'translation draft not autosaved': 'reviewTranslation(t,raw,lines,previous)' in s,
  'translation review compares saved previous': 'translated(t,raw)!=previous' in s,
+ 'translation review can inspect original without discarding draft': '.setNeutralButton("Оригинал",null)' in s and 'dialog.getButton(-3).setOnClickListener' in s and 'setPositiveButton("Назад к переводу",null)' in s,
  'web search fallback from catalog error': '"Поиск в интернете" to {webSongSearch(title,artist,true)}' in s,
 }
 for k,v in checks.items():print(('PASS' if v else 'FAIL')+' '+k)

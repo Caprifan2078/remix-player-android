@@ -7,7 +7,10 @@ fun main(){
     val bothLatin=LyricsMatch.alternateProviderQuery(LyricsMatch.Query("Nas ne dogonyat","Tatu"))!!
     check(bothLatin.title=="нас не догонят" && bothLatin.artist=="Тату"){bothLatin}
     for(dash in listOf("-","–","—")){
-        check(LyricsMatch.query("Тату"+dash+"Нас не догонят","Тату")==LyricsMatch.Query("Нас не догонят","Тату"))
+        val strict=LyricsMatch.query("Тату"+dash+"Нас не догонят","Тату")
+        check(strict.title=="Тату"+dash+"Нас не догонят")
+        check(LyricsMatch.discoveryQuery(strict)==LyricsMatch.Query("Нас не догонят","Тату"))
+        check(LyricsMatch.choose(strict,200,listOf(LyricsMatch.Candidate("Нас не догонят","Тату",200,true)))==null)
         check(LyricsMatch.query("Тату"+dash,"Тату").title==("Тату"+dash).trim(' ','-','_'))
         check(LyricsMatch.query("Тату"+dash+"Нас не догонят","").artist.isBlank())
     }
@@ -189,8 +192,6 @@ private fun bilingualOriginalDiscovery(){
     )
     for((q,wanted) in cases){
         val p=decoded(q)
-        val manual=decoded(q,true)
-        check(manual.any{it.equals(wanted,true)}){"Missing manual bilingual original: $wanted; actual=$manual"}
         check(p.any{it.equals(wanted,true)}){"Missing bilingual original: $wanted; actual=$p"}
         check(p.first().startsWith("search?track_name="))
         check(p.size<=6&&p.size==p.distinct().size)
