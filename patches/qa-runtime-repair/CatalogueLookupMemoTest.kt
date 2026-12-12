@@ -22,6 +22,12 @@ fun main(){
     check(normalizedCalls==1)
     check(normalized.getOrLoad("Song remix","Singer",180){Response(++normalizedCalls,true)}.value==2)
     check(normalized.getOrLoad("Song","Singer",181){Response(++normalizedCalls,true)}.value==3)
+    val resumed=CatalogueLookupMemo<Response>({it.complete},{1L});var resumedCalls=0
+    fun scanPhase(title:String,seconds:Long)=resumed.getOrLoad(title,"Singer",seconds){Response(++resumedCalls,true)}
+    check(scanPhase("Song",180).value==1)
+    // Same bounded cache after cancellation: equal requests reuse the result.
+    check(scanPhase("Song",180).value==1 && resumedCalls==1)
+    check(scanPhase("Song",181).value==2)
     val bounded=CatalogueLookupMemo<Int>({true},{it.toLong()});var calls=0
     repeat(2){bounded.getOrLoad("large","artist",1){calls++;2_000_001}}
     check(calls==2)
