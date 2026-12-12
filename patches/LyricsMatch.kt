@@ -43,6 +43,15 @@ internal object LyricsMatch {
         // Only remove a glued prefix when the original filename explicitly uses an underscore separator.
         val encodedArtist=clean(artist).replace(' ','_')
         if(a.isNotBlank()&&encodedArtist.isNotBlank()&&title.trim().startsWith(encodedArtist+"_",ignoreCase=true)&&t.startsWith(a+" ",ignoreCase=true)&&!t.contains(rx6))t=t.substring(a.length).trim()
+        // A known artist can prefix a filename without spaces around the dash.
+        // Do not guess the artist from an ambiguous undelimited title.
+        if(a.isNotBlank()&&t.startsWith(a,ignoreCase=true)){
+            val rest=t.substring(a.length)
+            if(rest.isNotEmpty()&&rest[0] in "-–—"){
+                val candidate=rest.substring(1).trim()
+                if(candidate.isNotBlank())t=candidate
+            }
+        }
         val parts=t.split(rx6,limit=2)
         if(parts.size==2&&parts.all{it.isNotBlank()}){
             if(a.isBlank()){a=parts[0];t=parts[1]}

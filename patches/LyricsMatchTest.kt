@@ -6,6 +6,12 @@ fun main(){
     check(mixedTitle.title=="nas ne dogonyat" && mixedTitle.artist=="t.A.T.u."){mixedTitle}
     val bothLatin=LyricsMatch.alternateProviderQuery(LyricsMatch.Query("Nas ne dogonyat","Tatu"))!!
     check(bothLatin.title=="нас не догонят" && bothLatin.artist=="Тату"){bothLatin}
+    for(dash in listOf("-","–","—")){
+        check(LyricsMatch.query("Тату"+dash+"Нас не догонят","Тату")==LyricsMatch.Query("Нас не догонят","Тату"))
+        check(LyricsMatch.query("Тату"+dash,"Тату").title==("Тату"+dash).trim(' ','-','_'))
+        check(LyricsMatch.query("Тату"+dash+"Нас не догонят","").artist.isBlank())
+    }
+    check(LyricsMatch.query("Metallica-One","Metallica Tribute").title=="Metallica-One")
     videoRegression147()
     artistAliasIndexRegression()
     bilingualOriginalDiscovery()
