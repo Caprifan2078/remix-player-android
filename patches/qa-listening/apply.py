@@ -138,3 +138,4 @@ subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'translation-
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'auto-playing-lyrics.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'catalogue-identical-timings.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'recognize-selected-version.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(base.parent/'qa-runtime-repair'/'fast-missing-lyrics.py'),str(root)],check=True)

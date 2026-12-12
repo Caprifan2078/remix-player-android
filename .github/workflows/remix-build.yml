@@ -316,6 +316,8 @@ jobs:
           java -jar "$RUNNER_TEMP/model-transfer.jar"
       - name: APK signing metadata regression
         run: python3 scripts/test-apk-signing-info.py
+      - name: Fast missing lyrics binding
+        run: python3 patches/qa-runtime-repair/test-fast-missing-lyrics.py "source/$PROJECT"
       - name: Selected version lyric safety
         run: python3 patches/qa-runtime-repair/test-selected-version.py "source/$PROJECT"
       - name: Static privacy and accessibility regression
