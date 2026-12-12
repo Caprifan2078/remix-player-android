@@ -30,4 +30,31 @@ class CatalogueScanCheckpointTest {
             assertNull(CatalogueScanCheckpoint.load(file))
         }finally{file.delete()}
     }
+    @Test fun interruptedWorkerCanPersistItsCompletedRows(){
+        val file=File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,"catalogue-interrupted-test.json")
+        file.delete()
+        try {
+            val track=LibraryLyricsPlan.Track("a","Song","Artist","a",null,"","")
+            val rows=listOf(LibraryLyricsPlan.Result(track,LibraryLyricsPlan.Status.WORDS,"Completed words"))
+            val saved=java.util.concurrent.atomic.AtomicBoolean(false)
+            val interruptPreserved=java.util.concurrent.atomic.AtomicBoolean(false)
+            val worker=Thread {
+                Thread.currentThread().interrupt()
+                try { throw InterruptedException("cancelled") }
+                finally {
+                    saved.set(CatalogueScanCheckpoint.save(file,listOf(track),rows))
+                    interruptPreserved.set(Thread.currentThread().isInterrupted)
+                }
+            }
+            worker.uncaughtExceptionHandler=Thread.UncaughtExceptionHandler { _, error ->
+                if(error !is InterruptedException) throw error
+            }
+            worker.start();worker.join(10000)
+            assertFalse("worker did not finish",worker.isAlive)
+            assertTrue("interrupted worker could not persist",saved.get())
+            assertTrue("interrupt status was lost",interruptPreserved.get())
+            assertEquals(rows,CatalogueScanCheckpoint.load(file)!!.rows)
+        }finally{file.delete()}
+    }
+
 }
