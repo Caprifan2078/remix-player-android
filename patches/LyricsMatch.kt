@@ -215,7 +215,7 @@ internal object LyricsMatch {
             listOf(structured(sameArtist),generic(both))
         }
         // Keep at least one transliteration/artist-alias fallback when available.
-        return (primary.take(1)+punctuationPath+primary.drop(1).take(3)+titleOnly+layout+primary.drop(4)+alternate).distinct().take(6)
+        return (primary.take(1)+punctuationPath+primary.drop(1).take(3)+titleOnly+listOfNotNull(bilingualOriginal)+layout+primary.drop(4)+alternate).distinct().take(6)
     }
     /** Ratio is proposed only after a human identifies the same full song. */
     fun confirmedRatio(originalSeconds:Long,versionMs:Long):Double?{
