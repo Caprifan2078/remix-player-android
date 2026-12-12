@@ -6,6 +6,7 @@ scan=text.split('    private fun scanLibraryLyrics(){',1)[1].split('    private 
 work=text.split('    private fun <T> stemWork(',1)[1].split('    private val picker=',1)[0]
 assert 'val memo=previousMemo?:CatalogueLookupMemo<LyricsLookup.AutomaticResult>({!it.incomplete}' in scan
 assert 'memo.getOrLoad(t.title,t.artist,seconds)' in scan
+assert 'memo.awaitRequestSlot({android.os.SystemClock.elapsedRealtime()},{Thread.sleep(it)})' in scan
 assert 'LyricsMatch.query(title,artist).let{it.title to it.artist}' in scan
 assert 'LibraryLyricsPlan.propose(t,duration,found.suggestions' in scan
 assert 'if(!reported)reviewCatalogueScan(CatalogueScan(rows.toList()' in scan

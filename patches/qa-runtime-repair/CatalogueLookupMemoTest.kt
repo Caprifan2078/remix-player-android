@@ -28,6 +28,14 @@ fun main(){
     // Same bounded cache after cancellation: equal requests reuse the result.
     check(scanPhase("Song",180).value==1 && resumedCalls==1)
     check(scanPhase("Song",181).value==2)
+    var clock=100L;val sleeps=mutableListOf<Long>()
+    val limiter=CatalogueLookupMemo<Int>({true},{1L})
+    fun slot()=limiter.awaitRequestSlot({clock},{delay->sleeps.add(delay);clock+=delay})
+    slot();check(sleeps.isEmpty())
+    clock+=200;slot();check(sleeps==listOf(1300L)&&clock==1600L)
+    clock+=1600;slot();check(sleeps.size==1)
+    Thread.currentThread().interrupt()
+    try{check(runCatching{slot()}.exceptionOrNull() is InterruptedException)}finally{Thread.interrupted()}
     val bounded=CatalogueLookupMemo<Int>({true},{it.toLong()});var calls=0
     repeat(2){bounded.getOrLoad("large","artist",1){calls++;2_000_001}}
     check(calls==2)

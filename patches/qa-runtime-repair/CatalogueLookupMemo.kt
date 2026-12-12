@@ -7,6 +7,19 @@ internal class CatalogueLookupMemo<T>(private val reusable:(T)->Boolean,private 
     private data class Item<T>(val value:T,val weight:Long)
     private val entries=LinkedHashMap<Key,Item<T>>(128,.75f,true)
     private var total=0L
+    private var lastRequestAt:Long?=null
+    /** Keep the per-scan rate limit across cancellation and same-session resume. */
+    fun awaitRequestSlot(now:()->Long,sleep:(Long)->Unit,spacingMs:Long=1500L){
+        require(spacingMs>=0)
+        while(true){
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            val current=now();val previous=lastRequestAt
+            if(previous==null){lastRequestAt=current;return}
+            val elapsed=if(current>=previous)current-previous else 0L
+            if(elapsed>=spacingMs){lastRequestAt=current;return}
+            sleep(spacingMs-elapsed)
+        }
+    }
     fun getOrLoad(title:String,artist:String,seconds:Long,load:()->T):T {
         if(Thread.currentThread().isInterrupted)throw InterruptedException()
         val identity=requestIdentity(title,artist)

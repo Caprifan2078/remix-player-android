@@ -30,5 +30,10 @@ replace('CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()
 replace('else "Поиск прерван. Не удалось сохранить прогресс; продолжите или проверьте найденное до закрытия приложения."),snapshots))',
         'else "Поиск прерван. Не удалось сохранить прогресс; продолжите или проверьте найденное до закрытия приложения."),snapshots,memo))')
 replace('continueCatalogueScan(pending,completed)','continueCatalogueScan(pending,completed,report.memo)')
+replace('                    var lastRequest=0L\n','')
+replace('''                                        val delay=1500L-(android.os.SystemClock.elapsedRealtime()-lastRequest)
+                                        if(delay>0)Thread.sleep(delay)
+                                        lastRequest=android.os.SystemClock.elapsedRealtime()''',
+        '                                        memo.awaitRequestSlot({android.os.SystemClock.elapsedRealtime()},{Thread.sleep(it)})')
 p.write_text(s)
 print('PASS: bounded catalogue request cache survives same-session resume')
