@@ -20,6 +20,10 @@ edit('''    private fun scanLibraryLyrics(){''','''    private fun catalogueChec
         }
     }
     private fun scanLibraryLyrics(){''')
+edit('''        var reported=false
+        stemWork("Поиск текстов для медиатеки…",{''','''        var reported=false
+        val checkpointSaved=java.util.concurrent.atomic.AtomicBoolean(false)
+        stemWork("Поиск текстов для медиатеки…",{''')
 edit('''                    var stopped:String?=null;var chars=rows.sumOf{it.raw?.length?:0}''','''                    var stopped:String?=null;var chars=rows.sumOf{it.raw?.length?:0}
                     var checkpointOk=CatalogueScanCheckpoint.save(catalogueCheckpoint(),snapshots,rows)''')
 edit('''                        chars+=next;rows.add(r)
@@ -33,10 +37,13 @@ edit('for((i,t) in snapshots.withIndex().drop(rows.size)){', 'try {\n           
 edit('''                    CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null)''', '''                    } finally {
                         if(rows.isNotEmpty()&&(rows.size%5!=0||!checkpointOk))
                             checkpointOk=CatalogueScanCheckpoint.save(catalogueCheckpoint(),snapshots,rows)
+                        checkpointSaved.set(checkpointOk)
                     }
                     CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null)''')
 edit('''                    CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null)''','''                    if(!checkpointOk)stopped=listOfNotNull(stopped,"Не удалось сохранить прогресс; продолжение после закрытия приложения недоступно.").joinToString("\\n")
                     CatalogueScan(rows.toList(),snapshots.size,stopped,if(rows.lastOrNull()?.status==LibraryLyricsPlan.Status.NETWORK)snapshots else null)''')
+edit('''"Поиск прерван. Можно продолжить в этой сессии или проверить найденное.",snapshots))''','''(if(checkpointSaved.get()) "Поиск прерван. Результаты сохранены; можно продолжить или проверить найденное."
+                         else "Поиск прерван. Не удалось сохранить прогресс; продолжите или проверьте найденное до закрытия приложения."),snapshots))''')
 edit('''            "Найти тексты для медиатеки" to {scanLibraryLyrics()},''','''            "Найти тексты для медиатеки" to {scanLibraryLyrics()},
             "Восстановить поиск текстов" to {restoreCatalogueScan()},''')
 p.write_text(s)
