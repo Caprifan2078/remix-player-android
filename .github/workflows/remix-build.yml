@@ -31,7 +31,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Verify and extract original source
         run: |
           printf '%s  %s\n' "$SOURCE_SHA256" "$SOURCE_ZIP" | sha256sum -c -
@@ -78,10 +80,11 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/037-fast-text-search.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/038-wave-player.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/039-handoff-guard.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/040-stability-fixes.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
           test -f "source/$PROJECT/app/build.gradle.kts"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
           java-version: '17'
@@ -97,7 +100,7 @@ jobs:
           test -x "$manager"
           "$manager" --version
           "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
         with:
           gradle-version: '8.9'
       - name: Build native MP3 and Whisper
@@ -115,7 +118,7 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk | tee "$GITHUB_WORKSPACE/diagnostics/apk.sha256"
       - name: Save APK before further checks
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: RemixPlayer-v0.66-debug-UNVERIFIED
           path: source/RemixPlayer_v0.66/app/build/outputs/apk/debug/app-debug.apk
@@ -125,7 +128,7 @@ jobs:
         run: |
           set -o pipefail
           gradle --no-daemon :app:assembleDebugAndroidTest --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/diagnostics/instrumentation-build.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: RemixPlayer-v0.66-instrumentation
           path: source/RemixPlayer_v0.66/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -136,12 +139,12 @@ jobs:
           cp model-qa/RealModelAcceptanceTest.kt model-qa/DirectWhisperDownloadTest.kt "source/$PROJECT/app/src/androidTest/java/app/remix/player/"
           cd "source/$PROJECT"
           gradle --no-daemon :app:assembleDebugAndroidTest --stacktrace
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Real-model-instrumentation
           path: source/RemixPlayer_v0.66/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: APK-build-diagnostics
@@ -152,7 +155,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - run: |
           printf '%s  %s\n' "$SOURCE_SHA256" "$SOURCE_ZIP" | sha256sum -c -
           unzip -q "$SOURCE_ZIP" -d source
@@ -198,9 +203,10 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/037-fast-text-search.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/038-wave-player.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/039-handoff-guard.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/040-stability-fixes.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
           java-version: '17'
@@ -267,7 +273,7 @@ jobs:
           bash tests/run-mp3-host.sh 2>&1 | tee "$GITHUB_WORKSPACE/host-logs/mp3.log"
           python3 tests/test-native-audit.py 2>&1 | tee "$GITHUB_WORKSPACE/host-logs/native-test.log"
           python3 tests/test-release-gates.py 2>&1 | tee "$GITHUB_WORKSPACE/host-logs/release-gates.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: Host-test-logs
@@ -279,7 +285,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - run: |
           printf '%s  %s\n' "$SOURCE_SHA256" "$SOURCE_ZIP" | sha256sum -c -
           unzip -q "$SOURCE_ZIP" -d source
@@ -325,16 +333,17 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/037-fast-text-search.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/038-wave-player.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/039-handoff-guard.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/040-stability-fixes.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: RemixPlayer-v0.66-debug-UNVERIFIED
           path: apk
       - run: |
           set -o pipefail
           python3 "source/$PROJECT/scripts/check-native-apk.py" apk/app-debug.apk | tee native-audit.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: Native-audit
@@ -350,7 +359,9 @@ jobs:
       matrix:
         api: [29, 35]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - run: |
           printf '%s  %s\n' "$SOURCE_SHA256" "$SOURCE_ZIP" | sha256sum -c -
           unzip -q "$SOURCE_ZIP" -d source
@@ -396,13 +407,14 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/037-fast-text-search.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/038-wave-player.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/039-handoff-guard.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/040-stability-fixes.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: RemixPlayer-v0.66-debug-UNVERIFIED
           path: apk
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: RemixPlayer-v0.66-instrumentation
           path: test-apk
@@ -411,13 +423,13 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           script: bash patches/deep-emulator.sh source/RemixPlayer_v0.66 apk/app-debug.apk test-apk/app-debug-androidTest.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: Android-smoke-api-${{ matrix.api }}
@@ -428,7 +440,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - run: |
           printf '%s  %s\n' "$SOURCE_SHA256" "$SOURCE_ZIP" | sha256sum -c -
           unzip -q "$SOURCE_ZIP" -d source
@@ -474,9 +488,10 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/037-fast-text-search.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/038-wave-player.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/039-handoff-guard.py" "source/$PROJECT"
+          python3 "$GITHUB_WORKSPACE/patches/040-stability-fixes.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with: {distribution: temurin, java-version: '17'}
       - name: Install Android toolchain for lint
         shell: bash
@@ -490,7 +505,7 @@ jobs:
           test -x "$manager"
           "$manager" --version
           "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
         with: {gradle-version: '8.9'}
       - run: gradle --no-daemon :app:lintDebug --stacktrace
         working-directory: source/RemixPlayer_v0.66
@@ -509,7 +524,7 @@ jobs:
                   where = "" if loc is None else f"{loc.get('file','')}:{loc.get('line','')}"
                   print(f"{issue.get('severity')} {issue.get('id')} {where}: {issue.get('message')}")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: Lint-report
@@ -521,10 +536,10 @@ jobs:
     if: ${{ always() && needs.apk.result == 'success' && needs.host.result == 'success' && needs.native.result == 'success' && needs.smoke.result == 'success' && needs.lint.result == 'success' && needs.real-models.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: RemixPlayer-v0.66-debug-UNVERIFIED, path: candidate}
       - run: sha256sum candidate/app-debug.apk > candidate/apk.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: RemixPlayer-v0.66-automated-QA-candidate, path: candidate/, if-no-files-found: error}
 
   real-models:
@@ -533,10 +548,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: RemixPlayer-v0.66-debug-UNVERIFIED, path: apk}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: Real-model-instrumentation, path: test-apk}
       - name: Prepare synthetic speech fixture
         run: |
@@ -560,7 +577,7 @@ jobs:
           df -h "$HOME/.android/avd"
           test "$(awk '/MemTotal:/{print $2}' /proc/meminfo)" -ge 11534336
           test "$(df -Pk "$HOME/.android/avd" | awk 'NR==2 {print $4}')" -ge 8388608
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
           target: google_apis
@@ -568,7 +585,7 @@ jobs:
           ram-size: 8192M
           disk-size: 6G
           script: bash model-qa/run-combined-models.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: Real-model-results
