@@ -13,6 +13,7 @@ class ExoPlayer {
     val nextMediaItemIndex get()=if(currentMediaItemIndex+1<items.size)currentMediaItemIndex+1 else C.INDEX_UNSET
     var currentPosition=0L;var duration=20000L;var playbackState=Player.STATE_READY;var playerError:Throwable?=null
     var volume=1f;var playWhenReady=true;var isPlaying=true;var released=false;var seekBuffers=false
+    var playbackParameters=PlaybackParameters.DEFAULT
     val seeks=mutableListOf<Pair<Int,Long>>()
     fun getMediaItemAt(i:Int)=items[i]
     fun addListener(l:Player.Listener){listeners.add(l)}

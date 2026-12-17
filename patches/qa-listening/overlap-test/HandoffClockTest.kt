@@ -2,6 +2,7 @@ package app.remix.player
 import android.content.Context
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 
@@ -28,14 +29,23 @@ private fun automaticHandoff(clockStep:Long,bufferDelay:Long,drift:Long){
     val begin=14750+bufferDelay+clockStep*2
     SystemClock.now=begin;main.playbackState=Player.STATE_READY;main.isPlaying=true;main.currentPosition=4750+bufferDelay;preview.currentPosition=4750+bufferDelay+drift
     check(live.tick(5000,true))
-    for(t in listOf(25L,50L,75L,80L)){
-        SystemClock.now=begin+t;main.currentPosition=4750+bufferDelay+t;preview.currentPosition=4750+bufferDelay+drift+t
-        val result=live.tick(5000,true)
-        check(result==(t<80))
+    // Rate v3: when the preview is ahead by 5..150 ms, the muted primary gets a temporary
+    // speed correction and stays muted until the gap closes, then the 80 ms blend runs.
+    // Advance both decoders by their real playback speed instead of assuming fixed positions.
+    var mainMs=0.0;var previewMs=0.0;var t=0L
+    while(t<1800L&&!preview.released){
+        t++
+        mainMs+=main.playbackParameters.speed;previewMs+=1.0
+        SystemClock.now=begin+t
+        main.currentPosition=4750L+bufferDelay+mainMs.toLong()
+        preview.currentPosition=4750L+bufferDelay+drift+previewMs.toLong()
+        val active=live.tick(5000,true)
+        if(main.playbackParameters.speed!=1f)check(!preview.released&&preview.volume==1f&&main.volume==0f&&main.playbackParameters.speed<=1.21f&&active)
     }
-    check(preview.released&&main.volume==1f)
+    check(preview.released&&main.volume==1f){"No blend completion at drift=$drift delay=$bufferDelay t=$t"}
     check(main.seeks==listOf(1 to 4750L)){"Successful blend triggered an extra seek and buffering at drift=$drift: ${main.seeks}"}
     check(main.playbackState==Player.STATE_READY&&main.isPlaying)
+    check(main.playbackParameters==PlaybackParameters.DEFAULT)
     live.close()
 }
 fun main(){
