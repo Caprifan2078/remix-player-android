@@ -1,0 +1,188 @@
+diff -uNr a/app/src/main/java/app/remix/player/LiveOverlap.kt b/app/src/main/java/app/remix/player/LiveOverlap.kt
+--- a/app/src/main/java/app/remix/player/LiveOverlap.kt	2026-12-17 14:09:31.274974036 +0200
++++ b/app/src/main/java/app/remix/player/LiveOverlap.kt	2026-12-17 14:11:40.681259421 +0200
+@@ -3,6 +3,7 @@
+ import android.content.Context
+ import android.os.SystemClock
+ import androidx.media3.common.C
++import androidx.media3.common.PlaybackParameters
+ import androidx.media3.common.AudioAttributes
+ import androidx.media3.common.MediaItem
+ import androidx.media3.common.Player
+@@ -10,7 +11,7 @@
+ import androidx.media3.exoplayer.ExoPlayer
+ 
+ /** Optional two-decoder overlap. Primary player owns audio focus and the MediaSession.
+- * Main looper only. The preview never requests focus. No DSP/loop/speed changes during overlap.
++ * Main looper only. The preview never requests focus. No new overlaps during DSP/loops/non-default speed.
+  * Aborts on a stale queue, a seek, paused/buffering primary, or decoder failure.
+  */
+ @UnstableApi
+@@ -19,6 +20,38 @@
+     private var from=-1;private var to=-1;private var fromId="";private var toId=""
+     private var started=false;private var handing=false;private var handoffAt=0L;private var handoffTarget=-1L;private var internalSeek=false;private var autoPending=false
+     private var fadeWindow:OverlapCore.Window?=null;private val decoderStall=OverlapStall();private val decoderRecovery=OverlapRecovery();private var lagSince=0L;private var blendSince=0L;private var resynced=false;private var rejectedId:String?=null
++    // One audible user setting, one temporary correction on the muted stream.
++    // These are owned only by the current handoff, never the next song.
++    private var requestedRate = PlaybackParameters.DEFAULT
++    private var correction: PlaybackParameters? = null
++    internal fun projected(raw: PlaybackParameters): PlaybackParameters =
++        if (correction == raw) requestedRate else raw
++    internal fun completingAt(rate: PlaybackParameters): Boolean =
++        handing && preview != null && requestedRate == rate
++
++    internal fun beforeExternalRateCommand(rate: PlaybackParameters) {
++        val p = preview ?: return
++        heardIntro.note(fromId,toId,p.currentPosition,p.volume,started && p.isPlaying)
++        val now = SystemClock.elapsedRealtime()
++        if (handing && queueMatches() && to == main.currentMediaItemIndex &&
++            p.isPlaying && p.playerError == null && main.playWhenReady &&
++            main.playerError == null && now - handoffAt in 0L..1249L &&
++            rate.speed in 0.5f..2f && rate.pitch in 0.5f..2f) {
++            // Do not abort and seek over audio the preview can still play.
++            // Send the command to both renderers now. Next tick re-evaluates
++            // relative drift against the requested speed, not against 1x.
++            p.playbackParameters = rate
++            requestedRate = rate
++            correction = null
++            return
++        }
++        abort(started || handing)
++    }
++    private fun resetCatchup() {
++        val prior = correction ?: return
++        correction = null
++        if (main.playbackParameters == prior) main.playbackParameters = requestedRate
++    }
+     private val heardIntro=HeardIntro()
+     private var pendingIntro:Pair<String,Long>?=null
+     private fun clearIntro(){heardIntro.clear();pendingIntro=null}
+@@ -32,7 +65,7 @@
+     }
+     private val listener=object:Player.Listener {
+         override fun onPositionDiscontinuity(oldPosition:Player.PositionInfo,newPosition:Player.PositionInfo,reason:Int){
+-            if(internalSeek||(handing&&reason==Player.DISCONTINUITY_REASON_SEEK&&newPosition.mediaItemIndex==to&&kotlin.math.abs(newPosition.positionMs-handoffTarget)<150))return
++            if(internalSeek)return
+             if(reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION&&started&&newPosition.mediaItemIndex==to){main.volume=0f;autoPending=true;return}
+             if(reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION){
+                 val oldId=oldPosition.mediaItem?.mediaId.orEmpty()
+@@ -53,7 +86,7 @@
+     init{main.addListener(listener)}
+     private fun debug(message:String){if((context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)android.util.Log.d("RemixOverlap",message)}
+     private fun queueMatches():Boolean=from in 0 until main.mediaItemCount&&to in 0 until main.mediaItemCount&&main.getMediaItemAt(from).mediaId==fromId&&main.getMediaItemAt(to).mediaId==toId
+-    private fun abort(reject:Boolean){if(preview!=null)debug("finish reject="+reject+" started="+started+" handing="+handing);if(reject&&preview!=null)rejectedId=fromId;
++    private fun abort(reject:Boolean){resetCatchup();requestedRate=PlaybackParameters.DEFAULT;if(preview!=null)debug("finish reject="+reject+" started="+started+" handing="+handing);if(reject&&preview!=null)rejectedId=fromId;
+         if(preview!=null&&queueMatches()&&main.currentMediaItemIndex==to){
+             heardIntro.take(fromId,toId,main.currentPosition)?.let{applyIntro(it)}
+         }
+@@ -92,6 +125,33 @@
+             val correctItem=main.currentMediaItemIndex==to
+             val previewReady=p.playbackState==Player.STATE_READY&&p.playerError==null
+             val action=HandoffGuard.decide(main.currentPosition,p.currentPosition,if(previewReady)elapsed else 1800L,correctItem&&main.isPlaying,p.isPlaying,resynced,blendSince!=0L&&previewReady)
++            val lag=p.currentPosition-main.currentPosition
++            // A manual speed increase during initial buffering can create
++            // up to 300 media ms of lag at 2x. Keep the audible stream in
++            // control only if both decoders are moving and time is bounded.
++            val extended = requestedRate != PlaybackParameters.DEFAULT && !resynced
++            if ((action == HandoffGuard.Action.BLEND || extended) &&
++                correctItem && previewReady && main.isPlaying && p.isPlaying &&
++                blendSince == 0L && lag in 5L..(if (extended) 320L else 150L) && elapsed < 1250L &&
++                main.volume == 0f && projected(main.playbackParameters) == requestedRate &&
++                p.playbackParameters == requestedRate) {
++                val boost = minOf(if (extended) .35f else .2f, lag / 100f)
++                val target = PlaybackParameters(requestedRate.speed + boost, requestedRate.pitch)
++                if (correction != target) {
++                    correction = target
++                    main.playbackParameters = target
++                }
++                p.volume = 1f
++                return true
++            }
++            if (correction != null) {
++                resetCatchup()
++                if (action == HandoffGuard.Action.BLEND && elapsed < 1250L) {
++                    main.volume = 0f
++                    p.volume = 1f
++                    return true
++                }
++            }
+             fun forward(){
+                 if(!correctItem||!queueMatches()||!main.playWhenReady){debug("handoff correction blocked item="+correctItem+" ready="+main.playWhenReady);return}
+                 val audible=heardIntro.forwardTarget(fromId,toId,main.currentPosition,p.currentPosition)?:return
+diff -uNr a/app/src/main/java/app/remix/player/PlaybackService.kt b/app/src/main/java/app/remix/player/PlaybackService.kt
+--- a/app/src/main/java/app/remix/player/PlaybackService.kt	2026-12-17 14:09:31.275356964 +0200
++++ b/app/src/main/java/app/remix/player/PlaybackService.kt	2026-12-17 14:11:40.681540325 +0200
+@@ -111,7 +111,10 @@
+         if(deadline>0&&now>=deadline){PlaybackOptions.sleepDeadline=0;p.pause();if(MixerSession.active)MixerSession.stop(this@PlaybackService)}
+         val loop=RepeatRegion.active;LoopCore.seek(loop,p.currentMediaItem?.mediaId,p.currentPosition,p.isPlaying)?.let{p.seekTo(it)}
+         val params=p.playbackParameters
+-        val eligible=OverlapCore.eligible(params.speed,params.pitch,p.repeatMode==Player.REPEAT_MODE_ONE,RepeatRegion.active!=null,Presets.active!=Presets.all.first()||EqualizerSettings.get().any{it!=0f},MixerSession.active)
++        // A rate command may finish an in-flight handoff, but must never
++        // enable a new overlap or override loop, effects or mixer policy.
++        val rate = if (overlap?.completingAt(params) == true) PlaybackParameters.DEFAULT else params
++        val eligible=OverlapCore.eligible(rate.speed,rate.pitch,p.repeatMode==Player.REPEAT_MODE_ONE,RepeatRegion.active!=null,Presets.active!=Presets.all.first()||EqualizerSettings.get().any{it!=0f},MixerSession.active)
+         val mixing=overlap?.tick(PlaybackOptions.overlapMs,eligible,getSharedPreferences("play_options",MODE_PRIVATE).let{prefs->SmartCrossfade.enabled(if(prefs.contains("smart_overlap"))prefs.getBoolean("smart_overlap",false)else null,prefs.contains("overlap_ms"))})==true
+         if(!mixing){val target=PlaybackTiming.gain(p.currentPosition,p.duration,if(PlaybackOptions.overlapMs>0)0 else PlaybackOptions.fadeMs,true,true);if(kotlin.math.abs(p.volume-target)>.002f)p.volume=target}
+         handler.removeCallbacks(this)
+@@ -134,12 +137,14 @@
+             override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){if((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)android.util.Log.d("RemixPlayback","ready="+playWhenReady+" reason="+reason)}
+             override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason:Int){if((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)android.util.Log.d("RemixPlayback","suppression="+playbackSuppressionReason)}
+         })
+-        overlap=LiveOverlap(this,player)
++        val coordinator=LiveOverlap(this,player)
++        overlap=coordinator
++        val publicPlayer=RequestedRatePlayer(player,coordinator)
+         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true)
+         player.setHandleAudioBecomingNoisy(true)
+         player.addListener(object: Player.Listener { override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { if(RepeatRegion.active?.id!=mediaItem?.mediaId)RepeatRegion.active=null;Presets.active=Presets.all.first(); player.playbackParameters=PlaybackParameters.DEFAULT } })
+         val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+-        session=MediaSession.Builder(this,player).setSessionActivity(open).setCustomLayout(SystemMediaControls.buttons()).setCallback(object: SystemMediaControls(this@PlaybackService) {
++        session=MediaSession.Builder(this,publicPlayer).setSessionActivity(open).setCustomLayout(SystemMediaControls.buttons()).setCallback(object: SystemMediaControls(this@PlaybackService) {
+             override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>): com.google.common.util.concurrent.ListenableFuture<MutableList<MediaItem>> {
+                 val resolved=mediaItems.map { item -> val uri=item.requestMetadata.mediaUri ?: item.localConfiguration?.uri
+                     if(uri==null || uri.scheme!="content") return com.google.common.util.concurrent.Futures.immediateFailedFuture(IllegalArgumentException("Only local content URIs"))
+@@ -148,7 +153,7 @@
+             }
+         }).build()
+         player.addListener(object:Player.Listener{override fun onEvents(player:Player,events:Player.Events){if(player.isPlaying&&MixerSession.active)MixerSession.stop(this@PlaybackService);if(events.contains(Player.EVENT_IS_PLAYING_CHANGED)||events.contains(Player.EVENT_POSITION_DISCONTINUITY)||events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)||events.contains(Player.EVENT_TIMELINE_CHANGED)||events.contains(Player.EVENT_REPEAT_MODE_CHANGED)||events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)){bookmark();historyTick();handler.removeCallbacks(checkpoint);if(player.isPlaying)handler.postDelayed(checkpoint,5000);handler.removeCallbacks(playbackClock);handler.post(playbackClock)}else if(events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED))bookmark()}})
+-        PulseWidget.attach(this,player);handler.postDelayed(checkpoint,5000);handler.post(playbackClock)
++        PulseWidget.attach(this,publicPlayer);handler.postDelayed(checkpoint,5000);handler.post(playbackClock)
+     }
+     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession?=session
+     override fun onDestroy() { PulseWidget.detach(this);handler.removeCallbacks(checkpoint);handler.removeCallbacks(playbackClock);bookmark();historyTick();overlap?.close();overlap=null;session?.let { it.player.release(); it.release() }; session=null; super.onDestroy() }
+diff -uNr a/app/src/main/java/app/remix/player/RequestedRatePlayer.kt b/app/src/main/java/app/remix/player/RequestedRatePlayer.kt
+--- a/app/src/main/java/app/remix/player/RequestedRatePlayer.kt	1970-01-01 02:00:00.000000000 +0200
++++ b/app/src/main/java/app/remix/player/RequestedRatePlayer.kt	2026-12-17 14:11:40.681411370 +0200
+@@ -0,0 +1,32 @@
++package app.remix.player
++
++import androidx.media3.common.ForwardingSimpleBasePlayer
++import androidx.media3.common.PlaybackParameters
++import androidx.media3.common.Player
++import androidx.media3.common.util.UnstableApi
++import com.google.common.util.concurrent.ListenableFuture
++
++/**
++ * Public player for MediaSession, system controls and the widget, all on the
++ * player looper. Internal decoder catch-up is not a user speed setting.
++ * Project state, not just the getter: listeners must get the same view.
++ */
++@UnstableApi
++internal class RequestedRatePlayer(
++    delegate: Player,
++    private val coordinator: LiveOverlap
++) : ForwardingSimpleBasePlayer(delegate) {
++    override fun getState(): State {
++        val raw = super.getState()
++        val visible = coordinator.projected(raw.playbackParameters)
++        return if (visible == raw.playbackParameters) raw
++        else raw.buildUpon().setPlaybackParameters(visible).build()
++    }
++
++    override fun handleSetPlaybackParameters(parameters: PlaybackParameters): ListenableFuture<*> {
++        // Intercept the command even if speed equals the temporary 1.2x.
++        // ExoPlayer need not emit a change event for an identical value.
++        coordinator.beforeExternalRateCommand(parameters)
++        return super.handleSetPlaybackParameters(parameters)
++    }
++}

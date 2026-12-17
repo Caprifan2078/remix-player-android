@@ -3,6 +3,7 @@ import android.net.Uri
 object C {const val INDEX_UNSET=-1;const val USAGE_MEDIA=1;const val AUDIO_CONTENT_TYPE_MUSIC=2}
 class AudioAttributes {class Builder{fun setUsage(v:Int)=this;fun setContentType(v:Int)=this;fun build()=AudioAttributes()}}
 class Timeline
+data class PlaybackParameters(val speed:Float,val pitch:Float=1f){companion object{val DEFAULT=PlaybackParameters(1f)}}
 class MediaItem(val mediaId:String,val localConfiguration:LocalConfiguration?=LocalConfiguration(Uri("content")),val requestMetadata:RequestMetadata=RequestMetadata(null)) {
     class LocalConfiguration(val uri:Uri)
     class RequestMetadata(val mediaUri:Uri?)
