@@ -94,6 +94,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/054-rate-v3-handoff.patch"
+          python3 "$GITHUB_WORKSPACE/patches/055-lifecycle-safety.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
           test -f "source/$PROJECT/app/build.gradle.kts"
@@ -294,6 +295,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/054-rate-v3-handoff.patch"
+          python3 "$GITHUB_WORKSPACE/patches/055-lifecycle-safety.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
@@ -776,6 +778,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/054-rate-v3-handoff.patch"
+          python3 "$GITHUB_WORKSPACE/patches/055-lifecycle-safety.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -862,6 +865,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/054-rate-v3-handoff.patch"
+          python3 "$GITHUB_WORKSPACE/patches/055-lifecycle-safety.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/download-artifact@v4
@@ -955,6 +959,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/patches/052-premium-design.py" "source/$PROJECT"
           python3 "$GITHUB_WORKSPACE/patches/053-efficient-audio.py" "source/$PROJECT"
           patch --batch --forward -d "source/$PROJECT" -p1 < "$GITHUB_WORKSPACE/patches/054-rate-v3-handoff.patch"
+          python3 "$GITHUB_WORKSPACE/patches/055-lifecycle-safety.py" "source/$PROJECT"
           cp "$GITHUB_WORKSPACE/patches/MixerLyricsUiAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/MixerLyricsUiAcceptanceTest.kt"
           cp "$GITHUB_WORKSPACE/patches/StudioAcceptanceTest.kt" "source/$PROJECT/app/src/androidTest/java/app/remix/player/StudioAcceptanceTest.kt"
       - uses: actions/setup-java@v4
