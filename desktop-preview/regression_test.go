@@ -4,10 +4,21 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestImportedLibraryBrowse(t *testing.T) {
 	dir := t.TempDir()
+	// On Windows an antivirus scan can briefly hold newly imported audio files,
+	// making TempDir's single RemoveAll fail with "directory is not empty".
+	t.Cleanup(func() {
+		for i := 0; i < 20; i++ {
+			if os.RemoveAll(dir) == nil {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	})
 	names := make([]string, 351)
 	roots := make([]int, 351)
 	for i := range names {
