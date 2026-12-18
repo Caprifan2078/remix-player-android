@@ -47,7 +47,7 @@
   .brand div{display:none}
   .brand img{width:30px;height:30px;border-radius:9px}
   .brand small{font-size:7px;letter-spacing:1px}
-  .sidebar .nav-title,.playlist-title,#playlists,.side-bottom small,#exit{display:none}
+  .sidebar .nav-title,.playlist-title,#playlists,.playlist-new,.side-bottom small,#exit{display:none}
   .sidebar nav{flex-direction:row;gap:3px;flex:none}
   .sidebar nav button{padding:7px 7px;min-height:36px;font-size:11px;gap:3px}
   .sidebar nav button span{font-size:13px}
@@ -176,6 +176,11 @@ body{background:radial-gradient(1100px 680px at 15% -12%,#241e3b 0%,transparent 
 .karaoke-head .eyebrow{color:var(--accent);margin-bottom:5px}
 .karaoke-head strong{font-size:17px;font-weight:700}
 .karaoke-head .quiet{font-size:17px;padding:6px 10px}
+.karaoke-controls{display:flex;align-items:center;gap:6px;flex:none}
+.karaoke-controls button{min-width:38px;height:38px;border-radius:12px;display:inline-grid;place-items:center;font-size:17px;color:var(--muted);background:rgba(255,255,255,.04)}
+.karaoke-controls button:hover{background:#2f2a4a;color:var(--fg)}
+#karaokePlay{background:#3a3255;color:var(--accent);min-width:46px;font-size:18px}
+#karaokePlay:hover{background:#4a4070;color:#fff}
 .karaoke-lines{flex:1;min-height:0;overflow:auto;position:relative;display:flex;flex-direction:column;gap:8px;padding:14vh 6vw;scrollbar-width:none}
 .karaoke-lines::-webkit-scrollbar{display:none}
 .karaoke-line{--p:0;display:block;width:100%;text-align:center;font-size:clamp(20px,2.7vw,34px);line-height:1.32;font-weight:700;padding:10px 22px;border-radius:18px;background:transparent;color:#676884;white-space:normal;overflow-wrap:anywhere;transition:color .2s,transform .2s,background .2s}
@@ -186,3 +191,47 @@ body{background:radial-gradient(1100px 680px at 15% -12%,#241e3b 0%,transparent 
 #karaokeHint{flex:none;text-align:center}
 @media(max-width:800px){.vizbox{display:none}.lyrics-tools select{max-width:70px}.karaoke-full{padding:14px 12px 10px}.karaoke-lines{padding:10vh 2vw}}
 @media(prefers-reduced-motion:reduce){.karaoke-full,.rec-row button.recording{animation:none}}
+
+/* --- Stage 4: favorite/playlist editing, MP3/FLAC export buttons, word-level karaoke --- */
+.track-actions{display:flex;align-items:center;gap:4px;flex:none}
+.track-actions button{width:34px;height:34px;display:inline-grid;place-items:center;border-radius:10px;font-size:18px;color:var(--muted);line-height:1}
+.track-actions button:hover{background:#292a37;color:var(--fg)}
+#heart{color:var(--muted)!important;font-size:23px!important;line-height:1}
+#heart.active{color:var(--accent)!important}
+#playlistAdd{font-size:20px;font-weight:600}
+#playlistAdd[aria-expanded=true]{background:#342d4c;color:var(--accent)}
+.playlist-menu{background:var(--panel);border:1px solid #383950;border-radius:14px;padding:10px;display:grid;gap:4px;margin:-12px 0 18px;box-shadow:0 12px 28px rgba(0,0,0,.35);max-height:280px;overflow:auto}
+.playlist-menu-title{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:700;margin:2px 4px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.playlist-option{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 9px;border-radius:9px;font-size:13px;background:transparent;min-width:0}
+.playlist-option span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.playlist-option:hover{background:var(--surface)}
+.playlist-option .mark{width:16px;color:var(--muted);flex:none;text-align:center}
+.playlist-option.on{color:var(--accent);font-weight:600}
+.playlist-option.on .mark{color:var(--accent)}
+.playlist-menu-new{display:flex;gap:6px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line)}
+.playlist-menu-new input{flex:1;min-width:0;background:#14151d;border:1px solid var(--line);border-radius:9px;color:var(--fg);padding:7px 9px;font-size:12px}
+.playlist-menu-new input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.playlist-menu-new .primary{padding:7px 10px;font-size:11px;white-space:nowrap}
+.playlist-new{padding:8px 4px 0}
+.playlist-new .quiet{width:100%;text-align:left;padding:8px 10px;border-radius:9px;font-size:12px}
+.playlist-new .quiet:hover{background:#242536;color:var(--accent)}
+#newPlaylistForm{display:flex;gap:4px;margin-top:4px;align-items:center}
+#newPlaylistForm[hidden]{display:none}
+#newPlaylistForm input{flex:1;min-width:0;background:#14151d;border:1px solid var(--line);border-radius:8px;color:var(--fg);padding:6px 7px;font-size:11px}
+#newPlaylistForm input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#newPlaylistForm .primary{padding:6px 8px;font-size:10px}
+#newPlaylistForm .quiet{padding:5px 6px}
+.library-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+#deletePlaylist{flex:none;font-size:11px;padding:8px 10px;border-radius:9px;background:var(--surface);margin-top:4px}
+#deletePlaylist:hover{background:#3c2630}
+.danger{color:#ff9aa8!important}
+.rec-row .export-btn{background:var(--surface);color:var(--fg);padding:8px 11px;border-radius:9px;font-size:12px;font-weight:700}
+.rec-row .export-btn:hover{background:#34354a;color:var(--accent)}
+.rec-row .export-btn:disabled{opacity:.5;cursor:default}
+.karaoke-line .w{transition:color .15s,text-shadow .15s}
+.karaoke-line.active .w{color:#9d99bc}
+.karaoke-line.active .w.sung{color:#fff;text-shadow:0 0 22px rgba(198,181,250,.55)}
+.subtitle-line{color:rgba(255,255,255,.68)}
+.subtitle-line .w{transition:color .12s}
+.subtitle-line .w.sung{color:#fff}
+@media(max-width:800px){.library-head #deletePlaylist{font-size:10px;padding:6px 8px}.track-actions button{width:30px;height:30px}}

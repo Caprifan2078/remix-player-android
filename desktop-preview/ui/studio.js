@@ -856,7 +856,11 @@
   if ($('aiSimilar')) $('aiSimilar').addEventListener('click', () => runAI(false));
 
   /* ---------- remix recording (MediaRecorder on Web Audio output) ---------- */
-  let recorder = null, recChunks = [], recDest = null, recTimer = null, recStart = 0, recUrl = null;
+  let recorder = null, recChunks = [], recDest = null, recTimer = null, recStart = 0, recUrl = null, lastRecBlob = null, lastRecName = 'remix', ffmpegOk = false, exportBusy = false;
+  fetch('api/export/status').then(r => r.ok ? r.json() : null).then(d => {
+    ffmpegOk = !!(d && d.available);
+    if (!ffmpegOk) for (const id of ['recMp3', 'recFlac']) { const b = $(id); if (b) { b.hidden = true; b.disabled = true; b.title = 'ffmpeg не установлен (models/ffmpeg/ffmpeg.exe)'; } }
+  }).catch(() => {});
   function startRecording() {
     if (!actx || !master) { toast('Сначала запустите воспроизведение — звук ещё не активен', true); return; }
     if (recorder && recorder.state === 'recording') return;
@@ -872,20 +876,19 @@
         const blob = new Blob(recChunks, { type: (recorder && recorder.mimeType) || 'audio/webm' });
         if (recUrl) { try { URL.revokeObjectURL(recUrl); } catch (e) { /* ignore */ } }
         recUrl = URL.createObjectURL(blob);
+        const title = $('playingTitle') ? $('playingTitle').textContent : 'remix';
+        lastRecName = 'remix-' + (title || 'track').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60);
+        lastRecBlob = blob;
         const a = $('recDownload');
-        if (a) {
-          const title = $('playingTitle') ? $('playingTitle').textContent : 'remix';
-          a.href = recUrl;
-          a.download = 'remix-' + (title || 'track').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) + '.webm';
-          a.hidden = false;
-        }
-        if ($('recNote')) $('recNote').textContent = 'Ремикс записан: ' + (blob.size / 1024).toFixed(0) + ' КБ · нажмите «Скачать файл».';
+        if (a) { a.href = recUrl; a.download = lastRecName + '.webm'; a.hidden = false; }
+        if (ffmpegOk) for (const id of ['recMp3', 'recFlac']) { const b = $(id); if (b) b.hidden = false; }
+        if ($('recNote')) $('recNote').textContent = 'Ремикс записан: ' + (blob.size / 1024).toFixed(0) + ' КБ · скачайте webm или конвертируйте в MP3/FLAC.';
         if (typeof toast === 'function') toast('Ремикс записан — можно скачать');
       };
       recorder.start(250);
       recStart = Date.now();
       if ($('recBtn')) { $('recBtn').classList.add('recording'); $('recBtn').textContent = '■ Остановить'; }
-      if ($('recDownload')) $('recDownload').hidden = true;
+      for (const id of ['recDownload', 'recMp3', 'recFlac']) { const b = $(id); if (b) b.hidden = true; }
       if ($('recNote')) $('recNote').textContent = 'Идёт запись… трек играет со всеми эффектами.';
       if (recTimer) clearInterval(recTimer);
       recTimer = setInterval(() => { if ($('recTime')) $('recTime').textContent = fmtTime((Date.now() - recStart) / 1000); }, 250);
@@ -901,6 +904,35 @@
     if ($('recBtn')) { $('recBtn').classList.remove('recording'); $('recBtn').textContent = '● Записать'; }
   }
   if ($('recBtn')) $('recBtn').addEventListener('click', () => { if (recorder && recorder.state === 'recording') stopRecording(); else startRecording(); });
+  async function exportFormat(fmt) {
+    if (!lastRecBlob) { if (typeof toast === 'function') toast('Сначала запишите ремикс', true); return; }
+    if (exportBusy) return;
+    exportBusy = true;
+    const btn = fmt === 'mp3' ? $('recMp3') : $('recFlac');
+    const old = btn ? btn.textContent : fmt.toUpperCase();
+    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    if ($('recNote')) $('recNote').textContent = 'Конвертирую в ' + fmt.toUpperCase() + '…';
+    try {
+      const r = await fetch('api/export/convert?format=' + fmt, { method: 'POST', headers: { 'X-Remix-Request': '1', 'Content-Type': 'audio/webm' }, body: lastRecBlob });
+      if (!r.ok) { let msg = ''; try { msg = (await r.json()).error; } catch (e) { /* ignore */ } throw new Error(msg || ('Ошибка ' + r.status)); }
+      const out = await r.blob();
+      const url = URL.createObjectURL(out);
+      const a = document.createElement('a');
+      a.href = url; a.download = lastRecName + '.' + fmt;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 60000);
+      if ($('recNote')) $('recNote').textContent = 'Готово: ' + lastRecName + '.' + fmt + ' · ' + Math.round(out.size / 1024) + ' КБ';
+      if (typeof toast === 'function') toast('Скачан ' + fmt.toUpperCase() + ' (' + Math.round(out.size / 1024) + ' КБ)');
+    } catch (e) {
+      if ($('recNote')) $('recNote').textContent = 'Экспорт ' + fmt.toUpperCase() + ': ' + e.message;
+      if (typeof toast === 'function') toast('Экспорт ' + fmt.toUpperCase() + ': ' + e.message, true);
+    } finally {
+      exportBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = old; }
+    }
+  }
+  if ($('recMp3')) $('recMp3').addEventListener('click', () => exportFormat('mp3'));
+  if ($('recFlac')) $('recFlac').addEventListener('click', () => exportFormat('flac'));
 
   /* ---------- Media Session (hardware keys / lock screen) ---------- */
   function updateMediaMetadata() {

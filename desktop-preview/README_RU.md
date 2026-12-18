@@ -68,3 +68,10 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -H wi
 - Запись ремикса: MediaRecorder пишет выход Web Audio (со всеми эффектами) в audio/webm (Opus), кнопка «Скачать файл» (проверено: файл ~21 КБ за 1.3 с).
 - Анимированный спектроанализатор под обложкой, тосты-уведомления, прогресс-бары строк.
 - Проверки: go test/vet (вкл. TestSRTToLRC, TestLyricsHTTPOverride), node --check, Playwright studio_qa.cjs + studio_qa2.cjs + studio_qa3.cjs — все PASS, 0 ошибок страницы.
+
+## Этап 4 — редактирование, MP3/FLAC, слово-караоке (18.12.2026)
+- Избранное: кнопка-сердечко в карточке трека, сохранение в user-meta.json (POST /api/track/{id}/favorite), раздел «Избранное» обновляется сразу.
+- Плейлисты: создание в сайдбаре и из меню трека («＋»), добавление/удаление текущей версии, удаление плейлиста (в т.ч. импортированного), сохранение в user-meta.json (POST /api/playlists: create/add/remove/delete).
+- Экспорт: после записи ремикса кнопки MP3 (libmp3lame 320 kbps) и FLAC через локальный ffmpeg (models\ffmpeg\ffmpeg.exe, POST /api/export/convert?format=mp3|flac), скачивание файла в браузере.
+- Слово-уровневое караоке: слова в полноэкранном караоке и субтитрах подсвечиваются по мере пения; в полноэкранном караоке добавлены кнопки play/pause, prev/next, управление пробелом и стрелками.
+- Проверки: go test/vet (meta_test.go, lyrics_test.go, transcription), node --check, Playwright studio_qa.cjs, studio_qa2.cjs, studio_qa3.cjs, studio_qa4.cjs — все PASS; MP3 59 КБ и FLAC 321 КБ успешно скачаны при QA.

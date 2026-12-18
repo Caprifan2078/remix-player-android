@@ -95,16 +95,25 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			apiError(w, 500, e)
 			return
 		}
+		meta, me := loadUserMeta(a.dir)
 		type row struct {
 			Title, Artist string
 			Favorite      bool
 			Root          int
 		}
 		ts := make([]row, 0, len(s.Tracks))
-		for _, t := range s.Tracks {
-			ts = append(ts, row{t.Title, t.Artist, t.Favorite, t.Root})
+		for i, t := range s.Tracks {
+			fav := t.Favorite
+			if v, ok := meta.Favorites[strconv.Itoa(i)]; ok {
+				fav = v
+			}
+			ts = append(ts, row{t.Title, t.Artist, fav, t.Root})
 		}
-		jsonReply(w, 200, map[string]any{"tracks": ts, "playlists": s.Playlists, "preferred": s.Preferred})
+		playlists := s.Playlists
+		if me == nil {
+			playlists = mergedPlaylists(s.Playlists, meta)
+		}
+		jsonReply(w, 200, map[string]any{"tracks": ts, "playlists": playlists, "preferred": s.Preferred})
 	case strings.HasPrefix(p, "api/track/") && r.Method == "GET":
 		s, e := Load(a.dir)
 		if e != nil {
@@ -160,12 +169,20 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", typ)
 		http.ServeContent(w, r, "track."+t.Ext, st.ModTime(), f)
+	case strings.HasPrefix(p, "api/track/") && strings.HasSuffix(p, "/favorite") && r.Method == "POST":
+		a.setFavorite(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "api/track/"), "/favorite"))
+	case p == "api/playlists" && r.Method == "POST":
+		a.playlists(w, r)
 	case strings.HasPrefix(p, "api/track/") && strings.HasSuffix(p, "/lyrics") && (r.Method == "POST" || r.Method == "DELETE"):
 		a.trackLyrics(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "api/track/"), "/lyrics"))
 	case p == "api/lyrics/search" && r.Method == "POST":
 		a.lyricSearch(w, r)
 	case p == "api/whisper/status" && r.Method == "GET":
 		a.whisperStatus(w, r)
+	case p == "api/export/status" && r.Method == "GET":
+		a.exportStatus(w, r)
+	case p == "api/export/convert" && r.Method == "POST":
+		a.exportConvert(w, r)
 	case strings.HasPrefix(p, "api/transcribe/") && r.Method == "POST":
 		a.transcribe(w, r, strings.TrimPrefix(p, "api/transcribe/"))
 	case p == "api/status" && r.Method == "GET":
