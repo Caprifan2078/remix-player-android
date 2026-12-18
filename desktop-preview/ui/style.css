@@ -487,3 +487,13 @@ body{background:radial-gradient(1100px 680px at 15% -12%,#241e3b 0%,transparent 
 @media(min-width:801px){.studio{bottom:calc(var(--player-h) + 42px);max-height:none}}
 @media(max-width:800px){.quick-modes{height:40px;padding:0 10px;gap:6px}.quick-label{display:none}.quick-active{height:28px;padding:0 9px;font-size:11px;max-width:130px}.quick-chip{height:27px;min-height:27px;padding:0 9px;font-size:10.5px}.quick-edit{width:26px;height:26px;min-height:26px}.quick-fx{height:27px;padding:0 9px}.studio{bottom:calc(var(--player-h) + 40px);max-height:min(72dvh,calc(100dvh - var(--player-h) - 44px))}.rows{padding-bottom:48px}.detail{padding-bottom:52px}}
 @media(max-width:800px){.sidebar{padding-bottom:10px}}
+
+/* --- Stage 14: quick sliders (reverb + speed) inside Sound Bar --- */
+.quick-controls{display:flex;align-items:center;gap:9px;flex:none;padding-left:9px;border-left:1px solid #2c2d3a;margin-left:1px}
+.quick-ctl{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);white-space:nowrap;cursor:pointer}
+.qc-name{font-weight:600;color:#b8b7cc}
+.quick-ctl input{width:72px;accent-color:var(--accent);height:16px;cursor:pointer}
+.quick-ctl output{font-size:10px;font-weight:700;color:var(--accent);min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:1180px){.quick-ctl input{width:56px}.quick-ctl .qc-name{font-size:9.5px}}
+@media(max-width:800px){.quick-modes{height:auto;min-height:70px;flex-wrap:wrap;padding:6px 10px 5px;gap:5px 6px;align-content:center}.quick-controls{order:30;flex:1 0 100%;border-left:0;border-top:1px solid #2a2c3d;padding:4px 0 0;margin:0;gap:8px;justify-content:space-between}.quick-ctl{flex:1;min-width:0;gap:4px}.quick-ctl input{flex:1;min-width:0;width:auto}.qc-name{font-size:9.5px}.quick-ctl output{min-width:28px}.studio{bottom:calc(var(--player-h) + 70px);max-height:min(70dvh,calc(100dvh - var(--player-h) - 74px))}.rows{padding-bottom:76px}.detail{padding-bottom:80px}}
+@media(max-width:800px){.quick-controls{flex:0 0 100%;max-width:100%;min-width:0;width:100%}.quick-ctl{flex:1 1 0;min-width:0;overflow:hidden}.quick-ctl .qc-name{flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis}.quick-ctl input{flex:1 1 0;width:0;min-width:0}.quick-ctl output{flex:none}}

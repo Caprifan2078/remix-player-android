@@ -401,6 +401,7 @@
     if (inp) inp.value = String(state.speed);
     if (out) out.textContent = fmtSpeed(state.speed);
     document.querySelectorAll('#speedPresets button').forEach(b => b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.speed) - state.speed) < 0.001)));
+    syncQuickControls();
   }
   function setSpeed(v, save) {
     const n = Number(v);
@@ -473,6 +474,7 @@
     const activeFx = String(FX_DEFS.filter(fxIsOn).length);
     if (cnt) cnt.textContent = activeFx;
     if (sfc) sfc.textContent = activeFx;
+    syncQuickControls();
     let any = false;
     for (const def of FX_DEFS) {
       const r = fxInspRows[def.id]; if (!r) continue;
@@ -617,6 +619,22 @@
       tabs.querySelectorAll('button[data-tab]').forEach((b, i) => b.setAttribute('aria-selected', String(i === 0)));
       try { tr.scrollTo({ left: 0, behavior: 'smooth' }); } catch (e) { tr.scrollLeft = 0; }
     }
+  }
+  function syncQuickControls() {
+    const rv = $('quickReverb'), rvo = $('quickReverbOut'), sp = $('quickSpeed'), spo = $('quickSpeedOut');
+    if (rv && document.activeElement !== rv) rv.value = String(Math.round(state.reverb * 100));
+    if (rvo) rvo.textContent = Math.round(state.reverb * 100) + '%';
+    if (sp && document.activeElement !== sp) sp.value = String(state.speed);
+    if (spo) spo.textContent = fmtSpeed(state.speed);
+  }
+  function setQuickReverb(v) { state.reverb = clamp(Number(v) / 100, 0, 1); clearRemixPreset(); applyReverbGraph(false); renderEffects(); saveState(); }
+  if ($('quickReverb')) {
+    $('quickReverb').addEventListener('input', () => { setQuickReverb($('quickReverb').value); syncQuickControls(); });
+    $('quickReverb').addEventListener('dblclick', () => { $('quickReverb').value = '0'; setQuickReverb(0); syncQuickControls(); });
+  }
+  if ($('quickSpeed')) {
+    $('quickSpeed').addEventListener('input', () => { clearRemixPreset(); setSpeed($('quickSpeed').value); syncQuickControls(); });
+    $('quickSpeed').addEventListener('dblclick', () => { $('quickSpeed').value = '1'; clearRemixPreset(); setSpeed(1); syncQuickControls(); });
   }
   if ($('quickModesEdit')) $('quickModesEdit').addEventListener('click', openQuickEditor);
   if ($('quickFxBtn')) $('quickFxBtn').addEventListener('click', openStudioFx);
@@ -1616,6 +1634,7 @@
   renderEffects();
   renderRemixPresets();
   renderQuickModes();
+  syncQuickControls();
   renderStemLevels();
   renderAB();
   drawWave();
