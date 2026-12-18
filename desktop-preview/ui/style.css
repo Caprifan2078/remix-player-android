@@ -395,3 +395,27 @@ body{background:radial-gradient(1100px 680px at 15% -12%,#241e3b 0%,transparent 
 .studio-slide .studio-card h3{color:#a9a9c0}
 @media(max-width:800px){.studio{left:0;right:0;top:auto;bottom:var(--player-h);transform:none;width:100vw;max-height:min(82dvh,calc(100dvh - var(--player-h) - 4px));height:auto;border-radius:20px 20px 0 0;border:1px solid #3d3b55;border-bottom:0;padding:12px 12px 16px;animation:studioSheetIn .2s ease-out}.studio-tabs{top:-12px;margin-bottom:10px}.fx-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.fx-tile{height:38px}}
 @keyframes studioSheetIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+/* --- Stage 11: quick modes on main panel + full Android preset catalog --- */
+.quick-modes{display:flex;align-items:center;gap:8px;margin:12px 0 0;min-width:0}
+.quick-label{font-size:10px;font-weight:700;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;flex:none}
+.quick-mode-list{display:flex;gap:6px;overflow-x:auto;min-width:0;flex:1;padding:2px 1px;scrollbar-width:none}
+.quick-mode-list::-webkit-scrollbar{display:none}
+.quick-chip{flex:none;padding:7px 12px;border-radius:999px;background:var(--surface);color:#c9c8db;font-size:12px;font-weight:600;border:1px solid #34354a;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
+.quick-chip:hover{background:#34354a;color:#fff}
+.quick-chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accentText);box-shadow:0 2px 10px rgba(198,181,250,.25)}
+.quick-custom{font-size:10px;font-weight:700;color:var(--accent);background:#302b41;border-radius:999px;padding:4px 9px;flex:none;white-space:nowrap}
+.quick-edit{flex:none;width:30px;height:30px;border-radius:50%;background:var(--surface);color:var(--accent);font-size:14px;display:inline-grid;place-items:center;border:1px solid #34354a;padding:0}
+.quick-edit:hover{background:#3a3255;color:#fff}
+.quickmodes-panel{width:min(700px,100%)}
+.quickmodes-grid{display:grid;gap:11px}
+.quickmodes-group{display:grid;gap:6px}
+.quickmodes-chips{display:flex;flex-wrap:wrap;gap:5px}
+.pin-chip{position:relative;display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:9px;background:#171822;border:1px solid #2b2c3c;font-size:12px;color:#c9c8db;cursor:pointer;user-select:none}
+.pin-chip::before{content:'';width:7px;height:7px;border-radius:50%;background:#4b4d62;flex:none;transition:background .15s,box-shadow .15s}
+.pin-chip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:1}
+.pin-chip span{pointer-events:none}
+.pin-chip.on{background:#3a2f5e;border-color:#6d5aa8;color:#f2edff}
+.pin-chip.on::before{background:#cdbfff;box-shadow:0 0 6px #cdbfff}
+.quickmodes-actions{display:flex;justify-content:flex-end}
+#studioRemix .presets{max-height:236px;overflow-y:auto;scrollbar-width:thin;padding-right:2px}
+@media(max-width:800px){.quick-modes{margin-top:8px;gap:6px}.quick-label{display:none}.quick-chip{padding:6px 10px;font-size:11px}.quick-edit{width:28px;height:28px}.library-head{padding:14px 0 8px}}

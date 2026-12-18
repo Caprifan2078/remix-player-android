@@ -52,6 +52,72 @@
   function fxIsOn(def) { const v = Number(def.get()); if (def.id === 'width') return Math.abs(v - 100) > 0.5; return v > 0.001; }
   function fxToUI(def) { return def.id === 'width' ? Math.round(Number(def.get())) : Math.round(Number(def.get()) * 100); }
   function fxFromUI(def, v) { return def.id === 'width' ? clamp(Number(v), 0, 200) : clamp(Number(v) / 100, 0, 1); }
+
+  /* ---------- full preset catalog (ported from Remix Android AudioCore.Presets) ---------- */
+  const PRESET_META = [
+    { id: 'original', label: 'Оригинал', group: 'base' }, { id: 'nightcore', label: 'Nightcore', group: 'base' },
+    { id: 'slowed', label: 'Slowed', group: 'base' }, { id: 'bass', label: 'Bass Boost', group: 'base' },
+    { id: 'eightd', label: '8D', group: 'base' }, { id: 'karaoke', label: 'Караоке', group: 'base' },
+    { id: 'phonk', label: 'Phonk', group: 'base' }, { id: 'reverb', label: 'Реверб', group: 'base' },
+    { id: 'club', label: 'Клуб', group: 'base' }, { id: 'lofi', label: 'Lo-Fi', group: 'base' },
+    { id: 'telephone', label: 'Телефон', group: 'base' }, { id: 'dream', label: 'Dream', group: 'base' }
+  ];
+  const PRESET_GROUPS = { base: 'Основные', speed: 'Скорость', slow: 'Замедление', space: 'Пространство и бас', character: 'Характер', motion: 'Движение и эхо' };
+  const ANDROID_PRESETS = [
+    ['spedup', 'Sped Up', 1.25, 1, 0, 0, 0, 0, 0, 'speed'],
+    ['superspedup', 'Super Sped Up', 1.45, 1.12, 0, 0, 0, 0, 0, 'speed'],
+    ['ultraspedup', 'Ultra Sped Up', 1.7, 1.35, 0, 0, 0, 0, 0, 'speed'],
+    ['daycore', 'Daycore', 0.85, 0.85, 0, 0, 0, 0, 0, 'slow'],
+    ['slowedreverb', 'Slowed + Reverb', 0.85, 0.9, 0, 0.35, 0, 0, 0, 'slow'],
+    ['superslowed', 'Super Slowed', 0.65, 0.75, 0, 0, 0, 0, 0, 'slow'],
+    ['superslowedreverb', 'Super Slowed + Reverb', 0.65, 0.75, 0, 0.5, 0, 0, 0, 'slow'],
+    ['ultraslowed', 'Ultra Slowed', 0.5, 0.65, 0, 0.25, 0, 0, 0, 'slow'],
+    ['extremeslowed', 'Extreme Slowed', 0.5, 0.55, 0, 0.4, 0, 0, 0, 'slow'],
+    ['slowdream', 'Slow Dream', 0.78, 0.9, 0, 0.65, 0, 0, 0, 'slow'],
+    ['orbit8d', '8D Audio', 1, 1, 0, 0.15, 0.8, 0, 0, 'motion'],
+    ['spedupreverb', 'Sped Up + Reverb', 1.25, 1.1, 0, 0.3, 0, 0, 0, 'motion'],
+    ['nightcorereverb', 'Nightcore Reverb', 1.32, 1.3, 0, 0.35, 0, 0, 0, 'motion'],
+    ['daycoreecho', 'Daycore Echo', 0.72, 0.75, 0, 0.6, 0, 0, 0, 'motion'],
+    ['sloworbit', 'Slow Stereo Orbit', 0.8, 0.9, 0, 0.3, 0.95, 0, 0, 'motion'],
+    ['fastorbit', 'Fast Stereo Orbit', 1.2, 1.05, 0, 0.15, 0.95, 0, 0, 'motion'],
+    ['deepbass', 'Deep Bass', 1, 1, 0.9, 0, 0, 0, 0, 'space'],
+    ['softbass', 'Soft Bass', 1, 1, 0.25, 0, 0, 0, 0, 'space'],
+    ['bassreverb', 'Bass + Reverb', 1, 1, 0.65, 0.45, 0, 0, 0, 'space'],
+    ['subbass', 'Sub Bass', 1, 1, 1.15, 0, 0, 0, 0.15, 'space'],
+    ['concerthall', 'Concert Hall', 1, 1, 0, 0.55, 0, 0, 0, 'space'],
+    ['cathedral', 'Cathedral', 1, 1, 0, 0.92, 0, 0, 0, 'space'],
+    ['smallroom', 'Small Room', 1, 1, 0, 0.18, 0, 0, 0, 'space'],
+    ['deepspace', 'Deep Space', 1, 1, 0, 0.85, 0.4, 0, 0, 'space'],
+    ['dreamy', 'Dreamy', 1, 1, 0, 0.45, 0, 0, 0.2, 'space'],
+    ['nextroom', 'Next Room', 1, 1, 0, 0.18, 0, 0, 0.92, 'character'],
+    ['underwater', 'Underwater', 1, 1, 0, 0, 0, 0, 0.85, 'character'],
+    ['vintage', 'Vintage', 1, 1, 0, 0, 0, 0.15, 0.45, 'character'],
+    ['distorted', 'Distorted', 1, 1, 0, 0, 0, 0.6, 0, 'character'],
+    ['overdrive', 'Overdrive', 1, 1, 0, 0, 0, 0.35, 0, 'character'],
+    ['extremedistortion', 'Extreme Distortion', 1, 1, 0, 0, 0, 0.95, 0, 'character'],
+    ['darkedit', 'Dark Edit', 0.9, 0.9, 0.5, 0, 0, 0.25, 0, 'character'],
+    ['gymedit', 'Gym Edit', 1.12, 1, 0.45, 0, 0, 0.1, 0, 'character'],
+    ['vaporwave', 'Vaporwave', 0.8, 0.8, 0, 0.35, 0, 0, 0.35, 'character'],
+    ['lofifilter', 'Lo-Fi Filter', 1, 1, 0, 0.12, 0, 0.08, 0.55, 'character'],
+    ['cassettefilter', 'Cassette Filter', 1, 1, 0, 0, 0, 0.18, 0.65, 'character'],
+    ['radiofilter', 'Radio Filter', 1, 1, 0, 0, 0, 0.3, 0.7, 'character']
+  ];
+  for (const [id, label, speed, pitch, bass, room, pan, drive, muffled, group] of ANDROID_PRESETS) {
+    const low = clamp(Math.round(bass * 10), -12, 12);
+    const extraFx = {};
+    if (id === 'vintage') extraFx.vinyl = 0.35;
+    if (id === 'lofifilter') extraFx.vinyl = 0.25;
+    if (id === 'cassettefilter') extraFx.vinyl = 0.4;
+    if (id === 'sloworbit' || id === 'fastorbit' || id === 'orbit8d') extraFx.width = 150;
+    REMIX_PRESETS[id] = {
+      speed: clamp(speed, 0.5, 2), eq: [low, 0, Math.round(low * 0.1)], transition: speed < 0.95 ? 'fade' : 'crossfade',
+      tapePitch: pitch !== 1 && Math.abs(pitch - speed) <= 0.15, echo: id === 'daycoreecho' ? 0.35 : 0,
+      reverb: clamp(room, 0, 1), eightD: pan > 0, karaoke: false,
+      fx: { distortion: clamp(drive, 0, 1), radio: clamp(muffled, 0, 1), ...extraFx },
+      note: label + ' — режим из мобильной версии Remix, адаптирован для ПК.'
+    };
+    PRESET_META.push({ id, label, group });
+  }
   const fmtDb = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v * 10) / 10) + ' дБ';
   const fmtSpeed = v => { const s = (Math.round(v * 100) / 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, ''); return s + '×'; };
   const fmtTime = s => {
@@ -434,16 +500,17 @@
     document.querySelectorAll('#remixPresets button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.remix === state.remix)));
     const note = $('remixNote');
     if (note) note.textContent = REMIX_PRESETS[state.remix] ? REMIX_PRESETS[state.remix].note : 'Готовые сочетания скорости, эквалайзера, эффектов и перехода — можно докрутить вручную.';
+    renderQuickModesActive();
   }
   function applyTransitionUI() {
     if ($('transition')) $('transition').value = state.transition;
   }
-  document.querySelectorAll('#remixPresets button').forEach(b => b.addEventListener('click', () => {
-    const name = b.dataset.remix, p = REMIX_PRESETS[name];
+  function applyRemixPreset(name) {
+    const p = REMIX_PRESETS[name];
     if (!p) return;
     state.remix = name;
     state.eq = { low: p.eq[0], mid: p.eq[1], high: p.eq[2], preset: name === 'original' ? 'flat' : name === 'bass' ? 'bass' : 'custom' };
-    state.speed = p.speed;
+    state.speed = clamp(Number(p.speed) || 1, 0.5, 2);
     state.transition = p.transition;
     state.tapePitch = !!p.tapePitch;
     state.echo = clamp(Number(p.echo) || 0, 0, 1);
@@ -454,8 +521,76 @@
     for (const k of FX_KEYS) state.fx[k] = clamp(Number(pf[k]) || 0, 0, 1);
     state.fx.width = Number.isFinite(Number(pf.width)) ? clamp(Number(pf.width), 0, 200) : 100;
     applyEq(false); applySpeed(); applyEchoGraph(false); applyReverbGraph(false); applyEightDGraph(false); applyKaraokeGraph(false); applyFxGraph(false);
-    renderEq(); renderSpeed(); renderEffects(); applyTransitionUI(); renderRemixPresets(); saveState();
-  }));
+    renderEq(); renderSpeed(); renderEffects(); applyTransitionUI(); renderRemixPresets(); renderQuickModesActive(); saveState();
+  }
+  (function ensureExtraPresetButtons() {
+    const box = $('remixPresets'); if (!box) return;
+    for (const meta of PRESET_META) {
+      if (box.querySelector('button[data-remix="' + meta.id + '"]')) continue;
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.remix = meta.id; b.setAttribute('aria-pressed', 'false'); b.textContent = meta.label; box.append(b);
+    }
+  })();
+  document.querySelectorAll('#remixPresets button').forEach(b => b.addEventListener('click', () => applyRemixPreset(b.dataset.remix)));
+
+  /* ---------- quick modes on the main panel (one click, no studio needed) ---------- */
+  const QUICK_KEY = 'remix.pc.quickmodes';
+  let quickModes = [];
+  try { const q = JSON.parse(localStorage.getItem(QUICK_KEY) || 'null'); if (Array.isArray(q)) quickModes = q.filter(id => REMIX_PRESETS[id]); } catch (e) { /* ignore */ }
+  if (!quickModes.length) quickModes = ['original', 'nightcore', 'slowed', 'bass', 'eightd', 'karaoke', 'lofi', 'dream'];
+  quickModes.sort((a, b) => PRESET_META.findIndex(x => x.id === a) - PRESET_META.findIndex(x => x.id === b));
+  function saveQuickModes() { try { localStorage.setItem(QUICK_KEY, JSON.stringify(quickModes)); } catch (e) { /* ignore */ } }
+  function quickMeta(id) { return PRESET_META.find(m => m.id === id); }
+  function renderQuickModesActive() {
+    document.querySelectorAll('#quickModeList .quick-chip').forEach(b => { const on = state.remix === b.dataset.quickMode; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); });
+    const c = $('quickModeCustom');
+    if (c) {
+      if (!state.remix) { c.hidden = false; c.textContent = 'свой'; }
+      else if (!quickModes.includes(state.remix)) { c.hidden = false; c.textContent = (quickMeta(state.remix) || { label: state.remix }).label; }
+      else c.hidden = true;
+    }
+  }
+  function renderQuickModes() {
+    const list = $('quickModeList'); if (!list) return;
+    list.replaceChildren();
+    for (const id of quickModes) {
+      const m = quickMeta(id); if (!m || !REMIX_PRESETS[id]) continue;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'quick-chip'; b.dataset.quickMode = id; b.textContent = m.label; b.title = 'Режим: ' + m.label;
+      b.addEventListener('click', () => applyRemixPreset(id));
+      list.append(b);
+    }
+    renderQuickModesActive();
+  }
+  function buildQuickModesEditor() {
+    const grid = $('quickModesGrid'); if (!grid) return;
+    grid.replaceChildren();
+    for (const g of ['base', 'speed', 'slow', 'space', 'character', 'motion']) {
+      const metas = PRESET_META.filter(m => m.group === g); if (!metas.length) continue;
+      const sec = document.createElement('div'); sec.className = 'quickmodes-group';
+      const h = document.createElement('span'); h.className = 'fx-cat-title'; h.textContent = PRESET_GROUPS[g];
+      const box = document.createElement('div'); box.className = 'quickmodes-chips';
+      for (const m of metas) {
+        const label = document.createElement('label'); label.className = 'pin-chip' + (quickModes.includes(m.id) ? ' on' : '');
+        const inp = document.createElement('input'); inp.type = 'checkbox'; inp.dataset.pin = m.id; inp.checked = quickModes.includes(m.id);
+        inp.addEventListener('change', () => {
+          if (inp.checked) { if (!quickModes.includes(m.id)) quickModes.push(m.id); }
+          else {
+            quickModes = quickModes.filter(x => x !== m.id);
+            if (!quickModes.length) { quickModes = [m.id]; inp.checked = true; toast('Хотя бы один режим должен остаться на панели', true); }
+          }
+          quickModes.sort((a, b) => PRESET_META.findIndex(x => x.id === a) - PRESET_META.findIndex(x => x.id === b));
+          label.classList.toggle('on', inp.checked); saveQuickModes(); renderQuickModes();
+        });
+        const span = document.createElement('span'); span.textContent = m.label; label.append(inp, span); box.append(label);
+      }
+      sec.append(h, box); grid.append(sec);
+    }
+  }
+  function openQuickEditor() { buildQuickModesEditor(); const m = $('quickModesModal'); if (m) m.hidden = false; const c = $('quickModesClose'); if (c) c.focus({ preventScroll: true }); }
+  function closeQuickEditor() { const m = $('quickModesModal'); if (m) m.hidden = true; }
+  if ($('quickModesEdit')) $('quickModesEdit').addEventListener('click', openQuickEditor);
+  if ($('quickModesClose')) $('quickModesClose').addEventListener('click', closeQuickEditor);
+  if ($('quickModesDone')) $('quickModesDone').addEventListener('click', closeQuickEditor);
+  document.addEventListener('keydown', e => { if (e.code === 'Escape' && $('quickModesModal') && !$('quickModesModal').hidden) { e.preventDefault(); e.stopImmediatePropagation(); closeQuickEditor(); } }, true);
 
   /* ---------- transitions between tracks ---------- */
   function setSweep(freq, dur) {
@@ -1448,6 +1583,7 @@
   renderSpeed();
   renderEffects();
   renderRemixPresets();
+  renderQuickModes();
   renderStemLevels();
   renderAB();
   drawWave();
