@@ -583,6 +583,10 @@
       b.addEventListener('click', () => applyRemixPreset(id));
       list.append(b);
     }
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'quick-add'; add.textContent = '＋'; add.title = 'Добавить или убрать режимы в этой строке'; add.setAttribute('aria-label', 'Добавить режимы в строку');
+    add.addEventListener('click', openQuickEditor);
+    list.append(add);
     renderQuickModesActive();
   }
   function buildQuickModesEditor() {

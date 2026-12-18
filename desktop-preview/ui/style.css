@@ -515,3 +515,10 @@ body{background:radial-gradient(1100px 680px at 15% -12%,#241e3b 0%,transparent 
   .studio{bottom:calc(var(--player-h) + 40px);max-height:min(72dvh,calc(100dvh - var(--player-h) - 44px))}
   .rows{padding-bottom:48px}.detail{padding-bottom:52px}
 }
+/* --- Stage 16: reverb toggle lives in the mode row + explicit "+" add chip --- */
+.quick-add{flex:none;width:28px;height:28px;border-radius:50%;border:1px dashed #555876;background:transparent;color:var(--accent);font-size:15px;font-weight:700;display:inline-grid;place-items:center;padding:0;line-height:1;margin-left:1px}
+.quick-add:hover{background:#302b41;border-color:var(--accent);color:#fff}
+@media(max-width:800px){.quick-add{width:26px;height:26px;font-size:14px}}
+/* --- Stage 16b: reverb toggle sits right after the mode chips; gear/FX stay at far right --- */
+@media(min-width:801px){.quick-modes .quick-mode-list{flex:0 1 auto}.quick-reverb{margin-right:auto}}
+@media(max-width:800px){.quick-reverb{margin-right:0}}
