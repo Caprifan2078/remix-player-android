@@ -183,12 +183,18 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.trackLyrics(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "api/track/"), "/lyrics"))
 	case p == "api/lyrics/search" && r.Method == "POST":
 		a.lyricSearch(w, r)
+	case p == "api/catalog/search" && r.Method == "POST":
+		a.catalogSearch(w, r)
+	case p == "api/catalog/add" && r.Method == "POST":
+		a.catalogAdd(w, r)
 	case p == "api/whisper/status" && r.Method == "GET":
 		a.whisperStatus(w, r)
 	case p == "api/export/status" && r.Method == "GET":
 		a.exportStatus(w, r)
 	case p == "api/export/convert" && r.Method == "POST":
 		a.exportConvert(w, r)
+	case strings.HasPrefix(p, "api/stems/") && (r.Method == "GET" || r.Method == "POST"):
+		a.stemsRoute(w, r, strings.TrimPrefix(p, "api/stems/"))
 	case strings.HasPrefix(p, "api/transcribe/") && r.Method == "POST":
 		a.transcribe(w, r, strings.TrimPrefix(p, "api/transcribe/"))
 	case p == "api/status" && r.Method == "GET":

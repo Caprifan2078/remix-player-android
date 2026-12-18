@@ -68,7 +68,7 @@
 
   /* ---------- Web Audio graph ---------- */
   let actx = null, srcNode = null, low = null, mid = null, high = null, sweep = null, master = null, delay = null, feedback = null, wet = null, graphError = '';
-  let panner = null, lfo = null, lfoGain = null, convolver = null, reverbGain = null, normalGain = null, karaokeGain = null, analyser = null, vizData = null;
+  let panner = null, lfo = null, lfoGain = null, convolver = null, reverbGain = null, normalGain = null, karaokeGain = null, mainGate = null, analyser = null, vizData = null;
   const vizVals = new Float32Array(28);
   function rampParam(param, value, instant) {
     if (!param) return;
@@ -121,11 +121,12 @@
       sweep.connect(convolver); convolver.connect(reverbGain); reverbGain.connect(master);
       normalGain = actx.createGain(); normalGain.gain.value = state.karaoke ? 0 : 1;
       karaokeGain = actx.createGain(); karaokeGain.gain.value = state.karaoke ? 1 : 0;
+      mainGate = actx.createGain(); mainGate.gain.value = 1; mainGate.connect(low);
       const splitter = actx.createChannelSplitter(2), ksL = actx.createGain(), ksR = actx.createGain(), kmerge = actx.createChannelMerger(1);
       ksL.gain.value = 1; ksR.gain.value = -1;
       srcNode = actx.createMediaElementSource(audio);
-      srcNode.connect(normalGain); normalGain.connect(low);
-      try { srcNode.connect(splitter); splitter.connect(ksL, 0); splitter.connect(ksR, 1); ksL.connect(kmerge, 0, 0); ksR.connect(kmerge, 0, 0); kmerge.connect(karaokeGain); karaokeGain.connect(low); } catch (e) { /* karaoke path optional */ }
+      srcNode.connect(normalGain); normalGain.connect(mainGate);
+      try { srcNode.connect(splitter); splitter.connect(ksL, 0); splitter.connect(ksR, 1); ksL.connect(kmerge, 0, 0); ksR.connect(kmerge, 0, 0); kmerge.connect(karaokeGain); karaokeGain.connect(mainGate); } catch (e) { /* karaoke path optional */ }
       analyser = actx.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = 0.8; analyser.minDecibels = -85; analyser.maxDecibels = -15;
       vizData = new Uint8Array(analyser.frequencyBinCount);
       master.connect(analyser);
@@ -934,6 +935,183 @@
   if ($('recMp3')) $('recMp3').addEventListener('click', () => exportFormat('mp3'));
   if ($('recFlac')) $('recFlac').addEventListener('click', () => exportFormat('flac'));
 
+  /* ---------- HT-Demucs stems mixer ---------- */
+  const STEM_IDS = ['vocals', 'drums', 'bass', 'other'];
+  const stemLevels = { vocals: 100, drums: 100, bass: 100, other: 100 };
+  let stemId = null, stemReady = false, stemActive = false, stemBusy = false, stemNodesId = null, stemDriftTimer = null, stemsCheckSeq = 0;
+  const stemAudios = {}, stemNodes = {};
+  try { const saved = JSON.parse(localStorage.getItem('remix.pc.stems') || 'null'); if (saved) for (const sid of STEM_IDS) { const v = Number(saved[sid]); if (Number.isFinite(v)) stemLevels[sid] = clamp(v, 0, 100); } } catch (e) { /* ignore */ }
+  function saveStemLevels() { try { localStorage.setItem('remix.pc.stems', JSON.stringify(stemLevels)); } catch (e) { /* ignore */ } }
+  function stemKey(sid) { return 'stem' + sid[0].toUpperCase() + sid.slice(1); }
+  function renderStemLevels() {
+    for (const sid of STEM_IDS) {
+      const inp = $(stemKey(sid)), out = $(stemKey(sid) + 'Out');
+      if (inp) inp.value = String(Math.round(stemLevels[sid]));
+      if (out) out.textContent = Math.round(stemLevels[sid]) + '%';
+    }
+  }
+  function updateStemGain(sid, instant) { const n = stemNodes[sid]; if (n && n.g) rampParam(n.g.gain, stemLevels[sid] / 100, instant); }
+  function disposeStems() {
+    for (const sid of STEM_IDS) {
+      const a = stemAudios[sid];
+      if (a) { try { a.pause(); a.removeAttribute('src'); a.load(); } catch (e) { /* ignore */ } delete stemAudios[sid]; }
+      const n = stemNodes[sid];
+      if (n) { try { if (n.src) n.src.disconnect(); if (n.g) n.g.disconnect(); } catch (e) { /* ignore */ } delete stemNodes[sid]; }
+    }
+    stemNodesId = null;
+  }
+  function buildStemNodes() {
+    if (stemId == null) return;
+    if (stemNodesId === stemId && stemAudios.vocals) return;
+    disposeStems();
+    ensureGraph();
+    if (!actx || !master) return;
+    for (const sid of STEM_IDS) {
+      const a = new Audio();
+      a.preload = 'auto';
+      a.src = 'api/stems/' + stemId + '/' + sid;
+      a.volume = audio.muted ? 0 : audio.volume;
+      try { a.preservesPitch = true; } catch (e) { /* ignore */ }
+      const src = actx.createMediaElementSource(a);
+      const g = actx.createGain();
+      g.gain.value = stemLevels[sid] / 100;
+      src.connect(g); g.connect(master);
+      stemAudios[sid] = a; stemNodes[sid] = { src, g };
+    }
+    stemNodesId = stemId;
+  }
+  function startStemsSync() {
+    if (!stemActive) return;
+    const t = audio.currentTime;
+    for (const sid of STEM_IDS) {
+      const a = stemAudios[sid];
+      if (!a) continue;
+      try {
+        if (Math.abs(a.currentTime - t) > 0.05) a.currentTime = t;
+        a.volume = audio.muted ? 0 : audio.volume;
+        a.playbackRate = audio.playbackRate; a.preservesPitch = audio.preservesPitch;
+        const p = a.play(); if (p && p.catch) p.catch(() => {});
+      } catch (e) { /* ignore */ }
+    }
+  }
+  function pauseStems() { for (const sid of STEM_IDS) { const a = stemAudios[sid]; if (a) { try { a.pause(); } catch (e) { /* ignore */ } } } }
+  function seekStems() { const t = audio.currentTime; for (const sid of STEM_IDS) { const a = stemAudios[sid]; if (a) { try { a.currentTime = t; } catch (e) { /* ignore */ } } } }
+  function driftStems() {
+    if (!stemActive || audio.paused || audio.seeking) return;
+    const t = audio.currentTime;
+    for (const sid of STEM_IDS) {
+      const a = stemAudios[sid];
+      if (!a) continue;
+      try {
+        if (a.paused) { a.currentTime = t; const p = a.play(); if (p && p.catch) p.catch(() => {}); }
+        else if (Math.abs(a.currentTime - t) > 0.18) a.currentTime = t;
+        const v = audio.muted ? 0 : audio.volume;
+        if (a.volume !== v) a.volume = v;
+      } catch (e) { /* ignore */ }
+    }
+  }
+  function setStemsEnabled(on) {
+    if (on) {
+      if (!stemReady || stemId == null) { toast('Сначала разделите трек на стемы', true); return; }
+      ensureGraph();
+      if (!actx || !master || !mainGate) { toast('Звук ещё не запущен — нажмите Play', true); return; }
+      const cur = currentTrackId();
+      buildStemNodes();
+      stemActive = true;
+      rampParam(mainGate.gain, 0, false);
+      if ($('stemsEnable')) { $('stemsEnable').textContent = 'Выключить стемы'; $('stemsEnable').classList.add('on'); }
+      if (cur !== stemId) {
+        const L = getAppLib();
+        try { if (window.selectRoot && L.tracks[stemId]) window.selectRoot(L.tracks[stemId].Root); if (window.playTrack) window.playTrack(stemId); } catch (e) { /* ignore */ }
+      } else if (!audio.paused) { seekStems(); startStemsSync(); }
+      if (stemDriftTimer) clearInterval(stemDriftTimer);
+      stemDriftTimer = setInterval(driftStems, 500);
+      toast('Стемы-режим включён: микшируйте дорожки');
+    } else {
+      stemActive = false;
+      pauseStems();
+      if (stemDriftTimer) { clearInterval(stemDriftTimer); stemDriftTimer = null; }
+      if (mainGate) rampParam(mainGate.gain, 1, false);
+      if ($('stemsEnable')) { $('stemsEnable').textContent = 'Включить стемы'; $('stemsEnable').classList.remove('on'); }
+      toast('Стемы выключены');
+    }
+  }
+  async function checkStemStatus(id) {
+    if (id == null) return;
+    const seq = ++stemsCheckSeq;
+    try {
+      const r = await fetch('api/stems/' + id);
+      if (!r.ok) return;
+      const d = await r.json();
+      if (seq !== stemsCheckSeq) return;
+      if (d.ready) {
+        stemId = id; stemReady = true;
+        if ($('stemsEnable')) $('stemsEnable').hidden = false;
+        if ($('stemMixer')) $('stemMixer').hidden = false;
+        if ($('stemsState')) $('stemsState').textContent = 'Готово (кэш)';
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function onStemTrackChange(id) {
+    if (stemActive && id !== stemId) setStemsEnabled(false);
+    if (stemId !== id) {
+      stemId = null; stemReady = false;
+      disposeStems();
+      if ($('stemsEnable')) { $('stemsEnable').hidden = true; $('stemsEnable').textContent = 'Включить стемы'; $('stemsEnable').classList.remove('on'); }
+      if ($('stemMixer')) $('stemMixer').hidden = true;
+      if ($('stemsState')) $('stemsState').textContent = '';
+    }
+    checkStemStatus(id);
+  }
+  async function splitStems() {
+    const idx = getSelected();
+    if (idx < 0) { toast('Выберите трек', true); return; }
+    if (stemBusy) return;
+    stemBusy = true;
+    const btn = $('stemsSplit'), old = btn ? btn.textContent : 'Разделить на стемы';
+    if (btn) { btn.disabled = true; btn.textContent = 'Разделяю…'; }
+    if ($('stemsState')) $('stemsState').textContent = 'HT-Demucs работает…';
+    try {
+      const r = await fetch('api/stems/' + idx, { method: 'POST', headers: { 'X-Remix-Request': '1' } });
+      let d = {}; try { d = await r.json(); } catch (e) { /* ignore */ }
+      if (!r.ok) throw new Error(d.error || ('Ошибка ' + r.status));
+      if (stemActive) setStemsEnabled(false);
+      disposeStems();
+      stemId = idx; stemReady = true;
+      if ($('stemsEnable')) $('stemsEnable').hidden = false;
+      if ($('stemMixer')) $('stemMixer').hidden = false;
+      if ($('stemsState')) $('stemsState').textContent = d.cached ? 'Готово (кэш)' : 'Готово за ' + ((d.elapsedMs || 0) / 1000).toFixed(1) + ' с';
+      toast('Стемы готовы: вокал, барабаны, бас, другое');
+    } catch (e) {
+      if ($('stemsState')) $('stemsState').textContent = 'Ошибка: ' + e.message;
+      toast('Стемы: ' + e.message, true);
+    } finally {
+      stemBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = old; }
+    }
+  }
+  for (const sid of STEM_IDS) {
+    const inp = $(stemKey(sid));
+    if (!inp) continue;
+    inp.addEventListener('input', () => { stemLevels[sid] = clamp(Number(inp.value), 0, 100); updateStemGain(sid, false); saveStemLevels(); renderStemLevels(); });
+  }
+  document.querySelectorAll('#stemPresets button').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.stemPreset;
+    const set = (v, d, bs, o) => { stemLevels.vocals = v; stemLevels.drums = d; stemLevels.bass = bs; stemLevels.other = o; for (const sid of STEM_IDS) updateStemGain(sid, false); saveStemLevels(); renderStemLevels(); };
+    if (p === 'minus') set(0, 100, 100, 100);
+    else if (p === 'acapella') set(100, 0, 0, 0);
+    else if (p === 'drums') set(0, 100, 100, 0);
+    else set(100, 100, 100, 100);
+    toast('Стемы: ' + b.textContent);
+  }));
+  if ($('stemsSplit')) $('stemsSplit').addEventListener('click', splitStems);
+  if ($('stemsEnable')) $('stemsEnable').addEventListener('click', () => setStemsEnabled(!stemActive));
+  audio.addEventListener('play', () => { if (stemActive) startStemsSync(); });
+  audio.addEventListener('pause', () => { if (stemActive) pauseStems(); });
+  audio.addEventListener('seeked', () => { if (stemActive) seekStems(); });
+  audio.addEventListener('volumechange', () => { if (!stemActive) return; const v = audio.muted ? 0 : audio.volume; for (const sid of STEM_IDS) { const a = stemAudios[sid]; if (a) { try { a.volume = v; } catch (e) { /* ignore */ } } } });
+  audio.addEventListener('ratechange', () => { if (!stemActive) return; for (const sid of STEM_IDS) { const a = stemAudios[sid]; if (a) { try { a.playbackRate = audio.playbackRate; a.preservesPitch = audio.preservesPitch; } catch (e) { /* ignore */ } } } });
+
   /* ---------- Media Session (hardware keys / lock screen) ---------- */
   function updateMediaMetadata() {
     if (!('mediaSession' in navigator)) return;
@@ -969,6 +1147,7 @@
     resetAB();
     applySpeed();
     loadWave(id);
+    onStemTrackChange(id);
   });
   audio.addEventListener('loadedmetadata', () => { applySpeed(); drawWave(); });
   audio.addEventListener('durationchange', drawWave);
@@ -1030,6 +1209,7 @@
   renderSpeed();
   renderEffects();
   renderRemixPresets();
+  renderStemLevels();
   renderAB();
   drawWave();
   drawViz();
@@ -1039,6 +1219,11 @@
 
   /* diagnostics for QA/tests */
   window.RemixStudio = {
+    getStems: () => ({
+      id: stemId, ready: stemReady, active: stemActive, busy: stemBusy, levels: { ...stemLevels },
+      mainGate: mainGate ? Number(mainGate.gain.value.toFixed(2)) : null,
+      playing: STEM_IDS.map(sid => stemAudios[sid] ? { id: sid, paused: stemAudios[sid].paused, t: Number(stemAudios[sid].currentTime.toFixed(2)), rate: stemAudios[sid].playbackRate, volume: stemAudios[sid].volume, gain: stemNodes[sid] && stemNodes[sid].g ? Number(stemNodes[sid].g.gain.value.toFixed(2)) : null } : null)
+    }),
     getState: () => ({ eq: { low: state.eq.low, mid: state.eq.mid, high: state.eq.high, preset: state.eq.preset }, speed: state.speed, transition: state.transition, remix: state.remix, tapePitch: state.tapePitch, echo: state.echo, reverb: state.reverb, eightD: state.eightD, karaoke: state.karaoke, ab: { a: abA, b: abB }, wave: { id: waveId, state: waveState }, features: waveFeatures.get(waveId) || null }),
     getGraph: () => ({
       available: !!actx, state: actx ? actx.state : 'none', error: graphError,
