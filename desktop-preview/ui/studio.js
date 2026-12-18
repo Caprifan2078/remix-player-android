@@ -412,7 +412,6 @@
     const target = on ? (def.on !== undefined ? def.on : 1) : (def.neutral !== undefined ? def.neutral : 0);
     def.set(target);
     fxAfterChange(id);
-    toast(def.name + ': ' + (on ? 'вкл' : 'выкл'));
   }
   function resetAllFx() {
     state.echo = 0; state.reverb = 0; state.eightD = false; state.karaoke = false;
