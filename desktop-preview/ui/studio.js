@@ -23,10 +23,35 @@
     eightd: { speed: 1, eq: [2, 0, 2], transition: 'crossfade', tapePitch: false, echo: 0, reverb: 0.15, eightD: true, karaoke: false, note: '8D: звук плавно кружит вокруг головы, мягкий реверб.' },
     karaoke: { speed: 1, eq: [0, 0, 0], transition: 'crossfade', tapePitch: false, echo: 0, reverb: 0.12, eightD: false, karaoke: true, note: 'Караоке: центр (вокал) вычитается, остаётся минус.' },
     reverb: { speed: 1, eq: [0, 0, -1], transition: 'echo', tapePitch: false, echo: 0.25, reverb: 0.5, eightD: false, karaoke: false, note: 'Реверб-вечер: большой зал, эхо-переход.' },
-    original: { speed: 1, eq: [0, 0, 0], transition: 'crossfade', tapePitch: false, echo: 0, reverb: 0, eightD: false, karaoke: false, note: 'Оригинал: скорость 1×, ровный эквалайзер, чистый звук и кроссфейд.' }
+    original: { speed: 1, eq: [0, 0, 0], transition: 'crossfade', tapePitch: false, echo: 0, reverb: 0, eightD: false, karaoke: false, note: 'Оригинал: скорость 1×, ровный эквалайзер, чистый звук и кроссфейд.' },
+    lofi: { speed: 0.92, eq: [2, 0, -3], transition: 'fade', tapePitch: true, echo: 0.1, reverb: 0.15, eightD: false, karaoke: false, fx: { vinyl: 0.55, bitcrush: 0.4, compressor: 0.3, radio: 0.15 }, note: 'Lo-Fi: винил, 8-бит, мягкая компрессия и тёплый бас.' },
+    telephone: { speed: 1, eq: [-4, 4, -6], transition: 'cut', tapePitch: false, echo: 0, reverb: 0.05, eightD: false, karaoke: false, fx: { radio: 0.85, compressor: 0.4, distortion: 0.25 }, note: 'Телефон / радио: узкая полоса частот и лёгкий перегруз.' },
+    club: { speed: 1.03, eq: [5, -1, 3], transition: 'crossfade', tapePitch: false, echo: 0.15, reverb: 0.2, eightD: false, karaoke: false, fx: { width: 150, compressor: 0.65, chorus: 0.15 }, note: 'Клуб: шире стерео, компрессор и плотный бас.' },
+    dream: { speed: 0.95, eq: [1, 1, 3], transition: 'crossfade', tapePitch: true, echo: 0.3, reverb: 0.45, eightD: true, karaoke: false, fx: { chorus: 0.65, flanger: 0.15, width: 140, compressor: 0.25 }, note: 'Dream: хорус, реверб, 8D и мягкий флэнжер.' }
   };
-  const state = { eq: { low: 0, mid: 0, high: 0, preset: 'flat' }, speed: 1, transition: 'crossfade', remix: '', tapePitch: false, echo: 0, reverb: 0, eightD: false, karaoke: false };
+  const FX_KEYS = ['chorus', 'flanger', 'phaser', 'tremolo', 'distortion', 'bitcrush', 'radio', 'vinyl', 'compressor'];
+  const state = { eq: { low: 0, mid: 0, high: 0, preset: 'flat' }, speed: 1, transition: 'crossfade', remix: '', tapePitch: false, echo: 0, reverb: 0, eightD: false, karaoke: false, fx: { width: 100, chorus: 0, flanger: 0, phaser: 0, tremolo: 0, distortion: 0, bitcrush: 0, radio: 0, vinyl: 0, compressor: 0 } };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const FX_DEFS = [
+    { id: 'reverb', name: 'Реверберация', kind: 'range', on: 0.35, neutral: 0, get: () => state.reverb, set: v => { state.reverb = clamp(v, 0, 1); } },
+    { id: 'echo', name: 'Эхо', kind: 'range', on: 0.35, neutral: 0, get: () => state.echo, set: v => { state.echo = clamp(v, 0, 1); } },
+    { id: 'eightD', name: '8D-панорама', kind: 'toggle', neutral: 0, get: () => (state.eightD ? 1 : 0), set: v => { state.eightD = v > 0; } },
+    { id: 'width', name: 'Стерео-ширина', kind: 'range', on: 135, neutral: 100, get: () => state.fx.width, set: v => { state.fx.width = clamp(Math.round(v), 0, 200); } },
+    { id: 'chorus', name: 'Хорус', kind: 'range', on: 0.55, neutral: 0, get: () => state.fx.chorus, set: v => { state.fx.chorus = clamp(v, 0, 1); } },
+    { id: 'flanger', name: 'Флэнжер', kind: 'range', on: 0.55, neutral: 0, get: () => state.fx.flanger, set: v => { state.fx.flanger = clamp(v, 0, 1); } },
+    { id: 'phaser', name: 'Фейзер', kind: 'range', on: 0.55, neutral: 0, get: () => state.fx.phaser, set: v => { state.fx.phaser = clamp(v, 0, 1); } },
+    { id: 'tremolo', name: 'Тремоло', kind: 'range', on: 0.6, neutral: 0, get: () => state.fx.tremolo, set: v => { state.fx.tremolo = clamp(v, 0, 1); } },
+    { id: 'distortion', name: 'Дисторшн', kind: 'range', on: 0.5, neutral: 0, get: () => state.fx.distortion, set: v => { state.fx.distortion = clamp(v, 0, 1); } },
+    { id: 'bitcrush', name: 'Lo-Fi 8-бит', kind: 'range', on: 0.5, neutral: 0, get: () => state.fx.bitcrush, set: v => { state.fx.bitcrush = clamp(v, 0, 1); } },
+    { id: 'radio', name: 'Радио / телефон', kind: 'range', on: 0.6, neutral: 0, get: () => state.fx.radio, set: v => { state.fx.radio = clamp(v, 0, 1); } },
+    { id: 'vinyl', name: 'Винил', kind: 'range', on: 0.5, neutral: 0, get: () => state.fx.vinyl, set: v => { state.fx.vinyl = clamp(v, 0, 1); } },
+    { id: 'compressor', name: 'Компрессор', kind: 'range', on: 0.6, neutral: 0, get: () => state.fx.compressor, set: v => { state.fx.compressor = clamp(v, 0, 1); } },
+    { id: 'karaoke', name: 'Караоке (минус)', kind: 'toggle', neutral: 0, get: () => (state.karaoke ? 1 : 0), set: v => { state.karaoke = v > 0; } }
+  ];
+  const FX_BY_ID = Object.fromEntries(FX_DEFS.map(d => [d.id, d]));
+  function fxIsOn(def) { const v = Number(def.get()); if (def.id === 'width') return Math.abs(v - 100) > 0.5; return v > 0.001; }
+  function fxToUI(def) { return def.id === 'width' ? Math.round(Number(def.get())) : Math.round(Number(def.get()) * 100); }
+  function fxFromUI(def, v) { return def.id === 'width' ? clamp(Number(v), 0, 200) : clamp(Number(v) / 100, 0, 1); }
   const fmtDb = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v * 10) / 10) + ' дБ';
   const fmtSpeed = v => { const s = (Math.round(v * 100) / 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, ''); return s + '×'; };
   const fmtTime = s => {
@@ -60,6 +85,14 @@
       const ec = Number(raw.echo), rv = Number(raw.reverb);
       if (Number.isFinite(ec)) state.echo = clamp(ec, 0, 1);
       if (Number.isFinite(rv)) state.reverb = clamp(rv, 0, 1);
+      if (raw.fx && typeof raw.fx === 'object') {
+        const w = Number(raw.fx.width);
+        if (Number.isFinite(w)) state.fx.width = clamp(Math.round(w), 0, 200);
+        for (const k of ['chorus', 'flanger', 'phaser', 'tremolo', 'distortion', 'bitcrush', 'radio', 'vinyl', 'compressor']) {
+          const v = Number(raw.fx[k]);
+          if (Number.isFinite(v)) state.fx[k] = clamp(v, 0, 1);
+        }
+      }
     } catch (e) { /* localStorage may be unavailable */ }
   }
   function saveState() {
@@ -69,6 +102,7 @@
   /* ---------- Web Audio graph ---------- */
   let actx = null, srcNode = null, low = null, mid = null, high = null, sweep = null, master = null, delay = null, feedback = null, wet = null, graphError = '';
   let panner = null, lfo = null, lfoGain = null, convolver = null, reverbGain = null, normalGain = null, karaokeGain = null, mainGate = null, analyser = null, vizData = null;
+  const fxNodes = { oscs: [] };
   const vizVals = new Float32Array(28);
   function rampParam(param, value, instant) {
     if (!param) return;
@@ -96,6 +130,102 @@
     rampParam(normalGain ? normalGain.gain : null, state.karaoke ? 0 : 1, instant);
     rampParam(karaokeGain ? karaokeGain.gain : null, state.karaoke ? 1 : 0, instant);
   }
+  function buildVinylBuffer() {
+    const rate = actx.sampleRate, len = Math.floor(rate * 3), buf = actx.createBuffer(1, len, rate), d = buf.getChannelData(0);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      lp = lp * 0.72 + w * 0.28;
+      let s = lp * 0.16;
+      if (Math.random() < 0.00035) s += (Math.random() * 2 - 1) * 0.9;
+      d[i] = clamp(s, -1, 1);
+    }
+    return buf;
+  }
+  function makeDistCurve(amt) {
+    const n = 2048, c = new Float32Array(n), k = 1 + amt * 18, mix = amt, norm = Math.tanh(k);
+    for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = x * (1 - mix) + (Math.tanh(k * x) / norm) * mix; }
+    return c;
+  }
+  function makeCrushCurve(amt) {
+    const n = 2048, c = new Float32Array(n), levels = Math.max(2, Math.round(32 - amt * 27)), mix = amt;
+    for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = x * (1 - mix) + (Math.round(x * levels) / levels) * mix; }
+    return c;
+  }
+  function buildFxChain() {
+    const osc = (freq, type) => { const o = actx.createOscillator(); o.type = type || 'sine'; o.frequency.value = freq; fxNodes.oscs.push(o); return o; };
+    fxNodes.tremGain = actx.createGain(); fxNodes.tremGain.gain.value = 1;
+    fxNodes.tremDepth = actx.createGain(); fxNodes.tremDepth.gain.value = 0;
+    fxNodes.tremLfo = osc(5.2); fxNodes.tremLfo.connect(fxNodes.tremDepth); fxNodes.tremDepth.connect(fxNodes.tremGain.gain);
+    fxNodes.distortion = actx.createWaveShaper(); fxNodes.distortion.curve = makeDistCurve(0);
+    fxNodes.bitcrush = actx.createWaveShaper(); fxNodes.bitcrush.curve = makeCrushCurve(0);
+    fxNodes.radioIn = actx.createGain(); fxNodes.radioDry = actx.createGain(); fxNodes.radioDry.gain.value = 1; fxNodes.radioWet = actx.createGain(); fxNodes.radioWet.gain.value = 0; fxNodes.radioOut = actx.createGain();
+    fxNodes.radioHP = actx.createBiquadFilter(); fxNodes.radioHP.type = 'highpass'; fxNodes.radioHP.frequency.value = 500; fxNodes.radioHP.Q.value = 0.7;
+    fxNodes.radioLP = actx.createBiquadFilter(); fxNodes.radioLP.type = 'lowpass'; fxNodes.radioLP.frequency.value = 3200; fxNodes.radioLP.Q.value = 0.9;
+    fxNodes.comp = actx.createDynamicsCompressor(); fxNodes.comp.threshold.value = 0; fxNodes.comp.ratio.value = 1; fxNodes.comp.knee.value = 0; fxNodes.comp.attack.value = 0.006; fxNodes.comp.release.value = 0.22;
+    fxNodes.compMakeup = actx.createGain(); fxNodes.compMakeup.gain.value = 1;
+    fxNodes.wSplit = actx.createChannelSplitter(2); fxNodes.wMerge = actx.createChannelMerger(2);
+    fxNodes.wLL = actx.createGain(); fxNodes.wLR = actx.createGain(); fxNodes.wRL = actx.createGain(); fxNodes.wRR = actx.createGain();
+    fxNodes.wLL.gain.value = 1; fxNodes.wRR.gain.value = 1; fxNodes.wLR.gain.value = 0; fxNodes.wRL.gain.value = 0;
+    fxNodes.chorusIn = actx.createGain(); fxNodes.chorusDry = actx.createGain(); fxNodes.chorusOut = actx.createGain(); fxNodes.chorusWet = actx.createGain(); fxNodes.chorusWet.gain.value = 0;
+    fxNodes.chorusDelay = actx.createDelay(0.1); fxNodes.chorusDelay.delayTime.value = 0.022;
+    fxNodes.chorusLfo = osc(0.72); fxNodes.chorusLfoGain = actx.createGain(); fxNodes.chorusLfoGain.gain.value = 0.004; fxNodes.chorusLfo.connect(fxNodes.chorusLfoGain); fxNodes.chorusLfoGain.connect(fxNodes.chorusDelay.delayTime);
+    fxNodes.flIn = actx.createGain(); fxNodes.flDry = actx.createGain(); fxNodes.flOut = actx.createGain(); fxNodes.flWet = actx.createGain(); fxNodes.flWet.gain.value = 0;
+    fxNodes.flDelay = actx.createDelay(0.05); fxNodes.flDelay.delayTime.value = 0.004; fxNodes.flFeedback = actx.createGain(); fxNodes.flFeedback.gain.value = 0;
+    fxNodes.flLfo = osc(0.27); fxNodes.flLfoGain = actx.createGain(); fxNodes.flLfoGain.gain.value = 0.002; fxNodes.flLfo.connect(fxNodes.flLfoGain); fxNodes.flLfoGain.connect(fxNodes.flDelay.delayTime);
+    fxNodes.phIn = actx.createGain(); fxNodes.phDry = actx.createGain(); fxNodes.phOut = actx.createGain(); fxNodes.phWet = actx.createGain(); fxNodes.phWet.gain.value = 0;
+    fxNodes.ap = [];
+    for (let i = 0; i < 4; i++) { const f = actx.createBiquadFilter(); f.type = 'allpass'; f.frequency.value = 900 + i * 180; f.Q.value = 0.8; fxNodes.ap.push(f); }
+    fxNodes.phLfo = osc(0.36); fxNodes.phLfoGain = actx.createGain(); fxNodes.phLfoGain.gain.value = 0; fxNodes.phLfo.connect(fxNodes.phLfoGain); for (const f of fxNodes.ap) fxNodes.phLfoGain.connect(f.frequency);
+    fxNodes.vinylGain = actx.createGain(); fxNodes.vinylGain.gain.value = 0;
+    try { const vs = actx.createBufferSource(); vs.buffer = buildVinylBuffer(); vs.loop = true; vs.connect(fxNodes.vinylGain); vs.start(); } catch (e) { /* ignore */ }
+    panner.connect(fxNodes.tremGain); fxNodes.tremGain.connect(fxNodes.distortion); fxNodes.distortion.connect(fxNodes.bitcrush); fxNodes.bitcrush.connect(fxNodes.radioIn);
+    fxNodes.radioIn.connect(fxNodes.radioDry); fxNodes.radioDry.connect(fxNodes.radioOut);
+    fxNodes.radioIn.connect(fxNodes.radioHP); fxNodes.radioHP.connect(fxNodes.radioLP); fxNodes.radioLP.connect(fxNodes.radioWet); fxNodes.radioWet.connect(fxNodes.radioOut);
+    fxNodes.radioOut.connect(fxNodes.comp); fxNodes.comp.connect(fxNodes.compMakeup); fxNodes.compMakeup.connect(fxNodes.wSplit);
+    fxNodes.wSplit.connect(fxNodes.wLL, 0); fxNodes.wSplit.connect(fxNodes.wRL, 0); fxNodes.wSplit.connect(fxNodes.wLR, 1); fxNodes.wSplit.connect(fxNodes.wRR, 1);
+    fxNodes.wLL.connect(fxNodes.wMerge, 0, 0); fxNodes.wLR.connect(fxNodes.wMerge, 0, 0); fxNodes.wRL.connect(fxNodes.wMerge, 0, 1); fxNodes.wRR.connect(fxNodes.wMerge, 0, 1);
+    fxNodes.wMerge.connect(fxNodes.chorusIn);
+    fxNodes.chorusIn.connect(fxNodes.chorusDry); fxNodes.chorusDry.connect(fxNodes.chorusOut);
+    fxNodes.chorusIn.connect(fxNodes.chorusDelay); fxNodes.chorusDelay.connect(fxNodes.chorusWet); fxNodes.chorusWet.connect(fxNodes.chorusOut);
+    fxNodes.chorusOut.connect(fxNodes.flIn);
+    fxNodes.flIn.connect(fxNodes.flDry); fxNodes.flDry.connect(fxNodes.flOut);
+    fxNodes.flIn.connect(fxNodes.flDelay); fxNodes.flDelay.connect(fxNodes.flFeedback); fxNodes.flFeedback.connect(fxNodes.flDelay); fxNodes.flDelay.connect(fxNodes.flWet); fxNodes.flWet.connect(fxNodes.flOut);
+    fxNodes.flOut.connect(fxNodes.phIn);
+    fxNodes.phIn.connect(fxNodes.phDry); fxNodes.phDry.connect(fxNodes.phOut);
+    fxNodes.phIn.connect(fxNodes.ap[0]); fxNodes.ap[0].connect(fxNodes.ap[1]); fxNodes.ap[1].connect(fxNodes.ap[2]); fxNodes.ap[2].connect(fxNodes.ap[3]); fxNodes.ap[3].connect(fxNodes.phWet); fxNodes.phWet.connect(fxNodes.phOut);
+    fxNodes.phOut.connect(master);
+    fxNodes.vinylGain.connect(master);
+    for (const o of fxNodes.oscs) { try { o.start(); } catch (e) { /* ignore */ } }
+    fxNodes.built = true;
+  }
+  function applyFxGraph(instant) {
+    if (!actx || !fxNodes.built) return;
+    const fx = state.fx;
+    rampParam(fxNodes.tremDepth ? fxNodes.tremDepth.gain : null, fx.tremolo * 0.45, instant);
+    rampParam(fxNodes.tremGain ? fxNodes.tremGain.gain : null, 1 - fx.tremolo * 0.45, instant);
+    try { if (fxNodes.distortion) fxNodes.distortion.curve = makeDistCurve(fx.distortion); } catch (e) { /* ignore */ }
+    try { if (fxNodes.bitcrush) fxNodes.bitcrush.curve = makeCrushCurve(fx.bitcrush); } catch (e) { /* ignore */ }
+    rampParam(fxNodes.radioWet ? fxNodes.radioWet.gain : null, fx.radio, instant);
+    rampParam(fxNodes.radioDry ? fxNodes.radioDry.gain : null, 1 - fx.radio * 0.8, instant);
+    if (fxNodes.radioHP) { try { fxNodes.radioHP.frequency.value = 400 + fx.radio * 1200; } catch (e) { /* ignore */ } }
+    if (fxNodes.radioLP) { try { fxNodes.radioLP.frequency.value = 5000 - fx.radio * 3300; } catch (e) { /* ignore */ } }
+    if (fxNodes.comp) {
+      try { fxNodes.comp.threshold.value = -fx.compressor * 28; fxNodes.comp.ratio.value = fx.compressor > 0 ? 2 + fx.compressor * 8 : 1; fxNodes.comp.knee.value = fx.compressor > 0 ? 8 : 0; } catch (e) { /* ignore */ }
+    }
+    rampParam(fxNodes.compMakeup ? fxNodes.compMakeup.gain : null, 1 + fx.compressor * 0.4, instant);
+    const w = fx.width / 100, a = (1 + w) / 2, b = (1 - w) / 2;
+    rampParam(fxNodes.wLL ? fxNodes.wLL.gain : null, a, instant); rampParam(fxNodes.wRR ? fxNodes.wRR.gain : null, a, instant);
+    rampParam(fxNodes.wLR ? fxNodes.wLR.gain : null, b, instant); rampParam(fxNodes.wRL ? fxNodes.wRL.gain : null, b, instant);
+    rampParam(fxNodes.chorusWet ? fxNodes.chorusWet.gain : null, fx.chorus * 0.65, instant);
+    rampParam(fxNodes.chorusLfoGain ? fxNodes.chorusLfoGain.gain : null, 0.002 + fx.chorus * 0.004, instant);
+    rampParam(fxNodes.flWet ? fxNodes.flWet.gain : null, fx.flanger * 0.8, instant);
+    rampParam(fxNodes.flFeedback ? fxNodes.flFeedback.gain : null, fx.flanger * 0.5, instant);
+    rampParam(fxNodes.flLfoGain ? fxNodes.flLfoGain.gain : null, 0.0008 + fx.flanger * 0.002, instant);
+    rampParam(fxNodes.phWet ? fxNodes.phWet.gain : null, fx.phaser * 0.7, instant);
+    rampParam(fxNodes.phLfoGain ? fxNodes.phLfoGain.gain : null, fx.phaser * 700, instant);
+    rampParam(fxNodes.vinylGain ? fxNodes.vinylGain.gain : null, fx.vinyl * 0.22, instant);
+  }
   function ensureGraph() {
     if (actx || graphError) return;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -114,7 +244,7 @@
       delay = actx.createDelay(1); delay.delayTime.value = 0.26;
       feedback = actx.createGain(); feedback.gain.value = 0.34;
       wet = actx.createGain(); wet.gain.value = state.echo * 0.85;
-      low.connect(mid); mid.connect(high); high.connect(sweep); sweep.connect(panner); panner.connect(master); master.connect(actx.destination);
+      low.connect(mid); mid.connect(high); high.connect(sweep); sweep.connect(panner); master.connect(actx.destination);
       sweep.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(wet); wet.connect(actx.destination);
       convolver = actx.createConvolver(); convolver.buffer = makeImpulse(2.4, 2.6);
       reverbGain = actx.createGain(); reverbGain.gain.value = state.reverb * 1.1;
@@ -132,6 +262,7 @@
       master.connect(analyser);
       const vizSink = actx.createGain(); vizSink.gain.value = 0; analyser.connect(vizSink); vizSink.connect(actx.destination);
       setGain(low, state.eq.low, true); setGain(mid, state.eq.mid, true); setGain(high, state.eq.high, true);
+      buildFxChain(); applyFxGraph(true);
     } catch (err) {
       graphError = (err && err.message) ? err.message : 'Web Audio API недоступен';
       try { if (srcNode && actx) srcNode.connect(actx.destination); } catch (e2) { /* ignore */ }
@@ -222,12 +353,82 @@
     if ($('reverbOut')) $('reverbOut').textContent = Math.round(state.reverb * 100) + '%';
     if ($('echoLevel')) $('echoLevel').value = String(Math.round(state.echo * 100));
     if ($('echoOut')) $('echoOut').textContent = Math.round(state.echo * 100) + '%';
+    renderFxRack();
   }
   if ($('tapePitch')) $('tapePitch').addEventListener('change', () => { state.tapePitch = !!$('tapePitch').checked; clearRemixPreset(); applySpeed(); saveState(); });
   if ($('eightD')) $('eightD').addEventListener('change', () => { state.eightD = !!$('eightD').checked; clearRemixPreset(); applyEightDGraph(false); saveState(); });
   if ($('karaokeMode')) $('karaokeMode').addEventListener('change', () => { state.karaoke = !!$('karaokeMode').checked; clearRemixPreset(); applyKaraokeGraph(false); saveState(); toast(state.karaoke ? 'Караоке: вокал в центре вычитается' : 'Караоке выключено'); });
   if ($('reverb')) $('reverb').addEventListener('input', () => { state.reverb = clamp(Number($('reverb').value) / 100, 0, 1); clearRemixPreset(); renderEffects(); applyReverbGraph(false); saveState(); });
   if ($('echoLevel')) $('echoLevel').addEventListener('input', () => { state.echo = clamp(Number($('echoLevel').value) / 100, 0, 1); clearRemixPreset(); renderEffects(); if (!fadeTimer) applyEchoGraph(false); saveState(); });
+
+  /* ---------- FX rack: one-click tiles + compact parameter inspector ---------- */
+  const fxInspRows = {};
+  function buildFxInspector() {
+    const box = $('fxInspector'); if (!box) return;
+    for (const def of FX_DEFS) {
+      if (def.kind !== 'range') continue;
+      const row = document.createElement('label'); row.className = 'fx-slider-row'; row.hidden = true;
+      const name = document.createElement('span'); name.textContent = def.name;
+      const input = document.createElement('input'); input.type = 'range'; input.dataset.fxParam = def.id;
+      input.min = '0'; input.max = def.id === 'width' ? '200' : '100'; input.step = '5'; input.value = String(fxToUI(def));
+      input.setAttribute('aria-label', def.name);
+      const out = document.createElement('output');
+      row.append(name, input, out); box.append(row);
+      fxInspRows[def.id] = { row, input, out };
+      input.addEventListener('input', () => { def.set(fxFromUI(def, input.value)); fxAfterChange(def.id); });
+    }
+  }
+  function fxAfterChange(id) {
+    clearRemixPreset();
+    if (id === 'reverb') applyReverbGraph(false);
+    else if (id === 'echo') { if (!fadeTimer) applyEchoGraph(false); }
+    else if (id === 'eightD') applyEightDGraph(false);
+    else if (id === 'karaoke') applyKaraokeGraph(false);
+    applyFxGraph(false);
+    renderEffects(); saveState();
+  }
+  function renderFxRack() {
+    const grid = $('fxGrid');
+    if (grid) grid.querySelectorAll('input[data-fx]').forEach(inp => {
+      const def = FX_BY_ID[inp.dataset.fx]; if (!def) return;
+      const on = fxIsOn(def);
+      inp.checked = on;
+      const tile = inp.closest('.fx-tile'); if (tile) tile.classList.toggle('on', on);
+    });
+    const cnt = $('fxOnCount'); if (cnt) cnt.textContent = String(FX_DEFS.filter(fxIsOn).length);
+    let any = false;
+    for (const def of FX_DEFS) {
+      const r = fxInspRows[def.id]; if (!r) continue;
+      const on = fxIsOn(def); r.row.hidden = !on; if (!on) continue;
+      any = true;
+      const val = String(fxToUI(def));
+      if (document.activeElement !== r.input) r.input.value = val;
+      r.out.textContent = val + '%';
+    }
+    if ($('fxInspHint')) $('fxInspHint').hidden = any;
+  }
+  function fxToggle(id, on) {
+    const def = FX_BY_ID[id]; if (!def) return;
+    const target = on ? (def.on !== undefined ? def.on : 1) : (def.neutral !== undefined ? def.neutral : 0);
+    def.set(target);
+    fxAfterChange(id);
+    toast(def.name + ': ' + (on ? 'вкл' : 'выкл'));
+  }
+  function resetAllFx() {
+    state.echo = 0; state.reverb = 0; state.eightD = false; state.karaoke = false;
+    state.fx = { width: 100, chorus: 0, flanger: 0, phaser: 0, tremolo: 0, distortion: 0, bitcrush: 0, radio: 0, vinyl: 0, compressor: 0 };
+    applyEchoGraph(false); applyReverbGraph(false); applyEightDGraph(false); applyKaraokeGraph(false); applyFxGraph(false);
+    renderEffects(); saveState();
+  }
+  buildFxInspector();
+  document.querySelectorAll('#fxGrid input[data-fx]').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const id = inp.dataset.fx;
+      if (id === 'eightD' || id === 'karaoke') { renderFxRack(); return; }
+      fxToggle(id, inp.checked);
+    });
+  });
+  if ($('fxReset')) $('fxReset').addEventListener('click', () => { resetAllFx(); clearRemixPreset(); toast('Эффекты сброшены'); });
 
   /* ---------- remix presets ---------- */
   function renderRemixPresets() {
@@ -250,7 +451,10 @@
     state.reverb = clamp(Number(p.reverb) || 0, 0, 1);
     state.eightD = !!p.eightD;
     state.karaoke = !!p.karaoke;
-    applyEq(false); applySpeed(); applyEchoGraph(false); applyReverbGraph(false); applyEightDGraph(false); applyKaraokeGraph(false);
+    const pf = p.fx || {};
+    for (const k of FX_KEYS) state.fx[k] = clamp(Number(pf[k]) || 0, 0, 1);
+    state.fx.width = Number.isFinite(Number(pf.width)) ? clamp(Number(pf.width), 0, 200) : 100;
+    applyEq(false); applySpeed(); applyEchoGraph(false); applyReverbGraph(false); applyEightDGraph(false); applyKaraokeGraph(false); applyFxGraph(false);
     renderEq(); renderSpeed(); renderEffects(); applyTransitionUI(); renderRemixPresets(); saveState();
   }));
 
@@ -1202,7 +1406,40 @@
     if (e.code === 'KeyE') { e.preventDefault(); setStudio(studio.hidden); }
   });
 
+  /* ---------- tabbed studio layout: FX rack / tone & tempo / tools ---------- */
+  const STUDIO_SLIDES = [
+    { id: 'fx', cards: ['studioEffects', 'studioRemix'] },
+    { id: 'tone', cards: ['studioEq', 'studioSpeed', 'studioLoop'] },
+    { id: 'tools', cards: ['studioStems', 'studioRec', 'studioAI'] }
+  ];
+  function setupStudioSlides() {
+    const studio = $('studio'); if (!studio) return;
+    const oldGrid = studio.querySelector('.studio-grid'), oldTrack = $('studioTrack');
+    if (oldGrid && !oldTrack) {
+      const track = document.createElement('div'); track.className = 'studio-track'; track.id = 'studioTrack';
+      for (const sl of STUDIO_SLIDES) {
+        const sec = document.createElement('section'); sec.className = 'studio-slide'; sec.dataset.slide = sl.id; sec.setAttribute('role', 'tabpanel');
+        const g = document.createElement('div'); g.className = 'studio-grid';
+        for (const cid of sl.cards) { const card = $(cid); if (card) g.append(card); }
+        sec.append(g); track.append(sec);
+      }
+      oldGrid.replaceWith(track);
+    }
+    const tabs = $('studioTabs'), trackEl = $('studioTrack'); if (!tabs || !trackEl) return;
+    tabs.querySelectorAll('button[data-tab]').forEach((btn, idx) => {
+      btn.addEventListener('click', () => {
+        tabs.querySelectorAll('button[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+        try { trackEl.scrollTo({ left: trackEl.clientWidth * idx, behavior: 'smooth' }); } catch (e) { trackEl.scrollLeft = trackEl.clientWidth * idx; }
+      });
+    });
+    trackEl.addEventListener('scroll', () => {
+      const idx = Math.max(0, Math.min(STUDIO_SLIDES.length - 1, Math.round(trackEl.scrollLeft / Math.max(1, trackEl.clientWidth))));
+      tabs.querySelectorAll('button[data-tab]').forEach((b, i) => b.setAttribute('aria-selected', String(i === idx)));
+    }, { passive: true });
+  }
+
   /* ---------- init ---------- */
+  setupStudioSlides();
   loadState();
   applyTransitionUI();
   ensureGraph();
@@ -1227,7 +1464,17 @@
       mainGate: mainGate ? Number(mainGate.gain.value.toFixed(2)) : null,
       playing: STEM_IDS.map(sid => stemAudios[sid] ? { id: sid, paused: stemAudios[sid].paused, t: Number(stemAudios[sid].currentTime.toFixed(2)), rate: stemAudios[sid].playbackRate, volume: stemAudios[sid].volume, gain: stemNodes[sid] && stemNodes[sid].g ? Number(stemNodes[sid].g.gain.value.toFixed(2)) : null } : null)
     }),
-    getState: () => ({ eq: { low: state.eq.low, mid: state.eq.mid, high: state.eq.high, preset: state.eq.preset }, speed: state.speed, transition: state.transition, remix: state.remix, tapePitch: state.tapePitch, echo: state.echo, reverb: state.reverb, eightD: state.eightD, karaoke: state.karaoke, ab: { a: abA, b: abB }, wave: { id: waveId, state: waveState }, features: waveFeatures.get(waveId) || null }),
+    getState: () => ({ eq: { low: state.eq.low, mid: state.eq.mid, high: state.eq.high, preset: state.eq.preset }, speed: state.speed, transition: state.transition, remix: state.remix, tapePitch: state.tapePitch, echo: state.echo, reverb: state.reverb, eightD: state.eightD, karaoke: state.karaoke, fx: { ...state.fx }, ab: { a: abA, b: abB }, wave: { id: waveId, state: waveState }, features: waveFeatures.get(waveId) || null }),
+    getFx: () => ({
+      state: { echo: state.echo, reverb: state.reverb, eightD: state.eightD, karaoke: state.karaoke, ...state.fx },
+      graph: fxNodes.built ? {
+        widthA: fxNodes.wLL ? Number(fxNodes.wLL.gain.value.toFixed(3)) : null, widthB: fxNodes.wLR ? Number(fxNodes.wLR.gain.value.toFixed(3)) : null,
+        chorus: Number(fxNodes.chorusWet.gain.value.toFixed(2)), flanger: Number(fxNodes.flWet.gain.value.toFixed(2)), feedback: Number(fxNodes.flFeedback.gain.value.toFixed(2)), phaser: Number(fxNodes.phWet.gain.value.toFixed(2)), phaserLfo: Math.round(fxNodes.phLfoGain.gain.value),
+        tremolo: Number(fxNodes.tremDepth.gain.value.toFixed(2)), tremBase: Number(fxNodes.tremGain.gain.value.toFixed(2)), radio: Number(fxNodes.radioWet.gain.value.toFixed(2)), radioDry: Number(fxNodes.radioDry.gain.value.toFixed(2)), radioLP: Math.round(fxNodes.radioLP.frequency.value),
+        vinyl: Number(fxNodes.vinylGain.gain.value.toFixed(2)), compRatio: Number(fxNodes.comp.ratio.value.toFixed(1)), compThreshold: Math.round(fxNodes.comp.threshold.value), makeup: Number(fxNodes.compMakeup.gain.value.toFixed(2)),
+        distCurveLen: fxNodes.distortion.curve ? fxNodes.distortion.curve.length : 0, crushCurveLen: fxNodes.bitcrush.curve ? fxNodes.bitcrush.curve.length : 0, built: true
+      } : null
+    }),
     getGraph: () => ({
       available: !!actx, state: actx ? actx.state : 'none', error: graphError,
       low: low ? Number(low.gain.value.toFixed(2)) : null,

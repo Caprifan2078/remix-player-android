@@ -315,3 +315,43 @@ body{background:radial-gradient(1100px 680px at 15% -12%,#241e3b 0%,transparent 
 .studio-card{scroll-margin-top:66px}
 @media(max-width:800px){.queue-panel{left:8px;right:8px;top:auto;bottom:calc(var(--player-h) + 8px);width:auto;max-height:52vh}.hotkeys-grid{grid-template-columns:1fr}.lib-sort label{display:none}.studio-nav{top:-11px}.lib-tools{gap:6px}}
 @media(max-width:560px){.top-icon{width:30px;height:30px;font-size:12px}.catalog-btn{font-size:10px;padding:6px 7px}.lib-sort select{max-width:140px}}
+
+/* --- Stage 9: compact tabbed studio + FX rack --- */
+.studio-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;position:sticky;top:-16px;z-index:5;padding:8px 0;background:linear-gradient(180deg,#222331 75%,rgba(34,35,49,0));backdrop-filter:blur(6px)}
+.studio-tabs button{font-size:12px;font-weight:700;padding:8px 13px;border-radius:999px;background:var(--surface);color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.studio-tabs button:hover{background:#34354a;color:var(--fg)}
+.studio-tabs button[aria-selected="true"]{background:var(--accent);color:var(--accentText)}
+.studio-tabs button b{font-size:10px;background:rgba(0,0,0,.2);color:inherit;border-radius:999px;padding:1px 6px;min-width:18px;text-align:center}
+.studio-tabs button[aria-selected="true"] b{background:rgba(33,26,50,.16)}
+.studio-track{display:flex;overflow:hidden;align-items:flex-start;scroll-behavior:smooth;border-radius:4px}
+.studio-slide{flex:0 0 100%;min-width:0;padding:0 1px 2px}
+.studio-slide .studio-grid{display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.studio-slide[data-slide="fx"] .studio-grid{grid-template-columns:minmax(0,1fr) minmax(210px,260px)}
+.studio-slide[data-slide="tone"] .studio-grid,.studio-slide[data-slide="tools"] .studio-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#studioEffects{display:grid;gap:10px;align-content:start}
+#studioEffects h3{display:flex;align-items:center;justify-content:space-between}
+.fx-reset{padding:4px 8px;font-size:11px;border-radius:8px;background:var(--surface);color:var(--muted);text-transform:none;letter-spacing:0;font-weight:600}
+.fx-reset:hover{background:#3a3255;color:var(--accent)}
+.fx-grid{display:grid;gap:9px}
+.fx-cat{display:grid;gap:5px}
+.fx-cat-title{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-weight:700}
+.fx-tiles{display:flex;flex-wrap:wrap;gap:6px}
+.fx-tile{position:relative;display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 11px;border-radius:10px;background:var(--surface);border:1px solid transparent;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;user-select:none;transition:background .15s,color .15s,border-color .15s}
+.fx-tile:hover{background:#2e3040;color:var(--fg)}
+.fx-tile input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:1}
+.fx-tile span{pointer-events:none;white-space:nowrap}
+.fx-tile.on{background:#3a2f5e;border-color:#6d5aa8;color:var(--accent);box-shadow:0 0 0 3px rgba(198,181,250,.08)}
+.fx-tile:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.fx-inspector{display:grid;gap:6px;padding:9px 10px;border-radius:12px;background:rgba(20,21,29,.6);border:1px solid var(--line);min-height:38px;align-content:center}
+.fx-inspector .studio-note{margin:0}
+.fx-slider-row{display:grid;grid-template-columns:92px 1fr 42px;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+.fx-slider-row[hidden]{display:none!important}
+.fx-slider-row output{color:var(--accent);text-align:right;font-variant-numeric:tabular-nums;font-size:11px}
+.fx-slider-row input{min-width:0}
+.fx-legacy[hidden]{display:none!important}
+#studioRemix .presets{display:flex;flex-wrap:wrap;gap:6px}
+#studioRemix .presets button{font-size:11px;padding:6px 9px;border-radius:9px;background:var(--surface);color:var(--muted);font-weight:600}
+#studioRemix .presets button:hover{background:#34354a;color:var(--fg)}
+#studioRemix .presets button[aria-pressed="true"]{background:var(--accent);color:var(--accentText)}
+@media(max-width:980px){.studio-slide[data-slide="fx"] .studio-grid,.studio-slide[data-slide="tone"] .studio-grid,.studio-slide[data-slide="tools"] .studio-grid{grid-template-columns:1fr}}
+@media(max-width:800px){.studio-tabs{top:-11px;padding:6px 0;gap:4px;margin-bottom:8px}.studio-tabs button{font-size:11px;padding:7px 10px}.fx-slider-row{grid-template-columns:80px 1fr 36px}.fx-tile{height:32px;padding:0 9px;font-size:11px}}
