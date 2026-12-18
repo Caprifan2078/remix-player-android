@@ -712,10 +712,13 @@
   }
 
   /* ---------- playback tick ---------- */
+  let tickFrames = 0;
   function tick() {
     rafId = 0;
-    if (audio.paused || audio.ended) { drawWave(); drawViz(); return; }
-    checkAB(); drawWave(); drawViz();
+    if (audio.paused || audio.ended) { if (studio && !studio.hidden) { drawWave(); drawViz(); } return; }
+    checkAB();
+    tickFrames++;
+    if ((studio && !studio.hidden) || tickFrames % 6 === 0) { drawWave(); drawViz(); }
     rafId = requestAnimationFrame(tick);
   }
   function startTick() { if (!rafId) rafId = requestAnimationFrame(tick); }
@@ -1187,7 +1190,7 @@
     if (!studio || !studioBtn) return;
     studio.hidden = !open;
     studioBtn.setAttribute('aria-expanded', String(open));
-    if (open) { const c = $('studioClose'); if (c) c.focus({ preventScroll: true }); }
+    if (open) { drawWave(); drawViz(); const c = $('studioClose'); if (c) c.focus({ preventScroll: true }); }
     else if (document.activeElement && studio.contains(document.activeElement) && studioBtn.focus) studioBtn.focus({ preventScroll: true });
   }
   if (studioBtn) studioBtn.addEventListener('click', () => setStudio(studio.hidden));
