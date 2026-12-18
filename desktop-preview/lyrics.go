@@ -164,7 +164,7 @@ func (a *app) trackLyrics(w http.ResponseWriter, r *http.Request, raw string) {
 		return
 	}
 	src := strings.TrimSpace(req.Source)
-	if src != "lrclib" && src != "manual" {
+	if src != "lrclib" && src != "manual" && src != "whisper" {
 		src = "manual"
 	}
 	lyricsMu.Lock()

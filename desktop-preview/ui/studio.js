@@ -13,16 +13,19 @@
     vocal: [-2, 4, 1],
     night: [2, 0, -4]
   };
-  const TRANSITIONS = ['fade', 'echo', 'filter', 'vinyl', 'cut'];
+  const TRANSITIONS = ['crossfade', 'fade', 'echo', 'filter', 'vinyl', 'cut'];
   const TRANSITION_MS = { fade: 140, echo: 120, filter: 175, vinyl: 275, cut: 0 };
   const REMIX_PRESETS = {
-    nightcore: { speed: 1.25, eq: [3, 0, 5], transition: 'filter', note: 'Nightcore: 1.25×, яркие высокие, фильтр-свип между треками.' },
-    slowed: { speed: 0.85, eq: [4, 0, -2], transition: 'fade', note: 'Slowed: 0.85×, глубокий бас, мягкие высокие.' },
-    bass: { speed: 1, eq: [8, 0, 1], transition: 'fade', note: 'Bass Boost: усиленный бас без изменения скорости.' },
-    phonk: { speed: 1.1, eq: [7, -1, 3], transition: 'echo', note: 'Phonk: 1.1×, плотный бас, эхо-переход между треками.' },
-    original: { speed: 1, eq: [0, 0, 0], transition: 'fade', note: 'Оригинал: скорость 1×, ровный эквалайзер, плавный фейд.' }
+    nightcore: { speed: 1.25, eq: [3, 0, 5], transition: 'filter', tapePitch: true, echo: 0, reverb: 0, eightD: false, karaoke: false, note: 'Nightcore: 1.25×, тон выше, яркие высокие, фильтр-свип.' },
+    slowed: { speed: 0.85, eq: [4, 0, -2], transition: 'crossfade', tapePitch: true, echo: 0.1, reverb: 0.2, eightD: false, karaoke: false, note: 'Slowed: 0.85×, тон ниже, глубокий бас, лёгкий реверб.' },
+    bass: { speed: 1, eq: [8, 0, 1], transition: 'crossfade', tapePitch: false, echo: 0, reverb: 0, eightD: false, karaoke: false, note: 'Bass Boost: усиленный бас без изменения скорости.' },
+    phonk: { speed: 1.1, eq: [7, -1, 3], transition: 'echo', tapePitch: true, echo: 0.35, reverb: 0.1, eightD: false, karaoke: false, note: 'Phonk: 1.1×, плотный бас, эхо-переход и эхо-хвост.' },
+    eightd: { speed: 1, eq: [2, 0, 2], transition: 'crossfade', tapePitch: false, echo: 0, reverb: 0.15, eightD: true, karaoke: false, note: '8D: звук плавно кружит вокруг головы, мягкий реверб.' },
+    karaoke: { speed: 1, eq: [0, 0, 0], transition: 'crossfade', tapePitch: false, echo: 0, reverb: 0.12, eightD: false, karaoke: true, note: 'Караоке: центр (вокал) вычитается, остаётся минус.' },
+    reverb: { speed: 1, eq: [0, 0, -1], transition: 'echo', tapePitch: false, echo: 0.25, reverb: 0.5, eightD: false, karaoke: false, note: 'Реверб-вечер: большой зал, эхо-переход.' },
+    original: { speed: 1, eq: [0, 0, 0], transition: 'crossfade', tapePitch: false, echo: 0, reverb: 0, eightD: false, karaoke: false, note: 'Оригинал: скорость 1×, ровный эквалайзер, чистый звук и кроссфейд.' }
   };
-  const state = { eq: { low: 0, mid: 0, high: 0, preset: 'flat' }, speed: 1, transition: 'fade', remix: '' };
+  const state = { eq: { low: 0, mid: 0, high: 0, preset: 'flat' }, speed: 1, transition: 'crossfade', remix: '', tapePitch: false, echo: 0, reverb: 0, eightD: false, karaoke: false };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const fmtDb = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v * 10) / 10) + ' дБ';
   const fmtSpeed = v => { const s = (Math.round(v * 100) / 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, ''); return s + '×'; };
@@ -51,6 +54,12 @@
       if (TRANSITIONS.includes(raw.transition)) state.transition = raw.transition;
       else if (raw.crossfade === false) state.transition = 'cut';
       if (typeof raw.remix === 'string' && Object.prototype.hasOwnProperty.call(REMIX_PRESETS, raw.remix)) state.remix = raw.remix;
+      if (typeof raw.tapePitch === 'boolean') state.tapePitch = raw.tapePitch;
+      if (typeof raw.eightD === 'boolean') state.eightD = raw.eightD;
+      if (typeof raw.karaoke === 'boolean') state.karaoke = raw.karaoke;
+      const ec = Number(raw.echo), rv = Number(raw.reverb);
+      if (Number.isFinite(ec)) state.echo = clamp(ec, 0, 1);
+      if (Number.isFinite(rv)) state.reverb = clamp(rv, 0, 1);
     } catch (e) { /* localStorage may be unavailable */ }
   }
   function saveState() {
@@ -59,13 +68,33 @@
 
   /* ---------- Web Audio graph ---------- */
   let actx = null, srcNode = null, low = null, mid = null, high = null, sweep = null, master = null, delay = null, feedback = null, wet = null, graphError = '';
+  let panner = null, lfo = null, lfoGain = null, convolver = null, reverbGain = null, normalGain = null, karaokeGain = null, analyser = null, vizData = null;
+  const vizVals = new Float32Array(28);
+  function rampParam(param, value, instant) {
+    if (!param) return;
+    try {
+      if (instant || !actx || actx.state !== 'running') param.value = value;
+      else param.setTargetAtTime(value, actx.currentTime, 0.03);
+    } catch (e) { try { param.value = value; } catch (e2) { /* ignore */ } }
+  }
   function setGain(node, db, instant) {
     if (!node) return;
-    const lin = Math.pow(10, db / 20);
-    try {
-      if (instant || !actx || actx.state !== 'running') node.gain.value = lin;
-      else node.gain.setTargetAtTime(lin, actx.currentTime, 0.02);
-    } catch (e) { try { node.gain.value = lin; } catch (e2) { /* ignore */ } }
+    rampParam(node.gain, Math.pow(10, db / 20), instant);
+  }
+  function makeImpulse(seconds, decay) {
+    const rate = actx.sampleRate, len = Math.floor(rate * seconds), buf = actx.createBuffer(2, len, rate);
+    for (let c = 0; c < 2; c++) {
+      const data = buf.getChannelData(c);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return buf;
+  }
+  function applyEchoGraph(instant) { rampParam(wet ? wet.gain : null, state.echo * 0.85, instant); }
+  function applyReverbGraph(instant) { rampParam(reverbGain ? reverbGain.gain : null, state.reverb * 1.1, instant); }
+  function applyEightDGraph(instant) { rampParam(lfoGain ? lfoGain.gain : null, state.eightD ? 0.92 : 0, instant); if (!state.eightD && instant && panner) { try { panner.pan.value = 0; } catch (e) { /* ignore */ } } }
+  function applyKaraokeGraph(instant) {
+    rampParam(normalGain ? normalGain.gain : null, state.karaoke ? 0 : 1, instant);
+    rampParam(karaokeGain ? karaokeGain.gain : null, state.karaoke ? 1 : 0, instant);
   }
   function ensureGraph() {
     if (actx || graphError) return;
@@ -77,14 +106,30 @@
       mid = actx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1000; mid.Q.value = 0.9;
       high = actx.createBiquadFilter(); high.type = 'highshelf'; high.frequency.value = 8000;
       sweep = actx.createBiquadFilter(); sweep.type = 'lowpass'; sweep.frequency.value = 20000; sweep.Q.value = 0.7;
+      panner = actx.createStereoPanner(); panner.pan.value = 0;
       master = actx.createGain(); master.gain.value = 1;
+      lfo = actx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.12;
+      lfoGain = actx.createGain(); lfoGain.gain.value = state.eightD ? 0.92 : 0;
+      lfo.connect(lfoGain); lfoGain.connect(panner.pan); try { lfo.start(); } catch (e) { /* ignore */ }
       delay = actx.createDelay(1); delay.delayTime.value = 0.26;
       feedback = actx.createGain(); feedback.gain.value = 0.34;
-      wet = actx.createGain(); wet.gain.value = 0;
-      low.connect(mid); mid.connect(high); high.connect(sweep); sweep.connect(master); master.connect(actx.destination);
+      wet = actx.createGain(); wet.gain.value = state.echo * 0.85;
+      low.connect(mid); mid.connect(high); high.connect(sweep); sweep.connect(panner); panner.connect(master); master.connect(actx.destination);
       sweep.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(wet); wet.connect(actx.destination);
+      convolver = actx.createConvolver(); convolver.buffer = makeImpulse(2.4, 2.6);
+      reverbGain = actx.createGain(); reverbGain.gain.value = state.reverb * 1.1;
+      sweep.connect(convolver); convolver.connect(reverbGain); reverbGain.connect(master);
+      normalGain = actx.createGain(); normalGain.gain.value = state.karaoke ? 0 : 1;
+      karaokeGain = actx.createGain(); karaokeGain.gain.value = state.karaoke ? 1 : 0;
+      const splitter = actx.createChannelSplitter(2), ksL = actx.createGain(), ksR = actx.createGain(), kmerge = actx.createChannelMerger(1);
+      ksL.gain.value = 1; ksR.gain.value = -1;
       srcNode = actx.createMediaElementSource(audio);
-      srcNode.connect(low);
+      srcNode.connect(normalGain); normalGain.connect(low);
+      try { srcNode.connect(splitter); splitter.connect(ksL, 0); splitter.connect(ksR, 1); ksL.connect(kmerge, 0, 0); ksR.connect(kmerge, 0, 0); kmerge.connect(karaokeGain); karaokeGain.connect(low); } catch (e) { /* karaoke path optional */ }
+      analyser = actx.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = 0.8; analyser.minDecibels = -85; analyser.maxDecibels = -15;
+      vizData = new Uint8Array(analyser.frequencyBinCount);
+      master.connect(analyser);
+      const vizSink = actx.createGain(); vizSink.gain.value = 0; analyser.connect(vizSink); vizSink.connect(actx.destination);
       setGain(low, state.eq.low, true); setGain(mid, state.eq.mid, true); setGain(high, state.eq.high, true);
     } catch (err) {
       graphError = (err && err.message) ? err.message : 'Web Audio API недоступен';
@@ -145,8 +190,9 @@
     try {
       audio.defaultPlaybackRate = state.speed;
       audio.playbackRate = state.speed;
-      audio.preservesPitch = true;
-      if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true;
+      const preserve = !state.tapePitch;
+      audio.preservesPitch = preserve;
+      if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = preserve;
     } catch (e) { /* ignore */ }
   }
   function renderSpeed() {
@@ -166,11 +212,27 @@
   document.querySelectorAll('#speedPresets button').forEach(b => b.addEventListener('click', () => { clearRemixPreset(); setSpeed(Number(b.dataset.speed)); }));
   if ($('speedReset')) $('speedReset').addEventListener('click', () => { clearRemixPreset(); setSpeed(1); });
 
+  /* ---------- effects UI ---------- */
+  function renderEffects() {
+    if ($('tapePitch')) $('tapePitch').checked = state.tapePitch;
+    if ($('eightD')) $('eightD').checked = state.eightD;
+    if ($('karaokeMode')) $('karaokeMode').checked = state.karaoke;
+    if ($('reverb')) $('reverb').value = String(Math.round(state.reverb * 100));
+    if ($('reverbOut')) $('reverbOut').textContent = Math.round(state.reverb * 100) + '%';
+    if ($('echoLevel')) $('echoLevel').value = String(Math.round(state.echo * 100));
+    if ($('echoOut')) $('echoOut').textContent = Math.round(state.echo * 100) + '%';
+  }
+  if ($('tapePitch')) $('tapePitch').addEventListener('change', () => { state.tapePitch = !!$('tapePitch').checked; clearRemixPreset(); applySpeed(); saveState(); });
+  if ($('eightD')) $('eightD').addEventListener('change', () => { state.eightD = !!$('eightD').checked; clearRemixPreset(); applyEightDGraph(false); saveState(); });
+  if ($('karaokeMode')) $('karaokeMode').addEventListener('change', () => { state.karaoke = !!$('karaokeMode').checked; clearRemixPreset(); applyKaraokeGraph(false); saveState(); toast(state.karaoke ? 'Караоке: вокал в центре вычитается' : 'Караоке выключено'); });
+  if ($('reverb')) $('reverb').addEventListener('input', () => { state.reverb = clamp(Number($('reverb').value) / 100, 0, 1); clearRemixPreset(); renderEffects(); applyReverbGraph(false); saveState(); });
+  if ($('echoLevel')) $('echoLevel').addEventListener('input', () => { state.echo = clamp(Number($('echoLevel').value) / 100, 0, 1); clearRemixPreset(); renderEffects(); if (!fadeTimer) applyEchoGraph(false); saveState(); });
+
   /* ---------- remix presets ---------- */
   function renderRemixPresets() {
     document.querySelectorAll('#remixPresets button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.remix === state.remix)));
     const note = $('remixNote');
-    if (note) note.textContent = REMIX_PRESETS[state.remix] ? REMIX_PRESETS[state.remix].note : 'Готовые сочетания скорости, эквалайзера и перехода — можно докрутить вручную.';
+    if (note) note.textContent = REMIX_PRESETS[state.remix] ? REMIX_PRESETS[state.remix].note : 'Готовые сочетания скорости, эквалайзера, эффектов и перехода — можно докрутить вручную.';
   }
   function applyTransitionUI() {
     if ($('transition')) $('transition').value = state.transition;
@@ -182,7 +244,13 @@
     state.eq = { low: p.eq[0], mid: p.eq[1], high: p.eq[2], preset: name === 'original' ? 'flat' : name === 'bass' ? 'bass' : 'custom' };
     state.speed = p.speed;
     state.transition = p.transition;
-    applyEq(false); applySpeed(); renderEq(); renderSpeed(); applyTransitionUI(); renderRemixPresets(); saveState();
+    state.tapePitch = !!p.tapePitch;
+    state.echo = clamp(Number(p.echo) || 0, 0, 1);
+    state.reverb = clamp(Number(p.reverb) || 0, 0, 1);
+    state.eightD = !!p.eightD;
+    state.karaoke = !!p.karaoke;
+    applyEq(false); applySpeed(); applyEchoGraph(false); applyReverbGraph(false); applyEightDGraph(false); applyKaraokeGraph(false);
+    renderEq(); renderSpeed(); renderEffects(); applyTransitionUI(); renderRemixPresets(); saveState();
   }));
 
   /* ---------- transitions between tracks ---------- */
@@ -200,17 +268,49 @@
   function pulseEcho() {
     if (!actx || !wet) return;
     try {
-      const now = actx.currentTime, g = wet.gain;
+      const now = actx.currentTime, g = wet.gain, base = state.echo * 0.85, peak = Math.max(0.62, base);
       g.cancelScheduledValues(now);
-      g.setValueAtTime(0, now);
-      g.linearRampToValueAtTime(0.62, now + 0.04);
-      g.linearRampToValueAtTime(0, now + 0.95);
+      g.setValueAtTime(base, now);
+      g.linearRampToValueAtTime(peak, now + 0.04);
+      g.linearRampToValueAtTime(base, now + 0.95);
     } catch (e) { /* ignore */ }
   }
   function resetEffects() {
     setSweep(20000, 0);
-    if (wet) { try { const now = actx.currentTime, g = wet.gain; g.cancelScheduledValues(now); g.setValueAtTime(0, now); } catch (e) { /* ignore */ } }
+    applyEchoGraph(true);
     applySpeed();
+  }
+  let tailsActive = 0;
+  function startCrossfadeTail() {
+    try {
+      if (!actx || !audio.src) return;
+      const tail = new Audio();
+      tail.src = audio.src;
+      tail.preload = 'auto';
+      const pos = audio.currentTime, rate = audio.playbackRate, vol = audio.muted ? 0 : audio.volume;
+      tail.volume = vol;
+      tail.playbackRate = rate;
+      try { tail.preservesPitch = audio.preservesPitch; } catch (e) { /* ignore */ }
+      try { tail.currentTime = pos; } catch (e) { /* ignore */ }
+      let ts = null, tg = null;
+      try { ts = actx.createMediaElementSource(tail); tg = actx.createGain(); tg.gain.value = 1; ts.connect(tg); tg.connect(actx.destination); } catch (e) { ts = null; tg = null; }
+      const dur = 1.2;
+      if (tg) {
+        try { const now = actx.currentTime, g = tg.gain; g.cancelScheduledValues(now); g.setValueAtTime(1, now); g.linearRampToValueAtTime(0, now + dur); } catch (e) { /* ignore */ }
+      }
+      tail.play().catch(() => {});
+      tailsActive++;
+      let done = false;
+      const cleanup = () => {
+        if (done) return;
+        done = true;
+        tailsActive = Math.max(0, tailsActive - 1);
+        try { tail.pause(); tail.removeAttribute('src'); tail.load(); } catch (e) { /* ignore */ }
+        try { if (ts) ts.disconnect(); if (tg) tg.disconnect(); } catch (e) { /* ignore */ }
+      };
+      const timer = setTimeout(cleanup, (dur + 0.25) * 1000);
+      tail.addEventListener('ended', () => { clearTimeout(timer); cleanup(); }, { once: true });
+    } catch (e) { /* crossfade tail is best-effort */ }
   }
   function vinylStop(token) {
     try {
@@ -255,6 +355,15 @@
       const current = waveId;
       const switching = current != null && !audio.paused && !audio.ended && String(i) !== String(current);
       if (!switching) return origPlayTrack.apply(this, arguments);
+      if (tr === 'crossfade') {
+        if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; pendingIndex = null; }
+        fadeToken++;
+        resetEffects();
+        startCrossfadeTail();
+        try { const now = actx.currentTime, g = master.gain; g.cancelScheduledValues(now); g.setValueAtTime(0.45, now); } catch (e) { /* ignore */ }
+        applySpeed();
+        return origPlayTrack.apply(this, arguments);
+      }
       if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
       fadeToken++;
       const token = fadeToken;
@@ -285,6 +394,7 @@
       clearRemixPreset();
       saveState();
       if (!fadeTimer) { resetEffects(); fadeTo(1, 0); }
+      if (!TRANSITIONS.includes(v)) return;
       cancelPendingFade(true);
     });
   }
@@ -470,6 +580,44 @@
       if (abB != null) mark(abB / dur, 'B', '#ff9ecb', true);
     }
   }
+  function drawViz() {
+    const c = $('viz'), box = c && c.parentElement;
+    if (!c || !box) return;
+    const rect = box.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = Math.round(rect.width * dpr), chh = Math.round(rect.height * dpr);
+    if (c.width !== cw || c.height !== chh) { c.width = cw; c.height = chh; }
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, cw, chh);
+    const n = vizVals.length, slot = cw / n, bw = Math.max(1, Math.floor(slot * 0.56)), mid = chh / 2;
+    const active = !!analyser && !audio.paused && !audio.ended;
+    if (active) {
+      analyser.getByteFrequencyData(vizData);
+      const step = Math.max(1, Math.floor(vizData.length / n));
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let k = 0; k < step; k++) sum += vizData[i * step + k] || 0;
+        const v = Math.min(1, (sum / step) / 210);
+        vizVals[i] = Math.max(v, vizVals[i] * 0.84);
+      }
+    } else {
+      for (let i = 0; i < n; i++) vizVals[i] *= 0.72;
+    }
+    for (let i = 0; i < n; i++) {
+      const v = vizVals[i];
+      const bh = Math.max(2 * dpr, v * (chh - 6 * dpr));
+      const x = Math.round(i * slot + (slot - bw) / 2), y = Math.round(mid - bh / 2);
+      const grd = g.createLinearGradient(0, mid - bh / 2, 0, mid + bh / 2);
+      grd.addColorStop(0, 'rgba(198,181,250,' + (0.35 + v * 0.65).toFixed(2) + ')');
+      grd.addColorStop(0.5, 'rgba(198,181,250,' + (0.18 + v * 0.5).toFixed(2) + ')');
+      grd.addColorStop(1, 'rgba(198,181,250,' + (0.35 + v * 0.65).toFixed(2) + ')');
+      g.fillStyle = grd;
+      g.fillRect(x, y, bw, Math.round(bh));
+    }
+  }
+
   function ratioFromEvent(e) {
     const r = waveBox.getBoundingClientRect();
     return clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1);
@@ -520,6 +668,8 @@
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => drawWave()).observe(waveBox);
   window.addEventListener('resize', drawWave);
+  if (typeof ResizeObserver === 'function' && $('viz') && $('viz').parentElement) new ResizeObserver(() => drawViz()).observe($('viz').parentElement);
+  window.addEventListener('resize', drawViz);
 
   /* ---------- A-B loop ---------- */
   let abA = null, abB = null, abNote = '';
@@ -563,8 +713,8 @@
   /* ---------- playback tick ---------- */
   function tick() {
     rafId = 0;
-    if (audio.paused || audio.ended) { drawWave(); return; }
-    checkAB(); drawWave();
+    if (audio.paused || audio.ended) { drawWave(); drawViz(); return; }
+    checkAB(); drawWave(); drawViz();
     rafId = requestAnimationFrame(tick);
   }
   function startTick() { if (!rafId) rafId = requestAnimationFrame(tick); }
@@ -705,6 +855,53 @@
   if ($('aiAnalyze')) $('aiAnalyze').addEventListener('click', () => runAI(true));
   if ($('aiSimilar')) $('aiSimilar').addEventListener('click', () => runAI(false));
 
+  /* ---------- remix recording (MediaRecorder on Web Audio output) ---------- */
+  let recorder = null, recChunks = [], recDest = null, recTimer = null, recStart = 0, recUrl = null;
+  function startRecording() {
+    if (!actx || !master) { toast('Сначала запустите воспроизведение — звук ещё не активен', true); return; }
+    if (recorder && recorder.state === 'recording') return;
+    if (typeof MediaRecorder !== 'function') { toast('Запись не поддерживается этим браузером', true); return; }
+    try {
+      if (!recDest) { recDest = actx.createMediaStreamDestination(); master.connect(recDest); }
+      const types = ['audio/webm;codecs=opus', 'audio/webm'];
+      const mt = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+      recorder = new MediaRecorder(recDest.stream, mt ? { mimeType: mt } : undefined);
+      recChunks = [];
+      recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(recChunks, { type: (recorder && recorder.mimeType) || 'audio/webm' });
+        if (recUrl) { try { URL.revokeObjectURL(recUrl); } catch (e) { /* ignore */ } }
+        recUrl = URL.createObjectURL(blob);
+        const a = $('recDownload');
+        if (a) {
+          const title = $('playingTitle') ? $('playingTitle').textContent : 'remix';
+          a.href = recUrl;
+          a.download = 'remix-' + (title || 'track').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) + '.webm';
+          a.hidden = false;
+        }
+        if ($('recNote')) $('recNote').textContent = 'Ремикс записан: ' + (blob.size / 1024).toFixed(0) + ' КБ · нажмите «Скачать файл».';
+        if (typeof toast === 'function') toast('Ремикс записан — можно скачать');
+      };
+      recorder.start(250);
+      recStart = Date.now();
+      if ($('recBtn')) { $('recBtn').classList.add('recording'); $('recBtn').textContent = '■ Остановить'; }
+      if ($('recDownload')) $('recDownload').hidden = true;
+      if ($('recNote')) $('recNote').textContent = 'Идёт запись… трек играет со всеми эффектами.';
+      if (recTimer) clearInterval(recTimer);
+      recTimer = setInterval(() => { if ($('recTime')) $('recTime').textContent = fmtTime((Date.now() - recStart) / 1000); }, 250);
+      if (typeof toast === 'function') toast('Запись ремикса началась');
+    } catch (e) {
+      if (typeof toast === 'function') toast('Не удалось начать запись: ' + e.message, true);
+    }
+  }
+  function stopRecording() {
+    if (!recorder) return;
+    try { if (recorder.state !== 'inactive') recorder.stop(); } catch (e) { /* ignore */ }
+    if (recTimer) { clearInterval(recTimer); recTimer = null; }
+    if ($('recBtn')) { $('recBtn').classList.remove('recording'); $('recBtn').textContent = '● Записать'; }
+  }
+  if ($('recBtn')) $('recBtn').addEventListener('click', () => { if (recorder && recorder.state === 'recording') stopRecording(); else startRecording(); });
+
   /* ---------- Media Session (hardware keys / lock screen) ---------- */
   function updateMediaMetadata() {
     if (!('mediaSession' in navigator)) return;
@@ -744,6 +941,12 @@
   audio.addEventListener('loadedmetadata', () => { applySpeed(); drawWave(); });
   audio.addEventListener('durationchange', drawWave);
   audio.addEventListener('canplay', applySpeed);
+  let vizDecayId = 0;
+  function decayViz() {
+    if (vizDecayId) return;
+    const step = () => { vizDecayId = 0; drawViz(); if (vizVals.some(v => v > 0.01)) vizDecayId = requestAnimationFrame(step); };
+    vizDecayId = requestAnimationFrame(step);
+  }
   audio.addEventListener('play', () => {
     ensureGraph();
     if (actx && actx.state !== 'running') { try { actx.resume().catch(() => {}); } catch (e) { /* ignore */ } }
@@ -751,6 +954,7 @@
     if (sweep && sweep.frequency.value < 15000) setSweep(20000, 0.3);
     fadeTo(1, 0.16);
     document.body.classList.add('is-playing');
+    if (vizDecayId) { cancelAnimationFrame(vizDecayId); vizDecayId = 0; }
     updateMediaMetadata();
     startTick(); drawWave();
   });
@@ -759,10 +963,10 @@
     stopTick();
     cancelPendingFade(false);
     document.body.classList.remove('is-playing');
-    drawWave();
+    drawWave(); decayViz();
     if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* ignore */ } }
   });
-  audio.addEventListener('ended', () => { stopTick(); document.body.classList.remove('is-playing'); drawWave(); });
+  audio.addEventListener('ended', () => { stopTick(); document.body.classList.remove('is-playing'); drawWave(); decayViz(); });
   audio.addEventListener('timeupdate', () => { checkAB(); if (audio.paused) drawWave(); });
   audio.addEventListener('seeked', drawWave);
 
@@ -792,16 +996,18 @@
   applySpeed();
   renderEq();
   renderSpeed();
+  renderEffects();
   renderRemixPresets();
   renderAB();
   drawWave();
+  drawViz();
   const onReady = () => { installCrossfade(); setupMediaSession(); };
   if (document.readyState === 'complete') onReady();
   else document.addEventListener('DOMContentLoaded', onReady, { once: true });
 
   /* diagnostics for QA/tests */
   window.RemixStudio = {
-    getState: () => ({ eq: { low: state.eq.low, mid: state.eq.mid, high: state.eq.high, preset: state.eq.preset }, speed: state.speed, transition: state.transition, remix: state.remix, ab: { a: abA, b: abB }, wave: { id: waveId, state: waveState }, features: waveFeatures.get(waveId) || null }),
+    getState: () => ({ eq: { low: state.eq.low, mid: state.eq.mid, high: state.eq.high, preset: state.eq.preset }, speed: state.speed, transition: state.transition, remix: state.remix, tapePitch: state.tapePitch, echo: state.echo, reverb: state.reverb, eightD: state.eightD, karaoke: state.karaoke, ab: { a: abA, b: abB }, wave: { id: waveId, state: waveState }, features: waveFeatures.get(waveId) || null }),
     getGraph: () => ({
       available: !!actx, state: actx ? actx.state : 'none', error: graphError,
       low: low ? Number(low.gain.value.toFixed(2)) : null,
@@ -809,7 +1015,16 @@
       high: high ? Number(high.gain.value.toFixed(2)) : null,
       sweep: sweep ? Math.round(sweep.frequency.value) : null,
       wet: wet ? Number(wet.gain.value.toFixed(2)) : null,
-      master: master ? Number(master.gain.value.toFixed(2)) : null
+      reverb: reverbGain ? Number(reverbGain.gain.value.toFixed(2)) : null,
+      lfo: lfoGain ? Number(lfoGain.gain.value.toFixed(2)) : null,
+      pan: panner ? Number(panner.pan.value.toFixed(2)) : null,
+      karaoke: karaokeGain ? Number(karaokeGain.gain.value.toFixed(2)) : null,
+      normal: normalGain ? Number(normalGain.gain.value.toFixed(2)) : null,
+      master: master ? Number(master.gain.value.toFixed(2)) : null,
+      tails: tailsActive,
+      vizMax: vizData ? Math.max(...vizData) : null,
+      vizValsMax: Math.max(...vizVals),
+      playing: !audio.paused
     })
   };
 })();

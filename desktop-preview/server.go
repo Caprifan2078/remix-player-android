@@ -164,6 +164,10 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.trackLyrics(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "api/track/"), "/lyrics"))
 	case p == "api/lyrics/search" && r.Method == "POST":
 		a.lyricSearch(w, r)
+	case p == "api/whisper/status" && r.Method == "GET":
+		a.whisperStatus(w, r)
+	case strings.HasPrefix(p, "api/transcribe/") && r.Method == "POST":
+		a.transcribe(w, r, strings.TrimPrefix(p, "api/transcribe/"))
 	case p == "api/status" && r.Method == "GET":
 		a.mu.Lock()
 		v := map[string]any{"busy": a.busy, "stage": a.stage, "n": a.n, "total": a.total}

@@ -112,3 +112,18 @@ func TestLyricsHTTPOverride(t *testing.T) {
 		t.Fatalf("override not cleared: %+v", got)
 	}
 }
+
+func TestSRTToLRC(t *testing.T) {
+	srt := "1\r\n00:00:23,000 --> 00:00:26,000\r\n- Нет, я не буду говорить,\r\n\r\n2\r\n00:01:05,500 --> 00:01:07,000\r\nстрока два\r\n\r\n3\r\n00:01:07,000 --> 00:01:08,000\r\nстрока два\r\n"
+	lrc, n := srtToLRC(srt)
+	if n != 2 {
+		t.Fatalf("want 2 lines, got %d: %q", n, lrc)
+	}
+	want := "[00:23.00] Нет, я не буду говорить,\n[01:05.50] строка два"
+	if lrc != want {
+		t.Fatalf("lrc mismatch:\n%q\nwant\n%q", lrc, want)
+	}
+	if _, n := srtToLRC(""); n != 0 {
+		t.Fatal("empty srt should produce 0 lines")
+	}
+}
