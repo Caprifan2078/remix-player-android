@@ -119,11 +119,15 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		t := s.Tracks[i]
 		lyric := t.Lyrics
 		fallback := false
-		if strings.TrimSpace(lyric) == "" && t.Root != i {
+		source := ""
+		if ov, ok := lyricOverrideFor(a.dir, i); ok {
+			lyric = ov.Lyrics
+			source = ov.Source
+		} else if strings.TrimSpace(lyric) == "" && t.Root != i {
 			lyric = s.Tracks[t.Root].Lyrics
 			fallback = lyric != ""
 		}
-		jsonReply(w, 200, map[string]any{"lyrics": lyric, "translation": s.Translations[i], "fallback": fallback})
+		jsonReply(w, 200, map[string]any{"lyrics": lyric, "translation": s.Translations[i], "fallback": fallback, "source": source})
 	case strings.HasPrefix(p, "api/audio/") && (r.Method == "GET" || r.Method == "HEAD"):
 		s, e := Load(a.dir)
 		if e != nil {
@@ -156,6 +160,10 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", typ)
 		http.ServeContent(w, r, "track."+t.Ext, st.ModTime(), f)
+	case strings.HasPrefix(p, "api/track/") && strings.HasSuffix(p, "/lyrics") && (r.Method == "POST" || r.Method == "DELETE"):
+		a.trackLyrics(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "api/track/"), "/lyrics"))
+	case p == "api/lyrics/search" && r.Method == "POST":
+		a.lyricSearch(w, r)
 	case p == "api/status" && r.Method == "GET":
 		a.mu.Lock()
 		v := map[string]any{"busy": a.busy, "stage": a.stage, "n": a.n, "total": a.total}

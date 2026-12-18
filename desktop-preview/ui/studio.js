@@ -1,5 +1,5 @@
 'use strict';
-/* Remix Record Sleeve — Studio: Web Audio EQ, speed, waveform seek, A-B loop, smooth track switch. */
+/* Remix Record Sleeve — Studio: Web Audio EQ, speed, waveform, A-B loop, DJ transitions, remix presets, local AI analysis. */
 (() => {
   const $ = id => document.getElementById(id);
   const audio = $('audio');
@@ -13,7 +13,16 @@
     vocal: [-2, 4, 1],
     night: [2, 0, -4]
   };
-  const state = { eq: { low: 0, mid: 0, high: 0, preset: 'flat' }, speed: 1, crossfade: true };
+  const TRANSITIONS = ['fade', 'echo', 'filter', 'vinyl', 'cut'];
+  const TRANSITION_MS = { fade: 140, echo: 120, filter: 175, vinyl: 275, cut: 0 };
+  const REMIX_PRESETS = {
+    nightcore: { speed: 1.25, eq: [3, 0, 5], transition: 'filter', note: 'Nightcore: 1.25×, яркие высокие, фильтр-свип между треками.' },
+    slowed: { speed: 0.85, eq: [4, 0, -2], transition: 'fade', note: 'Slowed: 0.85×, глубокий бас, мягкие высокие.' },
+    bass: { speed: 1, eq: [8, 0, 1], transition: 'fade', note: 'Bass Boost: усиленный бас без изменения скорости.' },
+    phonk: { speed: 1.1, eq: [7, -1, 3], transition: 'echo', note: 'Phonk: 1.1×, плотный бас, эхо-переход между треками.' },
+    original: { speed: 1, eq: [0, 0, 0], transition: 'fade', note: 'Оригинал: скорость 1×, ровный эквалайзер, плавный фейд.' }
+  };
+  const state = { eq: { low: 0, mid: 0, high: 0, preset: 'flat' }, speed: 1, transition: 'fade', remix: '' };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const fmtDb = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v * 10) / 10) + ' дБ';
   const fmtSpeed = v => { const s = (Math.round(v * 100) / 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, ''); return s + '×'; };
@@ -39,7 +48,9 @@
       }
       const sp = Number(raw.speed);
       if (Number.isFinite(sp)) state.speed = clamp(Math.round(sp * 100) / 100, 0.5, 2);
-      if (typeof raw.crossfade === 'boolean') state.crossfade = raw.crossfade;
+      if (TRANSITIONS.includes(raw.transition)) state.transition = raw.transition;
+      else if (raw.crossfade === false) state.transition = 'cut';
+      if (typeof raw.remix === 'string' && Object.prototype.hasOwnProperty.call(REMIX_PRESETS, raw.remix)) state.remix = raw.remix;
     } catch (e) { /* localStorage may be unavailable */ }
   }
   function saveState() {
@@ -47,7 +58,7 @@
   }
 
   /* ---------- Web Audio graph ---------- */
-  let actx = null, srcNode = null, low = null, mid = null, high = null, master = null, graphError = '';
+  let actx = null, srcNode = null, low = null, mid = null, high = null, sweep = null, master = null, delay = null, feedback = null, wet = null, graphError = '';
   function setGain(node, db, instant) {
     if (!node) return;
     const lin = Math.pow(10, db / 20);
@@ -65,8 +76,13 @@
       low = actx.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 120;
       mid = actx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1000; mid.Q.value = 0.9;
       high = actx.createBiquadFilter(); high.type = 'highshelf'; high.frequency.value = 8000;
+      sweep = actx.createBiquadFilter(); sweep.type = 'lowpass'; sweep.frequency.value = 20000; sweep.Q.value = 0.7;
       master = actx.createGain(); master.gain.value = 1;
-      low.connect(mid); mid.connect(high); high.connect(master); master.connect(actx.destination);
+      delay = actx.createDelay(1); delay.delayTime.value = 0.26;
+      feedback = actx.createGain(); feedback.gain.value = 0.34;
+      wet = actx.createGain(); wet.gain.value = 0;
+      low.connect(mid); mid.connect(high); high.connect(sweep); sweep.connect(master); master.connect(actx.destination);
+      sweep.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(wet); wet.connect(actx.destination);
       srcNode = actx.createMediaElementSource(audio);
       srcNode.connect(low);
       setGain(low, state.eq.low, true); setGain(mid, state.eq.mid, true); setGain(high, state.eq.high, true);
@@ -101,12 +117,18 @@
     setGain(mid, state.eq.mid, instant);
     setGain(high, state.eq.high, instant);
   }
+  function clearRemixPreset() {
+    if (!state.remix) return;
+    state.remix = '';
+    renderRemixPresets();
+  }
   for (const [key, inputId] of [['low', 'eqLow'], ['mid', 'eqMid'], ['high', 'eqHigh']]) {
     const inp = $(inputId);
     if (!inp) continue;
     inp.addEventListener('input', () => {
       state.eq[key] = clamp(Number(inp.value), -12, 12);
       state.eq.preset = 'custom';
+      clearRemixPreset();
       renderEq(); applyEq(false); saveState();
     });
   }
@@ -114,6 +136,7 @@
     const preset = b.dataset.preset, v = EQ_PRESETS[preset];
     if (!v) return;
     state.eq = { low: v[0], mid: v[1], high: v[2], preset };
+    clearRemixPreset();
     renderEq(); applyEq(false); saveState();
   }));
 
@@ -139,50 +162,70 @@
     applySpeed(); renderSpeed();
     if (save !== false) saveState();
   }
-  if ($('speed')) $('speed').addEventListener('input', () => setSpeed($('speed').value));
-  document.querySelectorAll('#speedPresets button').forEach(b => b.addEventListener('click', () => setSpeed(Number(b.dataset.speed))));
-  if ($('speedReset')) $('speedReset').addEventListener('click', () => setSpeed(1));
+  if ($('speed')) $('speed').addEventListener('input', () => { clearRemixPreset(); setSpeed($('speed').value); });
+  document.querySelectorAll('#speedPresets button').forEach(b => b.addEventListener('click', () => { clearRemixPreset(); setSpeed(Number(b.dataset.speed)); }));
+  if ($('speedReset')) $('speedReset').addEventListener('click', () => { clearRemixPreset(); setSpeed(1); });
 
-  /* ---------- A-B loop ---------- */
-  let abA = null, abB = null, abNote = '';
-  function canMark() { return Number.isFinite(audio.duration) && audio.duration > 0 && audio.readyState >= 1; }
-  function renderAB() {
-    const st = $('abStatus'), a = $('abA'), b = $('abB');
-    let text;
-    if (abNote) text = abNote;
-    else if (abA != null && abB != null) text = 'Повтор: A ' + fmtTime(abA) + ' → B ' + fmtTime(abB) + ' · ' + (Math.round((abB - abA) * 10) / 10).toString().replace('.', ',') + ' с';
-    else if (abA != null) text = 'A ' + fmtTime(abA) + ' · теперь поставьте B';
-    else text = 'A и B не заданы';
-    if (st) { st.textContent = text; st.classList.toggle('active', !abNote && abA != null && abB != null); }
-    if (a) { a.classList.toggle('set', abA != null); a.setAttribute('aria-pressed', String(abA != null)); }
-    if (b) { b.classList.toggle('set', abB != null); b.setAttribute('aria-pressed', String(abB != null)); }
+  /* ---------- remix presets ---------- */
+  function renderRemixPresets() {
+    document.querySelectorAll('#remixPresets button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.remix === state.remix)));
+    const note = $('remixNote');
+    if (note) note.textContent = REMIX_PRESETS[state.remix] ? REMIX_PRESETS[state.remix].note : 'Готовые сочетания скорости, эквалайзера и перехода — можно докрутить вручную.';
   }
-  function resetAB() { abA = null; abB = null; abNote = ''; renderAB(); }
-  if ($('abA')) $('abA').addEventListener('click', () => {
-    if (!canMark()) { abNote = 'Сначала запустите трек'; renderAB(); return; }
-    abNote = '';
-    abA = clamp(audio.currentTime, 0, audio.duration);
-    if (abB != null && abB <= abA + 0.3) abB = null;
-    renderAB(); drawWave();
-  });
-  if ($('abB')) $('abB').addEventListener('click', () => {
-    if (!canMark()) { abNote = 'Сначала запустите трек'; renderAB(); return; }
-    if (abA == null) { abNote = 'Сначала поставьте точку A'; renderAB(); return; }
-    if (audio.currentTime <= abA + 0.3) { abNote = 'B должна быть позже A минимум на 0,3 с'; renderAB(); return; }
-    abNote = '';
-    abB = clamp(audio.currentTime, 0, audio.duration);
-    renderAB(); drawWave();
-  });
-  if ($('abClear')) $('abClear').addEventListener('click', () => { resetAB(); drawWave(); });
-  function checkAB() {
-    if (abA == null || abB == null || audio.paused || audio.seeking) return;
-    if (audio.currentTime >= abB - 0.03) {
-      try { audio.currentTime = abA; } catch (e) { /* ignore */ }
-      drawWave();
-    }
+  function applyTransitionUI() {
+    if ($('transition')) $('transition').value = state.transition;
   }
+  document.querySelectorAll('#remixPresets button').forEach(b => b.addEventListener('click', () => {
+    const name = b.dataset.remix, p = REMIX_PRESETS[name];
+    if (!p) return;
+    state.remix = name;
+    state.eq = { low: p.eq[0], mid: p.eq[1], high: p.eq[2], preset: name === 'original' ? 'flat' : name === 'bass' ? 'bass' : 'custom' };
+    state.speed = p.speed;
+    state.transition = p.transition;
+    applyEq(false); applySpeed(); renderEq(); renderSpeed(); applyTransitionUI(); renderRemixPresets(); saveState();
+  }));
 
-  /* ---------- smooth track switch (fade out -> fade in) ---------- */
+  /* ---------- transitions between tracks ---------- */
+  function setSweep(freq, dur) {
+    if (!actx || !sweep) return;
+    try {
+      const now = actx.currentTime, p = sweep.frequency;
+      p.cancelScheduledValues(now);
+      p.setValueAtTime(Math.max(40, p.value), now);
+      const target = Math.max(40, freq);
+      if (dur <= 0) p.setValueAtTime(target, now);
+      else p.exponentialRampToValueAtTime(target, now + dur);
+    } catch (e) { /* ignore */ }
+  }
+  function pulseEcho() {
+    if (!actx || !wet) return;
+    try {
+      const now = actx.currentTime, g = wet.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(0, now);
+      g.linearRampToValueAtTime(0.62, now + 0.04);
+      g.linearRampToValueAtTime(0, now + 0.95);
+    } catch (e) { /* ignore */ }
+  }
+  function resetEffects() {
+    setSweep(20000, 0);
+    if (wet) { try { const now = actx.currentTime, g = wet.gain; g.cancelScheduledValues(now); g.setValueAtTime(0, now); } catch (e) { /* ignore */ } }
+    applySpeed();
+  }
+  function vinylStop(token) {
+    try {
+      audio.preservesPitch = false;
+      if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = false;
+    } catch (e) { /* ignore */ }
+    const start = performance.now(), from = state.speed, dur = 250;
+    const step = now => {
+      if (token !== fadeToken) return;
+      const k = Math.min(1, (now - start) / dur), ease = k * k;
+      try { audio.playbackRate = Math.max(0.08, from * (1 - ease * 0.92)); } catch (e) { /* ignore */ }
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   let fadeTimer = null, fadeToken = 0, pendingIndex = null, origPlayTrack = null;
   function fadeTo(target, dur) {
     if (!actx || !master) return;
@@ -195,10 +238,11 @@
     } catch (e) { /* ignore */ }
   }
   function cancelPendingFade(runPending) {
-    if (!fadeTimer) return;
+    if (!fadeTimer) { return; }
     clearTimeout(fadeTimer); fadeTimer = null;
     fadeToken++;
     const idx = pendingIndex; pendingIndex = null;
+    resetEffects();
     if (runPending && idx != null && origPlayTrack) { fadeTo(1, 0.02); origPlayTrack.call(window, idx); }
     else fadeTo(1, 0.04);
   }
@@ -206,39 +250,48 @@
     if (typeof window.playTrack !== 'function' || window.playTrack.__remixStudio) return;
     origPlayTrack = window.playTrack;
     const wrapped = function (i) {
-      if (!state.crossfade || !actx || !master || origPlayTrack == null) return origPlayTrack.apply(this, arguments);
+      const tr = TRANSITIONS.includes(state.transition) ? state.transition : 'fade';
+      if (tr === 'cut' || !actx || !master || origPlayTrack == null) return origPlayTrack.apply(this, arguments);
       const current = waveId;
       const switching = current != null && !audio.paused && !audio.ended && String(i) !== String(current);
       if (!switching) return origPlayTrack.apply(this, arguments);
+      if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
       fadeToken++;
-      pendingIndex = i;
-      if (fadeTimer) clearTimeout(fadeTimer);
       const token = fadeToken;
-      fadeTo(0, 0.13);
+      pendingIndex = i;
+      resetEffects();
+      if (tr === 'echo') { pulseEcho(); fadeTo(0, 0.08); }
+      else if (tr === 'filter') { setSweep(320, 0.16); fadeTo(0, 0.16); }
+      else if (tr === 'vinyl') { fadeTo(0, 0.25); vinylStop(token); }
+      else { fadeTo(0, 0.13); }
       fadeTimer = setTimeout(() => {
         fadeTimer = null;
         if (token !== fadeToken) return;
         const idx = pendingIndex; pendingIndex = null;
         if (idx == null) return;
-        if (audio.paused) { fadeTo(1, 0.03); return; }
+        if (audio.paused) { resetEffects(); fadeTo(1, 0.03); return; }
+        applySpeed();
         origPlayTrack.call(window, idx);
-      }, 140);
+      }, TRANSITION_MS[tr] || 140);
     };
     wrapped.__remixStudio = true;
     window.playTrack = wrapped;
   }
-  const cf = $('crossfade');
-  if (cf) {
-    cf.addEventListener('change', () => {
-      state.crossfade = !!cf.checked;
+  if ($('transition')) {
+    $('transition').addEventListener('change', () => {
+      const v = $('transition').value;
+      if (!TRANSITIONS.includes(v)) return;
+      state.transition = v;
+      clearRemixPreset();
       saveState();
-      if (!state.crossfade) cancelPendingFade(true);
+      if (!fadeTimer) { resetEffects(); fadeTo(1, 0); }
+      cancelPendingFade(true);
     });
   }
 
-  /* ---------- waveform ---------- */
+  /* ---------- waveform + audio features ---------- */
   const waveBox = $('waveBox'), wave = $('wave'), waveMsg = $('waveMsg'), waveTip = $('waveTip');
-  const waveCache = new Map();
+  const waveCache = new Map(), waveFeatures = new Map(), featurePromises = new Map();
   let waveId = null, wavePeaks = null, waveState = 'empty', waveReq = 0, waveAbort = null, hoverRatio = null, waveDragging = false, rafId = 0;
   const WAVE_BUCKETS = 560;
 
@@ -272,6 +325,58 @@
     if (max > 0) for (let b = 0; b < n; b++) out[b] = Math.pow(out[b] / max, 0.72);
     return out;
   }
+  function analyzeAudioBuffer(buf) {
+    const sr = buf.sampleRate, ch = buf.getChannelData(0), len = buf.length;
+    const maxLen = Math.min(len, Math.floor(sr * 120));
+    const step = Math.max(1, Math.floor(sr / 22050));
+    let sumsq = 0, zc = 0, prev = 0, cnt = 0;
+    for (let i = 0; i < maxLen; i += step) {
+      const v = ch[i];
+      sumsq += v * v;
+      if ((v >= 0) !== (prev >= 0)) zc++;
+      prev = v; cnt++;
+    }
+    const rms = Math.sqrt(sumsq / Math.max(1, cnt));
+    const zcr = zc / Math.max(1, cnt);
+    const fps = 50, hop = Math.max(1, Math.floor(sr / fps));
+    const frames = Math.min(Math.floor(maxLen / hop), fps * 120);
+    const env = new Float32Array(frames);
+    let mean = 0;
+    for (let f = 0; f < frames; f++) {
+      const s = f * hop, n = Math.min(hop, maxLen - s);
+      let acc = 0, c2 = 0;
+      for (let i = 0; i < n; i += 4) { acc += Math.abs(ch[s + i]); c2++; }
+      env[f] = acc / Math.max(1, c2); mean += env[f];
+    }
+    mean /= Math.max(1, frames);
+    const onset = new Float32Array(frames);
+    for (let f = 1; f < frames; f++) {
+      const d = env[f] - env[f - 1];
+      onset[f] = d > 0 ? Math.max(0, d - mean * 0.02) : 0;
+    }
+    let bestLag = 0, bestVal = 0, totalVal = 0;
+    for (let lag = 15; lag <= 75; lag++) {
+      let s = 0;
+      for (let f = 0; f + lag < frames; f++) s += onset[f] * onset[f + lag];
+      if (s > bestVal) { bestVal = s; bestLag = lag; }
+      totalVal += s;
+    }
+    let bpm = bestLag ? 60 * fps / bestLag : 0;
+    while (bpm > 0 && bpm < 70) bpm *= 2;
+    while (bpm > 180) bpm /= 2;
+    const confidence = totalVal > 0 ? clamp((bestVal / (totalVal / 61) - 1) / 3, 0, 1) : 0;
+    const energy = clamp(rms / 0.22, 0, 1);
+    const brightness = clamp(zcr / 0.18, 0, 1);
+    const dance = clamp((energy * 0.6 + brightness * 0.2) * clamp(1 - Math.abs(bpm - 115) / 120, 0, 1), 0, 1);
+    const r2 = x => Math.round(x * 100) / 100;
+    return { bpm: Math.round(bpm), confidence: r2(confidence), energy: r2(energy), brightness: r2(brightness), dance: r2(dance), duration: Math.round(buf.duration * 10) / 10 };
+  }
+  async function decodeTrack(id, signal) {
+    const r = await fetch('api/audio/' + id, { signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.arrayBuffer();
+    return await actx.decodeAudioData(data);
+  }
   function loadWave(id) {
     const token = ++waveReq;
     if (waveAbort) { try { waveAbort.abort(); } catch (e) { /* ignore */ } waveAbort = null; }
@@ -285,13 +390,10 @@
     const ac = new AbortController(); waveAbort = ac;
     (async () => {
       try {
-        const r = await fetch('api/audio/' + id, { signal: ac.signal });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const data = await r.arrayBuffer();
-        if (token !== waveReq) return;
-        const decoded = await actx.decodeAudioData(data);
+        const decoded = await decodeTrack(id, ac.signal);
         if (token !== waveReq) return;
         const peaks = computePeaks(decoded, WAVE_BUCKETS);
+        if (!waveFeatures.has(id)) waveFeatures.set(id, analyzeAudioBuffer(decoded));
         waveCache.set(id, peaks);
         if (waveCache.size > 24) waveCache.delete(waveCache.keys().next().value);
         wavePeaks = peaks; waveState = 'ready'; setWaveMsg(''); drawWave();
@@ -300,6 +402,21 @@
         waveState = 'error'; wavePeaks = null; setWaveMsg('Волна недоступна для этого файла'); drawWave();
       }
     })();
+  }
+  async function ensureFeatures(id) {
+    if (waveFeatures.has(id)) return waveFeatures.get(id);
+    if (featurePromises.has(id)) return featurePromises.get(id);
+    ensureGraph();
+    if (!actx) throw new Error('Web Audio API недоступен');
+    const p = (async () => {
+      const decoded = await decodeTrack(id);
+      const f = analyzeAudioBuffer(decoded);
+      waveFeatures.set(id, f);
+      if (!waveCache.has(id)) waveCache.set(id, computePeaks(decoded, WAVE_BUCKETS));
+      return f;
+    })();
+    featurePromises.set(id, p);
+    try { return await p; } finally { featurePromises.delete(id); }
   }
   function drawWave() {
     if (!wave || !waveBox) return;
@@ -343,8 +460,8 @@
       g.font = '700 ' + Math.round(9 * dpr) + 'px "Segoe UI", sans-serif';
       g.textBaseline = 'top';
       g.textAlign = alignRight ? 'right' : 'left';
-      g.fillStyle = '#101116';
       const tx = clamp(x + (alignRight ? -3 * dpr : 3 * dpr), 2 * dpr, cw - 2 * dpr);
+      g.fillStyle = '#101116';
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.fillText(label, tx + dx * dpr * 0.5, 3 * dpr + dy * dpr * 0.5);
       g.fillStyle = color; g.fillText(label, tx, 3 * dpr);
     };
@@ -404,7 +521,46 @@
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => drawWave()).observe(waveBox);
   window.addEventListener('resize', drawWave);
 
-  /* ---------- playback tick / A-B enforcement ---------- */
+  /* ---------- A-B loop ---------- */
+  let abA = null, abB = null, abNote = '';
+  function canMark() { return Number.isFinite(audio.duration) && audio.duration > 0 && audio.readyState >= 1; }
+  function renderAB() {
+    const st = $('abStatus'), a = $('abA'), b = $('abB');
+    let text;
+    if (abNote) text = abNote;
+    else if (abA != null && abB != null) text = 'Повтор: A ' + fmtTime(abA) + ' → B ' + fmtTime(abB) + ' · ' + (Math.round((abB - abA) * 10) / 10).toString().replace('.', ',') + ' с';
+    else if (abA != null) text = 'A ' + fmtTime(abA) + ' · теперь поставьте B';
+    else text = 'A и B не заданы';
+    if (st) { st.textContent = text; st.classList.toggle('active', !abNote && abA != null && abB != null); }
+    if (a) { a.classList.toggle('set', abA != null); a.setAttribute('aria-pressed', String(abA != null)); }
+    if (b) { b.classList.toggle('set', abB != null); b.setAttribute('aria-pressed', String(abB != null)); }
+  }
+  function resetAB() { abA = null; abB = null; abNote = ''; renderAB(); }
+  if ($('abA')) $('abA').addEventListener('click', () => {
+    if (!canMark()) { abNote = 'Сначала запустите трек'; renderAB(); return; }
+    abNote = '';
+    abA = clamp(audio.currentTime, 0, audio.duration);
+    if (abB != null && abB <= abA + 0.3) abB = null;
+    renderAB(); drawWave();
+  });
+  if ($('abB')) $('abB').addEventListener('click', () => {
+    if (!canMark()) { abNote = 'Сначала запустите трек'; renderAB(); return; }
+    if (abA == null) { abNote = 'Сначала поставьте точку A'; renderAB(); return; }
+    if (audio.currentTime <= abA + 0.3) { abNote = 'B должна быть позже A минимум на 0,3 с'; renderAB(); return; }
+    abNote = '';
+    abB = clamp(audio.currentTime, 0, audio.duration);
+    renderAB(); drawWave();
+  });
+  if ($('abClear')) $('abClear').addEventListener('click', () => { resetAB(); drawWave(); });
+  function checkAB() {
+    if (abA == null || abB == null || audio.paused || audio.seeking) return;
+    if (audio.currentTime >= abB - 0.03) {
+      try { audio.currentTime = abA; } catch (e) { /* ignore */ }
+      drawWave();
+    }
+  }
+
+  /* ---------- playback tick ---------- */
   function tick() {
     rafId = 0;
     if (audio.paused || audio.ended) { drawWave(); return; }
@@ -413,6 +569,141 @@
   }
   function startTick() { if (!rafId) rafId = requestAnimationFrame(tick); }
   function stopTick() { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } }
+
+  /* ---------- local AI analysis ---------- */
+  const AI_STOP = new Set(['этот','эта','это','эти','тот','того','когда','тогда','только','себя','свою','свой','свои','меня','тебя','тебе','себе','него','нее','них','ними','нами','вами','вас','нас','как','так','что','чтобы','все','всё','всех','всем','всей','ещё','еще','уже','было','были','быть','есть','нет','или','для','при','про','под','над','без','через','после','перед','между','даже','если','тоже','также','очень','просто','можно','надо','нужно','меня','тебя','мой','моя','мои','твой','твоя','твои','наш','наша','наши','ваш','ваша','ваши','его','её','ее','их','они','она','оно','мы','вы','ты','я','the','and','you','your','that','this','with','for','are','was','were','have','has','had','not','but','all','can','out','get','got','just','like','love','from','they','them','she','her','his','him','its','our','one','now','how','why','who','will','when','what','dont','aint','gonna','wanna','yeah','oh','ah','uh','baby']);
+  const AI_MOODS = [
+    { key: 'Энергичный', words: ['танц','вечер','огонь','двигай','беги','вперёд','вперед','громче','прыгай','dance','fire','party','tonight','alive','jump','run','louder','move'] },
+    { key: 'О любви', words: ['любов','любл','сердц','сердце','поцел','нежн','love','heart','kiss','forever','together','romance','baby'] },
+    { key: 'Грустный', words: ['слез','слёз','боль','одинок','прощай','уходит','плач','разбит','потер','cry','tears','alone','goodbye','broken','sad','miss','pain','lost'] },
+    { key: 'Тёмный', words: ['тьма','темн','тёмн','ночь','тени','страх','смерть','кров','война','dark','night','shadow','fear','death','blood','war','enemy'] },
+    { key: 'Дерзкий', words: ['власть','сила','враг','удар','огонь','взрыв','быстрей','fight','power','enemy','attack','strong','rage','hit','bang'] },
+    { key: 'Ночной / chill', words: ['ночь','тихо','мечта','сон','звезд','звёзд','луна','dream','sleep','moon','stars','chill','slow','calm','quiet'] }
+  ];
+  function aiNorm(s) { return (s || '').toLocaleLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim(); }
+  function aiTokenize(text) { return aiNorm(text).split(' ').filter(w => w.length >= 4 && !AI_STOP.has(w)); }
+  function keyThemes(lyrics) {
+    const words = aiTokenize(lyrics), counts = new Map();
+    for (const w of words) counts.set(w, (counts.get(w) || 0) + 1);
+    return [...counts.entries()].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w]) => w);
+  }
+  function moodScores(lyrics) {
+    const t = aiNorm(lyrics);
+    if (!t) return [];
+    return AI_MOODS.map(m => ({ key: m.key, score: m.words.reduce((n, w) => { let idx = 0, c = 0; while ((idx = t.indexOf(w, idx)) !== -1) { c++; idx += w.length; } return n + c; }, 0) })).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+  }
+  function guessGenre(feat, title, artist) {
+    const t = aiNorm(title + ' ' + artist);
+    if (/phonk|фонк/.test(t)) return 'Фонк';
+    if (/nightcore|speed\s*up|night core/.test(t)) return 'Nightcore';
+    if (/slowed|reverb/.test(t)) return 'Slowed & Reverb';
+    if (/hardstyle|hard bass|hardbass/.test(t)) return 'Hardstyle';
+    if (/mashup|mash up|\b x \b/.test(t)) return 'Мэшап';
+    if (/cover|кавер/.test(t)) return 'Кавер';
+    if (/remix|ремикс/.test(t)) return 'Ремикс';
+    if (!feat) return 'Не определён (нужен звук)';
+    if (feat.bpm >= 150 && feat.energy >= 0.35) return 'Быстрая электроника / EDM / Phonk';
+    if (feat.bpm >= 95 && feat.bpm <= 150 && feat.energy >= 0.35) return feat.dance >= 0.4 ? 'Танцевальная поп-музыка / хип-хоп' : 'Поп / современный трек';
+    if (feat.bpm < 95 && feat.energy < 0.35) return 'Лирика / баллада / chill';
+    if (feat.brightness > 0.5 && feat.energy > 0.45) return 'Электроника / рок';
+    return 'Поп / современный ремикс';
+  }
+  function getAppLib() { try { return lib; } catch (e) { return { tracks: [] }; } }
+  function getSelected() { try { return selected; } catch (e) { return -1; } }
+  function renderAI(result) {
+    const tags = $('aiTags'), text = $('aiText'), list = $('aiSimilarList');
+    if (tags) {
+      tags.replaceChildren();
+      (result.tags || []).forEach((label, i) => {
+        const s = el('span', 'ai-tag' + (i === 0 ? ' accent' : ''));
+        s.textContent = label; tags.append(s);
+      });
+    }
+    if (text) text.textContent = result.text || '';
+    if (list) {
+      list.replaceChildren();
+      (result.similar || []).forEach(item => {
+        const b = el('button', 'ai-similar');
+        b.type = 'button';
+        const strong = document.createElement('strong'); strong.textContent = item.title;
+        const small = document.createElement('small'); small.textContent = item.artist + ' · совпадение ' + Math.round(item.score * 100) + '%';
+        b.append(strong, small);
+        b.title = 'Включить похожий трек';
+        b.addEventListener('click', () => {
+          try { const L = getAppLib(); if (window.selectRoot) window.selectRoot(L.tracks[item.idx].Root); if (window.playTrack) window.playTrack(item.idx); } catch (e) { /* ignore */ }
+        });
+        list.append(b);
+      });
+    }
+  }
+  function similarTracks(idx) {
+    const L = getAppLib(), tracks = L.tracks || [];
+    if (!tracks[idx]) return [];
+    const docs = tracks.map(t => {
+      const m = new Map();
+      for (const w of aiTokenize((t.Title || '') + ' ' + (t.Artist || '') + ' ' + (t.Title || ''))) m.set(w, (m.get(w) || 0) + 1);
+      const a = aiNorm(t.Artist || '');
+      return { m, artist: /неизвест/.test(a) ? '' : a };
+    });
+    const df = new Map();
+    docs.forEach(d => { for (const w of d.m.keys()) df.set(w, (df.get(w) || 0) + 1); });
+    const N = docs.length, idf = w => Math.log(1 + N / (1 + (df.get(w) || 0)));
+    const tfidf = d => { const v = new Map(); for (const [w, c] of d.m) v.set(w, (1 + Math.log(c)) * idf(w)); return v; };
+    const q = tfidf(docs[idx]);
+    const qn = Math.sqrt([...q.values()].reduce((s, x) => s + x * x, 0)) || 1;
+    const out = [];
+    for (let j = 0; j < tracks.length; j++) {
+      if (j === idx) continue;
+      const d = docs[j], v = tfidf(d);
+      let dot = 0;
+      for (const [w, x] of q) if (v.has(w)) dot += x * v.get(w);
+      const dn = Math.sqrt([...v.values()].reduce((s, x) => s + x * x, 0)) || 1;
+      let score = dot / (qn * dn);
+      if (docs[idx].artist && docs[idx].artist === d.artist) score += 0.25;
+      if (score > 0.05) out.push({ idx: j, score: Math.min(1, score), title: tracks[j].Title || 'Без названия', artist: tracks[j].Artist || 'Неизвестный исполнитель' });
+    }
+    out.sort((a, b) => b.score - a.score);
+    return out.slice(0, 5);
+  }
+  let aiBusy = false;
+  async function runAI(withAudio) {
+    const idx = getSelected();
+    if (idx < 0) { if ($('aiText')) $('aiText').textContent = 'Сначала выбери трек в медиатеке.'; return; }
+    if (aiBusy) return;
+    aiBusy = true;
+    const L = getAppLib(), t = (L.tracks || [])[idx] || {};
+    const btn = $('aiAnalyze'), btnS = $('aiSimilar');
+    if (btn) btn.disabled = true; if (btnS) btnS.disabled = true;
+    try {
+      const similar = similarTracks(idx);
+      if (!withAudio) {
+        renderAI({ tags: [], text: 'Похожие треки по названию, исполнителю и ключевым словам (локальная TF-IDF модель по твоей медиатеке).', similar });
+        return;
+      }
+      if ($('aiText')) $('aiText').textContent = 'Слушаю трек и читаю текст…';
+      let feat = waveFeatures.get(idx);
+      if (!feat) feat = await ensureFeatures(idx);
+      let d = {};
+      try { const r = await fetch('api/track/' + idx); if (r.ok) d = await r.json(); } catch (e) { /* ignore */ }
+      const lyrics = (d && d.lyrics) || '';
+      const moods = moodScores(lyrics);
+      let moodLabels = moods.slice(0, 2).map(m => m.key);
+      if (!moodLabels.length) moodLabels = [feat.energy >= 0.5 ? 'Энергичный' : (feat.brightness < 0.25 && feat.energy < 0.4 ? 'Спокойный' : 'Сбалансированный')];
+      const genre = guessGenre(feat, t.Title || '', t.Artist || '');
+      const themes = keyThemes(lyrics);
+      const tags = ['~' + feat.bpm + ' BPM', 'Энергия ' + Math.round(feat.energy * 100) + '%', 'Танец ' + Math.round(feat.dance * 100) + '%', ...moodLabels, genre, ...themes.slice(0, 4).map(w => '#' + w)];
+      const title = t.Title || 'Без названия', artist = t.Artist || 'Неизвестный исполнитель';
+      const text = 'Это «' + title + '» — ' + artist + '. Длительность ' + fmtTime(feat.duration) + ', темп ~' + feat.bpm + ' BPM (уверенность ' + Math.round(feat.confidence * 100) + '%), яркость ' + Math.round(feat.brightness * 100) + '%. Настроение: ' + moodLabels.join(', ') + '. Жанр (оценка): ' + genre + '. ' + (lyrics ? 'Текст изучен: ' + (themes.length ? 'главные темы — ' + themes.join(', ') + '.' : 'явных повторяющихся тем мало.') : 'Текст пока не найден — разбор по звуку и метаданным, текст можно добавить во вкладке «Текст».');
+      renderAI({ tags, text, similar });
+    } catch (err) {
+      if ($('aiText')) $('aiText').textContent = 'Не удалось разобрать трек: ' + (err && err.message ? err.message : err);
+    } finally {
+      aiBusy = false;
+      if (btn) btn.disabled = false; if (btnS) btnS.disabled = false;
+    }
+  }
+  if ($('aiAnalyze')) $('aiAnalyze').addEventListener('click', () => runAI(true));
+  if ($('aiSimilar')) $('aiSimilar').addEventListener('click', () => runAI(false));
 
   /* ---------- Media Session (hardware keys / lock screen) ---------- */
   function updateMediaMetadata() {
@@ -457,7 +748,9 @@
     ensureGraph();
     if (actx && actx.state !== 'running') { try { actx.resume().catch(() => {}); } catch (e) { /* ignore */ } }
     applySpeed();
+    if (sweep && sweep.frequency.value < 15000) setSweep(20000, 0.3);
     fadeTo(1, 0.16);
+    document.body.classList.add('is-playing');
     updateMediaMetadata();
     startTick(); drawWave();
   });
@@ -465,10 +758,11 @@
   audio.addEventListener('pause', () => {
     stopTick();
     cancelPendingFade(false);
+    document.body.classList.remove('is-playing');
     drawWave();
     if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* ignore */ } }
   });
-  audio.addEventListener('ended', () => { stopTick(); drawWave(); });
+  audio.addEventListener('ended', () => { stopTick(); document.body.classList.remove('is-playing'); drawWave(); });
   audio.addEventListener('timeupdate', () => { checkAB(); if (audio.paused) drawWave(); });
   audio.addEventListener('seeked', drawWave);
 
@@ -492,26 +786,29 @@
 
   /* ---------- init ---------- */
   loadState();
-  if (cf) cf.checked = state.crossfade;
+  applyTransitionUI();
   ensureGraph();
   applyEq(true);
   applySpeed();
   renderEq();
   renderSpeed();
+  renderRemixPresets();
   renderAB();
   drawWave();
   const onReady = () => { installCrossfade(); setupMediaSession(); };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady, { once: true });
-  else onReady();
+  if (document.readyState === 'complete') onReady();
+  else document.addEventListener('DOMContentLoaded', onReady, { once: true });
 
   /* diagnostics for QA/tests */
   window.RemixStudio = {
-    getState: () => ({ eq: { low: state.eq.low, mid: state.eq.mid, high: state.eq.high, preset: state.eq.preset }, speed: state.speed, crossfade: state.crossfade, ab: { a: abA, b: abB }, wave: { id: waveId, state: waveState } }),
+    getState: () => ({ eq: { low: state.eq.low, mid: state.eq.mid, high: state.eq.high, preset: state.eq.preset }, speed: state.speed, transition: state.transition, remix: state.remix, ab: { a: abA, b: abB }, wave: { id: waveId, state: waveState }, features: waveFeatures.get(waveId) || null }),
     getGraph: () => ({
       available: !!actx, state: actx ? actx.state : 'none', error: graphError,
       low: low ? Number(low.gain.value.toFixed(2)) : null,
       mid: mid ? Number(mid.gain.value.toFixed(2)) : null,
       high: high ? Number(high.gain.value.toFixed(2)) : null,
+      sweep: sweep ? Math.round(sweep.frequency.value) : null,
+      wet: wet ? Number(wet.gain.value.toFixed(2)) : null,
       master: master ? Number(master.gain.value.toFixed(2)) : null
     })
   };
