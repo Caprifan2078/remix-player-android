@@ -419,3 +419,48 @@ body{background:radial-gradient(1100px 680px at 15% -12%,#241e3b 0%,transparent 
 .quickmodes-actions{display:flex;justify-content:flex-end}
 #studioRemix .presets{max-height:236px;overflow-y:auto;scrollbar-width:thin;padding-right:2px}
 @media(max-width:800px){.quick-modes{margin-top:8px;gap:6px}.quick-label{display:none}.quick-chip{padding:6px 10px;font-size:11px}.quick-edit{width:28px;height:28px}.library-head{padding:14px 0 8px}}
+/* --- Stage 12: compact dock near player + popular FX on top --- */
+.quick-modes{margin:6px 0 7px;padding-top:7px;border-top:1px solid var(--line);gap:6px}
+.quick-chip{padding:5px 10px;font-size:11px;min-height:28px}
+.quick-edit{width:26px;height:26px;font-size:12px}
+.quick-label{font-size:9px}
+.quick-custom{padding:3px 8px;font-size:9.5px}
+.rows{padding-bottom:6px}
+@media(min-width:801px){.studio{width:min(404px,100vw);padding:12px 12px 16px;border-radius:18px 0 0 0}}
+.studio-head{margin-bottom:6px}
+.studio-head .eyebrow{font-size:10px}
+.studio-head strong{font-size:11px}
+.studio-head .quiet{width:28px;height:28px;border-radius:9px;font-size:13px}
+.studio-tabs{padding:4px;gap:3px;border-radius:12px;top:-12px;margin-bottom:8px}
+.studio-tabs button{padding:7px 4px;font-size:10.5px;border-radius:8px;gap:4px}
+.studio-tabs button b{font-size:9px;padding:1px 4px;min-width:15px}
+.studio-slide[data-slide="fx"] .studio-grid,.studio-slide[data-slide="tone"] .studio-grid,.studio-slide[data-slide="tools"] .studio-grid{gap:8px}
+.studio-card{padding:10px 11px 11px;border-radius:13px;gap:7px}
+.studio-card h3{font-size:10px;letter-spacing:1px}
+.studio-note{font-size:10.5px;line-height:1.4}
+#studioEffects{gap:8px}
+.fx-grid{gap:8px}
+.fx-cat{gap:4px}
+.fx-cat-title{font-size:9px;gap:6px}
+.fx-tiles{gap:5px}
+.fx-tile{height:33px;padding:0 9px;gap:7px;border-radius:9px;font-size:11px}
+.fx-tile::before{width:7px;height:7px}
+.fx-quick{position:relative;display:inline-flex;align-items:center;justify-content:flex-start;gap:7px;height:33px;padding:0 9px;border-radius:9px;background:#171822;border:1px solid #2b2c3c;color:#d4d3e4;font-size:11px;font-weight:600;width:100%;transition:background .15s,color .15s,border-color .15s}
+.fx-quick::before{content:'';width:7px;height:7px;border-radius:50%;background:#4b4d62;flex:none;transition:background .15s,box-shadow .15s}
+.fx-quick:hover{background:#202232;border-color:#3b3d54;color:#fff}
+.fx-quick.on{background:linear-gradient(180deg,#41336e,#30274f);border-color:#8a74cf;color:#f2edff;box-shadow:0 2px 12px rgba(90,66,160,.35)}
+.fx-quick.on::before{background:#cdbfff;box-shadow:0 0 8px #cdbfff,0 0 2px #fff}
+.fx-reset{padding:3px 7px;font-size:9.5px}
+.fx-inspector{padding:8px 9px;border-radius:11px;gap:5px;min-height:32px}
+.fx-slider-row{grid-template-columns:78px minmax(0,1fr) 36px;gap:6px;font-size:10.5px}
+.fx-slider-row output{font-size:10.5px}
+#studioRemix .presets{max-height:150px;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#studioRemix .presets button{padding:6px 4px;font-size:10.5px;border-radius:8px}
+#studioRemix .studio-note{font-size:10px}
+#studioSpeed .speed-presets{display:flex;flex-wrap:wrap;gap:5px}
+#studioSpeed .speed-presets button{padding:5px 7px;font-size:10.5px;border-radius:8px}
+#studioEq .presets button{padding:5px 7px;font-size:10.5px}
+#studioLoop .ab-buttons button{padding:6px 11px;font-size:12px}
+.studio-card .eq-row{font-size:11.5px}
+.studio-card .switch{font-size:11.5px}
+@media(max-width:800px){.studio{max-height:min(74dvh,calc(100dvh - var(--player-h) - 4px));padding:10px 10px 14px}.quick-modes{margin:4px 0 5px;padding-top:5px;gap:5px}.quick-chip{padding:4px 9px;font-size:10.5px;min-height:26px}.quick-edit{width:25px;height:25px}.studio-tabs{top:-10px}.fx-tile,.fx-quick{height:32px}}

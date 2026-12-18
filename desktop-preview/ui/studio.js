@@ -461,6 +461,11 @@
       inp.checked = on;
       const tile = inp.closest('.fx-tile'); if (tile) tile.classList.toggle('on', on);
     });
+    const pop = $('fxGrid');
+    if (pop) pop.querySelectorAll('[data-fx-quick]').forEach(btn => {
+      const def = FX_BY_ID[btn.dataset.fxQuick]; if (!def) return;
+      const on = fxIsOn(def); btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on));
+    });
     const cnt = $('fxOnCount'); if (cnt) cnt.textContent = String(FX_DEFS.filter(fxIsOn).length);
     let any = false;
     for (const def of FX_DEFS) {
@@ -493,6 +498,10 @@
       fxToggle(id, inp.checked);
     });
   });
+  document.querySelectorAll('#fxGrid [data-fx-quick]').forEach(btn => btn.addEventListener('click', () => {
+    const id = btn.dataset.fxQuick, def = FX_BY_ID[id];
+    if (def) fxToggle(id, !fxIsOn(def));
+  }));
   if ($('fxReset')) $('fxReset').addEventListener('click', () => { resetAllFx(); clearRemixPreset(); toast('Эффекты сброшены'); });
 
   /* ---------- remix presets ---------- */
