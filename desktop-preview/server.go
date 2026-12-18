@@ -77,7 +77,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	a.last.Store(time.Now().Unix())
 	switch {
-	case (p == "" || p == "style.css" || p == "app.js" || p == "cover.svg") && r.Method == "GET":
+	case (p == "" || p == "style.css" || p == "app.js" || p == "studio.js" || p == "cover.svg") && r.Method == "GET":
 		if p == "" {
 			p = "index.html"
 		}
@@ -86,7 +86,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		typ := map[string]string{"index.html": "text/html; charset=utf-8", "style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "cover.svg": "image/svg+xml"}[p]
+		typ := map[string]string{"index.html": "text/html; charset=utf-8", "style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "studio.js": "text/javascript; charset=utf-8", "cover.svg": "image/svg+xml"}[p]
 		w.Header().Set("Content-Type", typ)
 		w.Write(b)
 	case p == "api/library" && r.Method == "GET":
