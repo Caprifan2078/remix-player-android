@@ -63,6 +63,9 @@
     { id: 'telephone', label: 'Телефон', group: 'base' }, { id: 'dream', label: 'Dream', group: 'base' }
   ];
   const PRESET_GROUPS = { base: 'Основные', speed: 'Скорость', slow: 'Замедление', space: 'Пространство и бас', character: 'Характер', motion: 'Движение и эхо' };
+  const PRESET_ICONS = { original: '💿', nightcore: '⚡', slowed: '🌙', bass: '🔊', eightd: '🎧', karaoke: '🎤', phonk: '👻', reverb: '🌫️', club: '🪩', lofi: '📼', telephone: '📞', dream: '💫', spedup: '⏩', superspedup: '⏩', ultraspedup: '🚀', daycore: '☁️', slowedreverb: '🌧️', superslowed: '🐢', superslowedreverb: '🌧️', ultraslowed: '🧊', extremeslowed: '🧊', slowdream: '💤', orbit8d: '🎧', spedupreverb: '⚡', nightcorereverb: '⚡', daycoreecho: '🌀', sloworbit: '🪐', fastorbit: '🪐', deepbass: '🔊', softbass: '🔈', bassreverb: '🔊', subbass: '🔊', concerthall: '🏛️', cathedral: '⛪', smallroom: '🚪', deepspace: '🌌', dreamy: '✨', nextroom: '🚪', underwater: '🌊', vintage: '🎞️', distorted: '🔥', overdrive: '🔥', extremedistortion: '💥', darkedit: '🌑', gymedit: '🏋️', vaporwave: '🌴', lofifilter: '📼', cassettefilter: '📼', radiofilter: '📻' };
+  const GROUP_ICONS = { base: '♫', speed: '⏩', slow: '🐢', space: '✨', character: '🎛️', motion: '🌀' };
+  function quickIcon(m) { return PRESET_ICONS[m.id] || GROUP_ICONS[m.group] || '♫'; }
   const ANDROID_PRESETS = [
     ['spedup', 'Sped Up', 1.25, 1, 0, 0, 0, 0, 0, 'speed'],
     ['superspedup', 'Super Sped Up', 1.45, 1.12, 0, 0, 0, 0, 0, 'speed'],
@@ -466,7 +469,10 @@
       const def = FX_BY_ID[btn.dataset.fxQuick]; if (!def) return;
       const on = fxIsOn(def); btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on));
     });
-    const cnt = $('fxOnCount'); if (cnt) cnt.textContent = String(FX_DEFS.filter(fxIsOn).length);
+    const cnt = $('fxOnCount'), sfc = $('soundFxCount');
+    const activeFx = String(FX_DEFS.filter(fxIsOn).length);
+    if (cnt) cnt.textContent = activeFx;
+    if (sfc) sfc.textContent = activeFx;
     let any = false;
     for (const def of FX_DEFS) {
       const r = fxInspRows[def.id]; if (!r) continue;
@@ -506,7 +512,7 @@
 
   /* ---------- remix presets ---------- */
   function renderRemixPresets() {
-    document.querySelectorAll('#remixPresets button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.remix === state.remix)));
+    document.querySelectorAll('#remixPresets button').forEach(b => { const m = quickMeta(b.dataset.remix); b.setAttribute('aria-pressed', String(b.dataset.remix === state.remix)); if (m && b.dataset.iconSet !== '1') { b.dataset.iconSet = '1'; b.textContent = quickIcon(m) + ' ' + m.label; } });
     const note = $('remixNote');
     if (note) note.textContent = REMIX_PRESETS[state.remix] ? REMIX_PRESETS[state.remix].note : 'Готовые сочетания скорости, эквалайзера, эффектов и перехода — можно докрутить вручную.';
     renderQuickModesActive();
@@ -549,13 +555,20 @@
   quickModes.sort((a, b) => PRESET_META.findIndex(x => x.id === a) - PRESET_META.findIndex(x => x.id === b));
   function saveQuickModes() { try { localStorage.setItem(QUICK_KEY, JSON.stringify(quickModes)); } catch (e) { /* ignore */ } }
   function quickMeta(id) { return PRESET_META.find(m => m.id === id); }
+  function setModeContent(el, icon, text) {
+    if (!el) return;
+    el.replaceChildren();
+    const ic = document.createElement('span'); ic.className = 'quick-ico'; ic.setAttribute('aria-hidden', 'true'); ic.textContent = icon;
+    const tx = document.createElement('span'); tx.textContent = text;
+    el.append(ic, tx);
+  }
   function renderQuickModesActive() {
     document.querySelectorAll('#quickModeList .quick-chip').forEach(b => { const on = state.remix === b.dataset.quickMode; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); });
-    const c = $('quickModeCustom');
-    if (c) {
-      if (!state.remix) { c.hidden = false; c.textContent = 'свой'; }
-      else if (!quickModes.includes(state.remix)) { c.hidden = false; c.textContent = (quickMeta(state.remix) || { label: state.remix }).label; }
-      else c.hidden = true;
+    const act = $('quickModeActive');
+    if (act) {
+      const m = state.remix ? quickMeta(state.remix) : null;
+      setModeContent(act, m ? quickIcon(m) : '🎛️', state.remix ? (m ? m.label : state.remix) : 'Свой режим');
+      act.classList.toggle('custom', !state.remix || !quickModes.includes(state.remix));
     }
   }
   function renderQuickModes() {
@@ -563,7 +576,8 @@
     list.replaceChildren();
     for (const id of quickModes) {
       const m = quickMeta(id); if (!m || !REMIX_PRESETS[id]) continue;
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'quick-chip'; b.dataset.quickMode = id; b.textContent = m.label; b.title = 'Режим: ' + m.label;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'quick-chip'; b.dataset.quickMode = id; b.dataset.label = m.label; b.title = 'Режим: ' + m.label;
+      setModeContent(b, quickIcon(m), m.label);
       b.addEventListener('click', () => applyRemixPreset(id));
       list.append(b);
     }
@@ -589,14 +603,23 @@
           quickModes.sort((a, b) => PRESET_META.findIndex(x => x.id === a) - PRESET_META.findIndex(x => x.id === b));
           label.classList.toggle('on', inp.checked); saveQuickModes(); renderQuickModes();
         });
-        const span = document.createElement('span'); span.textContent = m.label; label.append(inp, span); box.append(label);
+        const span = document.createElement('span'); span.textContent = quickIcon(m) + ' ' + m.label; label.append(inp, span); box.append(label);
       }
       sec.append(h, box); grid.append(sec);
     }
   }
   function openQuickEditor() { buildQuickModesEditor(); const m = $('quickModesModal'); if (m) m.hidden = false; const c = $('quickModesClose'); if (c) c.focus({ preventScroll: true }); }
   function closeQuickEditor() { const m = $('quickModesModal'); if (m) m.hidden = true; }
+  function openStudioFx() {
+    const st = $('studio'); if (st && st.hidden) setStudio(true);
+    const tabs = $('studioTabs'), tr = $('studioTrack');
+    if (tabs && tr) {
+      tabs.querySelectorAll('button[data-tab]').forEach((b, i) => b.setAttribute('aria-selected', String(i === 0)));
+      try { tr.scrollTo({ left: 0, behavior: 'smooth' }); } catch (e) { tr.scrollLeft = 0; }
+    }
+  }
   if ($('quickModesEdit')) $('quickModesEdit').addEventListener('click', openQuickEditor);
+  if ($('quickFxBtn')) $('quickFxBtn').addEventListener('click', openStudioFx);
   if ($('quickModesClose')) $('quickModesClose').addEventListener('click', closeQuickEditor);
   if ($('quickModesDone')) $('quickModesDone').addEventListener('click', closeQuickEditor);
   document.addEventListener('keydown', e => { if (e.code === 'Escape' && $('quickModesModal') && !$('quickModesModal').hidden) { e.preventDefault(); e.stopImmediatePropagation(); closeQuickEditor(); } }, true);
