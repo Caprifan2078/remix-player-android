@@ -4,25 +4,29 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
 const maxLyrics = 2 << 20
 
 type lyricOverride struct {
-	Lyrics string `json:"lyrics"`
-	Source string `json:"source,omitempty"`
+	Lyrics      string   `json:"lyrics"`
+	Source      string   `json:"source,omitempty"`
+	Translation []string `json:"translation,omitempty"`
 }
 
 type lyricResult struct {
@@ -288,6 +292,179 @@ func searchLyrics(ctx context.Context, client *http.Client, title, artist string
 		out.Best = &best
 	}
 	return out, nil
+}
+
+var lrcPrefixRe = regexp.MustCompile(`^\s*(?:\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]\s*)+`)
+var wordTimeRe = regexp.MustCompile(`<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>`)
+
+func lyricLinesForTranslation(raw string) []string {
+	out := []string{}
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		t := strings.TrimSpace(wordTimeRe.ReplaceAllString(lrcPrefixRe.ReplaceAllString(line, ""), ""))
+		if t == "" || strings.HasPrefix(t, "[") {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+func detectTextLang(s string) string {
+	for _, r := range s {
+		if unicode.Is(unicode.Cyrillic, r) {
+			return "ru"
+		}
+	}
+	return "en"
+}
+
+func cleanLang(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if len(s) < 2 || len(s) > 3 {
+		return ""
+	}
+	for _, r := range s {
+		if r < 'a' || r > 'z' {
+			return ""
+		}
+	}
+	return s
+}
+
+func translateLine(ctx context.Context, client *http.Client, text, from, to string) (string, error) {
+	q := url.Values{}
+	q.Set("q", text)
+	q.Set("langpair", from+"|"+to)
+	req, e := http.NewRequestWithContext(ctx, "GET", "https://api.mymemory.translated.net/get?"+q.Encode(), nil)
+	if e != nil {
+		return "", e
+	}
+	req.Header.Set("User-Agent", "RemixPlayerDesktopPreview/1.0 (local music player)")
+	req.Header.Set("Accept", "application/json")
+	resp, e := client.Do(req)
+	if e != nil {
+		return "", e
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return "", fmt.Errorf("MyMemory HTTP %d", resp.StatusCode)
+	}
+	b, e := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if e != nil {
+		return "", e
+	}
+	var out struct {
+		ResponseStatus any `json:"responseStatus"`
+		ResponseData   struct {
+			TranslatedText string `json:"translatedText"`
+		} `json:"responseData"`
+	}
+	if e = json.Unmarshal(b, &out); e != nil {
+		return "", fail("invalid translator response")
+	}
+	if st := fmt.Sprint(out.ResponseStatus); st != "200" {
+		return "", fmt.Errorf("переводчик вернул статус %s", st)
+	}
+	t := strings.TrimSpace(html.UnescapeString(out.ResponseData.TranslatedText))
+	if t == "" {
+		return "", fail("пустой перевод")
+	}
+	return t, nil
+}
+
+func (a *app) translateTrack(w http.ResponseWriter, r *http.Request, raw string) {
+	s, e := Load(a.dir)
+	if e != nil {
+		apiError(w, 500, e)
+		return
+	}
+	i, e := index(raw, len(s.Tracks))
+	if e != nil {
+		apiError(w, 404, fail("track not found"))
+		return
+	}
+	var req struct {
+		From   string `json:"from"`
+		Target string `json:"target"`
+	}
+	body := http.MaxBytesReader(w, r.Body, 4096)
+	defer body.Close()
+	if b, er := io.ReadAll(body); er == nil && len(strings.TrimSpace(string(b))) > 0 {
+		_ = json.Unmarshal(b, &req)
+	}
+	lyric := s.Tracks[i].Lyrics
+	source := ""
+	if ov, ok := lyricOverrideFor(a.dir, i); ok {
+		lyric = ov.Lyrics
+		source = ov.Source
+	} else if strings.TrimSpace(lyric) == "" && s.Tracks[i].Root != i {
+		lyric = s.Tracks[s.Tracks[i].Root].Lyrics
+	}
+	if strings.TrimSpace(lyric) == "" {
+		apiError(w, 400, fail("сначала добавьте, найдите или распознайте текст"))
+		return
+	}
+	lines := lyricLinesForTranslation(lyric)
+	if len(lines) == 0 {
+		apiError(w, 400, fail("в тексте нет строк для перевода"))
+		return
+	}
+	if len(lines) > 80 {
+		lines = lines[:80]
+	}
+	from := cleanLang(req.From)
+	if from == "" {
+		from = detectTextLang(strings.Join(lines, " "))
+	}
+	to := cleanLang(req.Target)
+	if to == "" {
+		if from == "ru" {
+			to = "en"
+		} else {
+			to = "ru"
+		}
+	}
+	if to == from {
+		if to == "ru" {
+			to = "en"
+		} else {
+			to = "ru"
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+	client := &http.Client{Timeout: 10 * time.Second}
+	translated := make([]string, 0, len(lines))
+	for _, ln := range lines {
+		t, er := translateLine(ctx, client, ln, from, to)
+		if er != nil {
+			apiError(w, 502, fmt.Errorf("перевод недоступен: %v", er))
+			return
+		}
+		translated = append(translated, t)
+	}
+	lyricsMu.Lock()
+	m, e2 := loadLyricsOverrides(a.dir)
+	if e2 == nil {
+		key := strconv.Itoa(i)
+		ov := m[key]
+		if strings.TrimSpace(ov.Lyrics) == "" {
+			ov.Lyrics = lyric
+			ov.Source = source
+			if ov.Source == "" {
+				ov.Source = "manual"
+			}
+		}
+		ov.Translation = translated
+		m[key] = ov
+		e2 = saveLyricsOverrides(a.dir, m)
+	}
+	lyricsMu.Unlock()
+	if e2 != nil {
+		apiError(w, 500, e2)
+		return
+	}
+	jsonReply(w, 200, map[string]any{"ok": true, "from": from, "target": to, "lines": len(translated), "translation": translated})
 }
 
 func (a *app) lyricSearch(w http.ResponseWriter, r *http.Request) {

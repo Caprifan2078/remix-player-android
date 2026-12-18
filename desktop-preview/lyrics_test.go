@@ -113,6 +113,41 @@ func TestLyricsHTTPOverride(t *testing.T) {
 	}
 }
 
+func TestLyricLinesForTranslation(t *testing.T) {
+	raw := "[ar:Test]\n[00:23.19] <00:23.19>Нет, <00:23.80>я\n[01:05.50] строка два\n\n[00:01.00] <00:01.00>Hello"
+	got := lyricLinesForTranslation(raw)
+	want := []string{"Нет, я", "строка два", "Hello"}
+	if len(got) != len(want) {
+		t.Fatalf("got %q", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("line %d: %q != %q", i, got[i], want[i])
+		}
+	}
+	if detectTextLang(strings.Join(got, " ")) != "ru" {
+		t.Fatal("expected ru detection")
+	}
+	if detectTextLang("Hello world") != "en" {
+		t.Fatal("expected en detection")
+	}
+	if cleanLang("EN") != "en" || cleanLang("ru;drop") != "" {
+		t.Fatal("cleanLang validation")
+	}
+}
+
+func TestWhisperJSONToLRC(t *testing.T) {
+	data := []byte(`{"transcription":[{"offsets":{"from":23130,"to":26000},"text":" -Нет, я не буду","tokens":[{"text":"[_BEG_]","offsets":{"from":0,"to":0}},{"text":" -","offsets":{"from":23130,"to":23130}},{"text":"Нет","offsets":{"from":23190,"to":23520}},{"text":",","offsets":{"from":23550,"to":23800}},{"text":" я","offsets":{"from":23800,"to":23930}},{"text":" не","offsets":{"from":23930,"to":24200}}]}]}`)
+	lrc, n := whisperJSONToLRC(data)
+	want := "[00:23.19] <00:23.19>Нет, <00:23.80>я <00:23.93>не"
+	if n != 1 || lrc != want {
+		t.Fatalf("got %d %q want %q", n, lrc, want)
+	}
+	if _, n := whisperJSONToLRC([]byte(`{"transcription":[]}`)); n != 0 {
+		t.Fatal("empty json should give 0 lines")
+	}
+}
+
 func TestSRTToLRC(t *testing.T) {
 	srt := "1\r\n00:00:23,000 --> 00:00:26,000\r\n- Нет, я не буду говорить,\r\n\r\n2\r\n00:01:05,500 --> 00:01:07,000\r\nстрока два\r\n\r\n3\r\n00:01:07,000 --> 00:01:08,000\r\nстрока два\r\n"
 	lrc, n := srtToLRC(srt)

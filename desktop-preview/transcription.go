@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -166,6 +168,130 @@ func srtToLRC(srt string) (string, int) {
 	return strings.Join(out, "\n"), len(out)
 }
 
+type whisperJSON struct {
+	Transcription []struct {
+		Offsets struct {
+			From int `json:"from"`
+			To   int `json:"to"`
+		} `json:"offsets"`
+		Text   string `json:"text"`
+		Tokens []struct {
+			Text    string `json:"text"`
+			Offsets struct {
+				From int `json:"from"`
+				To   int `json:"to"`
+			} `json:"offsets"`
+		} `json:"tokens"`
+	} `json:"transcription"`
+}
+
+func lrcStamp(ms int) string {
+	if ms < 0 {
+		ms = 0
+	}
+	sec := ms / 1000
+	cs := (ms%1000 + 5) / 10
+	if cs >= 100 {
+		sec++
+		cs = 0
+	}
+	return fmt.Sprintf("%02d:%02d.%02d", sec/60, sec%60, cs)
+}
+
+func isPunctOnly(s string) bool {
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// whisperJSONToLRC converts whisper.cpp full JSON (-ojf) into enhanced LRC:
+// [mm:ss.cc] <mm:ss.cc>word <mm:ss.cc>word ...
+func whisperJSONToLRC(data []byte) (string, int) {
+	var wj whisperJSON
+	if e := json.Unmarshal(data, &wj); e != nil {
+		return "", 0
+	}
+	type word struct {
+		ms   int
+		text string
+	}
+	out := []string{}
+	prev := ""
+	for _, seg := range wj.Transcription {
+		words := []word{}
+		cur := ""
+		curStart := 0
+		flush := func() {
+			t := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(cur), "-–—"))
+			cur = ""
+			if t == "" {
+				return
+			}
+			if isPunctOnly(t) {
+				if len(words) > 0 {
+					words[len(words)-1].text += t
+				}
+				return
+			}
+			words = append(words, word{curStart, t})
+		}
+		for _, tok := range seg.Tokens {
+			raw := strings.TrimRight(tok.Text, "\r\n")
+			if strings.Contains(raw, "[_") || strings.HasPrefix(strings.TrimSpace(raw), "[") && strings.HasSuffix(strings.TrimSpace(raw), "]") {
+				continue
+			}
+			trimmed := strings.TrimSpace(raw)
+			if trimmed == "" {
+				continue
+			}
+			if strings.HasPrefix(raw, " ") || cur == "" {
+				flush()
+				if isPunctOnly(trimmed) && len(words) > 0 && !strings.HasPrefix(raw, " ") {
+					words[len(words)-1].text += trimmed
+					continue
+				}
+				curStart = tok.Offsets.From
+				cur = trimmed
+			} else if cur == "-" || cur == "–" || cur == "—" {
+				curStart = tok.Offsets.From
+				cur = raw
+			} else {
+				cur += raw
+			}
+		}
+		flush()
+		if len(words) == 0 {
+			continue
+		}
+		parts := make([]string, 0, len(words))
+		for _, w := range words {
+			parts = append(parts, w.text)
+		}
+		text := strings.TrimSpace(strings.Join(parts, " "))
+		if text == "" || text == prev {
+			continue
+		}
+		prev = text
+		start := words[0].ms
+		if start <= 0 && seg.Offsets.From > 0 {
+			start = seg.Offsets.From
+		}
+		var sb strings.Builder
+		sb.WriteString("[" + lrcStamp(start) + "] ")
+		for i, w := range words {
+			if i > 0 {
+				sb.WriteByte(' ')
+			}
+			sb.WriteString("<" + lrcStamp(w.ms) + ">" + w.text)
+		}
+		out = append(out, sb.String())
+	}
+	return strings.Join(out, "\n"), len(out)
+}
+
 func allowedWhisperExt(ext string) bool {
 	switch ext {
 	case "mp3", "wav", "flac", "ogg", "webm":
@@ -261,7 +387,7 @@ func (a *app) transcribe(w http.ResponseWriter, r *http.Request, raw string) {
 	timeout := 6 * time.Minute
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
-	args := []string{"-m", model.Path, "-f", audioFile, "-l", lang, "-osrt", "-of", prefix, "-np", "-t", strconv.Itoa(threads), "-ml", "64", "-sow"}
+	args := []string{"-m", model.Path, "-f", audioFile, "-l", lang, "-ojf", "-of", prefix, "-np", "-t", strconv.Itoa(threads)}
 	cmd := exec.CommandContext(ctx, loc.Binary, args...)
 	cmd.Dir = filepath.Dir(loc.Binary)
 	start := time.Now()
@@ -278,12 +404,12 @@ func (a *app) transcribe(w http.ResponseWriter, r *http.Request, raw string) {
 		apiError(w, 500, fmt.Errorf("Whisper завершился с ошибкой: %v (%s)", runErr, msg))
 		return
 	}
-	srt, e := os.ReadFile(prefix + ".srt")
+	jsonRaw, e := os.ReadFile(prefix + ".json")
 	if e != nil {
 		apiError(w, 500, fail("Whisper не создал результат"))
 		return
 	}
-	lrc, count := srtToLRC(string(srt))
+	lrc, count := whisperJSONToLRC(jsonRaw)
 	if count == 0 || strings.TrimSpace(lrc) == "" {
 		apiError(w, 422, fail("речь не распознана — возможно, это инструментал или тишина"))
 		return

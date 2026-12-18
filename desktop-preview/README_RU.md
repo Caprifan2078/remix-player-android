@@ -75,3 +75,9 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -H wi
 - Экспорт: после записи ремикса кнопки MP3 (libmp3lame 320 kbps) и FLAC через локальный ffmpeg (models\ffmpeg\ffmpeg.exe, POST /api/export/convert?format=mp3|flac), скачивание файла в браузере.
 - Слово-уровневое караоке: слова в полноэкранном караоке и субтитрах подсвечиваются по мере пения; в полноэкранном караоке добавлены кнопки play/pause, prev/next, управление пробелом и стрелками.
 - Проверки: go test/vet (meta_test.go, lyrics_test.go, transcription), node --check, Playwright studio_qa.cjs, studio_qa2.cjs, studio_qa3.cjs, studio_qa4.cjs — все PASS; MP3 59 КБ и FLAC 321 КБ успешно скачаны при QA.
+
+## Этап 5 — точный word-level Whisper и автоперевод (18.12.2026)
+- Whisper теперь запускается с -ojf (JSON с токенами) и выдаёт enhanced LRC: [мм:сс.сс] <мм:сс.сс>слово ... — точные таймкоды каждого слова (слияние BPE-токенов в слова, offsets.from в мс).
+- Караоке и субтитры подсвечивают слова по точным таймкодам (data-t у .w), для обычных LRC остаётся пропорциональная подсветка.
+- Автоперевод текста: кнопка «Перевести» (POST /api/track/{id}/translate, MyMemory API, до 80 строк, автоопределение ru/en, перевод сохраняется в user-lyrics.json поле translation и отдаётся в GET api/track).
+- Проверки: go test/vet (TestWhisperJSONToLRC, TestLyricLinesForTranslation), node --check, Playwright studio_qa.cjs…studio_qa5.cjs — все PASS (QA5: 29 строк со словами, точная подсветка середины строки, перевод «Я тебя люблю» → «I love you»).
