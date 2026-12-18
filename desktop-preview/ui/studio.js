@@ -550,11 +550,23 @@
   document.querySelectorAll('#remixPresets button').forEach(b => b.addEventListener('click', () => applyRemixPreset(b.dataset.remix)));
 
   /* ---------- quick modes on the main panel (one click, no studio needed) ---------- */
-  const QUICK_KEY = 'remix.pc.quickmodes';
+  const QUICK_KEY = 'remix.pc.quickmodes', QUICK_VER_KEY = 'remix.pc.quickmodes.v', QUICK_VERSION = '2';
+  const DEFAULT_QUICK_MODES = ['original', 'nightcore', 'slowed', 'slowedreverb', 'bass', 'eightd', 'karaoke', 'lofi', 'dream'];
+  function quickOrder(id) { const d = DEFAULT_QUICK_MODES.indexOf(id); if (d >= 0) return d; return 1000 + PRESET_META.findIndex(x => x.id === id); }
   let quickModes = [];
   try { const q = JSON.parse(localStorage.getItem(QUICK_KEY) || 'null'); if (Array.isArray(q)) quickModes = q.filter(id => REMIX_PRESETS[id]); } catch (e) { /* ignore */ }
-  if (!quickModes.length) quickModes = ['original', 'nightcore', 'slowed', 'bass', 'eightd', 'karaoke', 'lofi', 'dream'];
-  quickModes.sort((a, b) => PRESET_META.findIndex(x => x.id === a) - PRESET_META.findIndex(x => x.id === b));
+  if (!quickModes.length) quickModes = DEFAULT_QUICK_MODES.slice();
+  try {
+    if (localStorage.getItem(QUICK_VER_KEY) !== QUICK_VERSION) {
+      // one-time migration for existing profiles: add the ready "Slowed + Reverb" mode to the bar
+      if (!quickModes.includes('slowedreverb')) {
+        const at = quickModes.indexOf('slowed');
+        if (at >= 0) quickModes.splice(at + 1, 0, 'slowedreverb'); else quickModes.push('slowedreverb');
+      }
+      localStorage.setItem(QUICK_VER_KEY, QUICK_VERSION);
+    }
+  } catch (e) { /* ignore */ }
+  quickModes.sort((a, b) => quickOrder(a) - quickOrder(b));
   function saveQuickModes() { try { localStorage.setItem(QUICK_KEY, JSON.stringify(quickModes)); } catch (e) { /* ignore */ } }
   function quickMeta(id) { return PRESET_META.find(m => m.id === id); }
   function setModeContent(el, icon, text) {
@@ -606,7 +618,7 @@
             quickModes = quickModes.filter(x => x !== m.id);
             if (!quickModes.length) { quickModes = [m.id]; inp.checked = true; toast('Хотя бы один режим должен остаться на панели', true); }
           }
-          quickModes.sort((a, b) => PRESET_META.findIndex(x => x.id === a) - PRESET_META.findIndex(x => x.id === b));
+          quickModes.sort((a, b) => quickOrder(a) - quickOrder(b));
           label.classList.toggle('on', inp.checked); saveQuickModes(); renderQuickModes();
         });
         const span = document.createElement('span'); span.textContent = quickIcon(m) + ' ' + m.label; label.append(inp, span); box.append(label);
