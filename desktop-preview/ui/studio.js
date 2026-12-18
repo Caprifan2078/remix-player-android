@@ -621,21 +621,18 @@
     }
   }
   function syncQuickControls() {
-    const rv = $('quickReverb'), rvo = $('quickReverbOut'), sp = $('quickSpeed'), spo = $('quickSpeedOut');
-    if (rv && document.activeElement !== rv) rv.value = String(Math.round(state.reverb * 100));
-    if (rvo) rvo.textContent = Math.round(state.reverb * 100) + '%';
-    if (sp && document.activeElement !== sp) sp.value = String(state.speed);
-    if (spo) spo.textContent = fmtSpeed(state.speed);
+    const rb = $('quickReverbBtn');
+    if (!rb) return;
+    const on = state.reverb > 0.001;
+    rb.classList.toggle('on', on);
+    rb.setAttribute('aria-pressed', String(on));
+    rb.title = on ? 'Реверб: ' + Math.round(state.reverb * 100) + '% — клик, чтобы выключить' : 'Реверб выключен — клик, чтобы включить 35%';
   }
-  function setQuickReverb(v) { state.reverb = clamp(Number(v) / 100, 0, 1); clearRemixPreset(); applyReverbGraph(false); renderEffects(); saveState(); }
-  if ($('quickReverb')) {
-    $('quickReverb').addEventListener('input', () => { setQuickReverb($('quickReverb').value); syncQuickControls(); });
-    $('quickReverb').addEventListener('dblclick', () => { $('quickReverb').value = '0'; setQuickReverb(0); syncQuickControls(); });
-  }
-  if ($('quickSpeed')) {
-    $('quickSpeed').addEventListener('input', () => { clearRemixPreset(); setSpeed($('quickSpeed').value); syncQuickControls(); });
-    $('quickSpeed').addEventListener('dblclick', () => { $('quickSpeed').value = '1'; clearRemixPreset(); setSpeed(1); syncQuickControls(); });
-  }
+  if ($('quickReverbBtn')) $('quickReverbBtn').addEventListener('click', () => {
+    const on = state.reverb > 0.001;
+    state.reverb = on ? 0 : 0.35;
+    clearRemixPreset(); applyReverbGraph(false); renderEffects(); saveState();
+  });
   if ($('quickModesEdit')) $('quickModesEdit').addEventListener('click', openQuickEditor);
   if ($('quickFxBtn')) $('quickFxBtn').addEventListener('click', openStudioFx);
   if ($('quickModesClose')) $('quickModesClose').addEventListener('click', closeQuickEditor);

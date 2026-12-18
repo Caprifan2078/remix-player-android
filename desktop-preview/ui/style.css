@@ -497,3 +497,21 @@ body{background:radial-gradient(1100px 680px at 15% -12%,#241e3b 0%,transparent 
 @media(max-width:1180px){.quick-ctl input{width:56px}.quick-ctl .qc-name{font-size:9.5px}}
 @media(max-width:800px){.quick-modes{height:auto;min-height:70px;flex-wrap:wrap;padding:6px 10px 5px;gap:5px 6px;align-content:center}.quick-controls{order:30;flex:1 0 100%;border-left:0;border-top:1px solid #2a2c3d;padding:4px 0 0;margin:0;gap:8px;justify-content:space-between}.quick-ctl{flex:1;min-width:0;gap:4px}.quick-ctl input{flex:1;min-width:0;width:auto}.qc-name{font-size:9.5px}.quick-ctl output{min-width:28px}.studio{bottom:calc(var(--player-h) + 70px);max-height:min(70dvh,calc(100dvh - var(--player-h) - 74px))}.rows{padding-bottom:76px}.detail{padding-bottom:80px}}
 @media(max-width:800px){.quick-controls{flex:0 0 100%;max-width:100%;min-width:0;width:100%}.quick-ctl{flex:1 1 0;min-width:0;overflow:hidden}.quick-ctl .qc-name{flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis}.quick-ctl input{flex:1 1 0;width:0;min-width:0}.quick-ctl output{flex:none}}
+
+/* --- Stage 15: Sound Bar back to one clean row: modes + quick reverb toggle (no sliders) --- */
+.quick-reverb{position:relative;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;background:#222333;border:1px solid #32344a;color:#c5c4d8;font-size:11px;font-weight:600;flex:none;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
+.quick-reverb::before{content:'';width:7px;height:7px;border-radius:50%;background:#4b4d62;flex:none;transition:background .15s,box-shadow .15s}
+.quick-reverb:hover{background:#2e3044;border-color:#454765;color:#fff}
+.quick-reverb.on{background:linear-gradient(180deg,#41336e,#30274f);border-color:#8a74cf;color:#f2edff;box-shadow:0 2px 10px rgba(90,66,160,.35)}
+.quick-reverb.on::before{background:#cdbfff;box-shadow:0 0 7px #cdbfff,0 0 2px #fff}
+.quick-controls{display:none!important}
+@media(max-width:800px){
+  .quick-modes{height:40px;min-height:40px;flex-wrap:nowrap;padding:0 10px;gap:5px;align-content:center}
+  .quick-active{max-width:108px;height:28px;padding:0 9px;font-size:11px}
+  .quick-reverb{height:27px;padding:0 8px;font-size:10.5px;gap:4px}
+  .quick-reverb .quick-ico{font-size:12px}
+  .quick-edit{width:26px;height:26px;min-height:26px}
+  .quick-fx{height:27px;padding:0 8px}
+  .studio{bottom:calc(var(--player-h) + 40px);max-height:min(72dvh,calc(100dvh - var(--player-h) - 44px))}
+  .rows{padding-bottom:48px}.detail{padding-bottom:52px}
+}
