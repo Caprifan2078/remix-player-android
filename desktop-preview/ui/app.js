@@ -132,7 +132,8 @@ function renderQueue(){
   const list=$('queueList'),now=$('queueNow'),cnt=$('queueCount');if(!list)return;
   const lc=$('libCount');if(lc)lc.textContent=(visible.length||0)+' из '+groups.size+' групп';
   const curRoot=playing>=0&&lib.tracks[playing]?lib.tracks[playing].Root:(root>=0?root:-1);
-  const ordered=visible.length?visible.slice():[...groups.keys()];
+  const noFilter=filter==='all'&&!($('search')&&$('search').value.trim());
+  const ordered=visible.length?visible.slice():(noFilter?[...groups.keys()]:[]);
   const pos=playing>=0?ordered.indexOf(curRoot):-1;
   const upcoming=pos>=0?ordered.slice(pos+1):ordered;
   const nowTrack=playing>=0?lib.tracks[playing]:(selected>=0?lib.tracks[selected]:null);
@@ -152,7 +153,7 @@ function restoreSession(){
   const i=s.track,t=lib.tracks[i];root=t.Root;selected=i;playing=i;audio.src='api/audio/'+i;
   $('playingTitle').textContent=t.Title||'Без названия';$('playingArtist').textContent=artist(t)+(i===root?' · Оригинал':' · Ремикс');
   document.querySelectorAll('.track').forEach(b=>b.classList.toggle('active',Number(b.dataset.root)===root));renderDetail();markPlaying();
-  const pos=Number(s.pos)||0;const apply=()=>{if(Number.isFinite(audio.duration)&&audio.duration>0){try{audio.currentTime=Math.min(pos,Math.max(0,audio.duration-0.5))}catch{}}syncTime();updateKaraoke(true)};
+  const pos=Number(s.pos)||0;const apply=()=>{if(selected!==i)return;if(Number.isFinite(audio.duration)&&audio.duration>0){try{audio.currentTime=Math.min(pos,Math.max(0,audio.duration-0.5))}catch{}}syncTime();updateKaraoke(true)};
   if(audio.readyState>=1)apply();else audio.addEventListener('loadedmetadata',apply,{once:true});
   if(pos>3)toast('Продолжите с места остановки: '+(t.Title||'')+' · '+clock(pos));
 }

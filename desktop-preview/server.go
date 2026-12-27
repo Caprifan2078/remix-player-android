@@ -135,6 +135,9 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			source = ov.Source
 			if len(ov.Translation) > 0 {
 				translation = ov.Translation
+			} else if strings.TrimSpace(lyric) != strings.TrimSpace(t.Lyrics) {
+				// The saved text differs from the original: a translation of the old text is stale.
+				translation = nil
 			}
 		} else if strings.TrimSpace(lyric) == "" && t.Root != i {
 			lyric = s.Tracks[t.Root].Lyrics

@@ -230,10 +230,18 @@ func addCatalogFile(storeDir, srcPath, ext, title, artist string) (idx int, hash
 		return 0, "", false, e
 	}
 	dest := filepath.Join(storeDir, "audio", hash+"."+ext)
-	if _, e = os.Stat(dest); os.IsNotExist(e) {
+	if _, statErr := os.Stat(dest); statErr == nil {
+		if verr := verifyBlob(context.Background(), dest, hash); verr != nil {
+			if e = copyFileAtomic(srcPath, dest); e != nil {
+				return 0, "", false, e
+			}
+		}
+	} else if os.IsNotExist(statErr) {
 		if e = copyFileAtomic(srcPath, dest); e != nil {
 			return 0, "", false, e
 		}
+	} else {
+		return 0, "", false, statErr
 	}
 	j := len(s.Tracks)
 	s.Tracks = append(s.Tracks, Track{Title: title, Artist: artist, Root: j, Hash: hash, Ext: ext})

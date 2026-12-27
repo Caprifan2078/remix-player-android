@@ -181,7 +181,13 @@ func (a *app) trackLyrics(w http.ResponseWriter, r *http.Request, raw string) {
 	if lyric == "" {
 		delete(m, key)
 	} else {
-		m[key] = lyricOverride{Lyrics: lyric, Source: src}
+		prev := m[key]
+		ov := lyricOverride{Lyrics: lyric, Source: src}
+		if strings.TrimSpace(prev.Lyrics) == lyric {
+			// Saving the same text again (e.g. a source change) must not discard its translation.
+			ov.Translation = prev.Translation
+		}
+		m[key] = ov
 	}
 	if e = saveLyricsOverrides(a.dir, m); e != nil {
 		apiError(w, 500, e)
@@ -454,6 +460,12 @@ func (a *app) translateTrack(w http.ResponseWriter, r *http.Request, raw string)
 			if ov.Source == "" {
 				ov.Source = "manual"
 			}
+		} else if strings.TrimSpace(ov.Lyrics) != strings.TrimSpace(lyric) {
+			// Lyrics were edited while the translation request was running: do not attach
+			// a translation of the old text to the new one.
+			lyricsMu.Unlock()
+			apiError(w, 409, fail("текст песни изменился во время перевода — запустите перевод заново"))
+			return
 		}
 		ov.Translation = translated
 		m[key] = ov

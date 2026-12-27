@@ -417,7 +417,13 @@ func (a *app) transcribe(w http.ResponseWriter, r *http.Request, raw string) {
 	lyricsMu.Lock()
 	m, e := loadLyricsOverrides(a.dir)
 	if e == nil {
-		m[strconv.Itoa(i)] = lyricOverride{Lyrics: lrc, Source: "whisper"}
+		key := strconv.Itoa(i)
+		prev := m[key]
+		ov := lyricOverride{Lyrics: lrc, Source: "whisper"}
+		if strings.TrimSpace(prev.Lyrics) == strings.TrimSpace(lrc) {
+			ov.Translation = prev.Translation
+		}
+		m[key] = ov
 		e = saveLyricsOverrides(a.dir, m)
 	}
 	lyricsMu.Unlock()

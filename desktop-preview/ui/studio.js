@@ -564,6 +564,7 @@
         if (at >= 0) quickModes.splice(at + 1, 0, 'slowedreverb'); else quickModes.push('slowedreverb');
       }
       localStorage.setItem(QUICK_VER_KEY, QUICK_VERSION);
+      saveQuickModes();
     }
   } catch (e) { /* ignore */ }
   quickModes.sort((a, b) => quickOrder(a) - quickOrder(b));
@@ -686,6 +687,8 @@
   function startCrossfadeTail() {
     try {
       if (!actx || !audio.src) return;
+      // With stems active the main mix is muted via mainGate; a full-track tail would leak over the stems.
+      if (stemActive) return;
       const tail = new Audio();
       tail.src = audio.src;
       tail.preload = 'auto';

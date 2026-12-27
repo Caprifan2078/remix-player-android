@@ -113,6 +113,80 @@ func TestLyricsHTTPOverride(t *testing.T) {
 	}
 }
 
+func TestLyricsOverrideDropsStaleTranslation(t *testing.T) {
+	dir := t.TempDir()
+	s := emptyState()
+	s.Generation = 1
+	s.Tracks = []Track{{Title: "Ночь", Artist: "Андрей Губин", Root: 0, Hash: strings.Repeat("a", 64), Ext: "mp3"}}
+	s.Translations[0] = []string{"Hello"}
+	if e := writeState(dir, s); e != nil {
+		t.Fatal(e)
+	}
+	a := newApp(dir, "tok", "")
+	ts := httptest.NewServer(a)
+	defer ts.Close()
+	a.host = strings.TrimPrefix(ts.URL, "http://")
+	base := ts.URL + "/tok/"
+	do := func(method, path, body string) *http.Response {
+		req, e := http.NewRequest(method, base+path, bytes.NewBufferString(body))
+		if e != nil {
+			t.Fatal(e)
+		}
+		req.Header.Set("X-Remix-Request", "1")
+		req.Header.Set("Content-Type", "application/json")
+		resp, e := http.DefaultClient.Do(req)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return resp
+	}
+	readTrack := func() (string, []string) {
+		resp := do("GET", "api/track/0", "")
+		defer resp.Body.Close()
+		var got struct {
+			Lyrics      string   `json:"lyrics"`
+			Translation []string `json:"translation"`
+		}
+		if e := json.NewDecoder(resp.Body).Decode(&got); e != nil {
+			t.Fatal(e)
+		}
+		return got.Lyrics, got.Translation
+	}
+	// A new text must not inherit the translation of the old base text.
+	resp := do("POST", "api/track/0/lyrics", `{"lyrics":"[00:01.00] Новый текст","source":"manual"}`)
+	if resp.StatusCode != 200 {
+		t.Fatalf("save status %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	lyric, tr := readTrack()
+	if lyric != "[00:01.00] Новый текст" || len(tr) != 0 {
+		t.Fatalf("stale translation served: %q %v", lyric, tr)
+	}
+	// Re-saving identical text keeps its translation.
+	if e := saveLyricsOverrides(dir, map[string]lyricOverride{"0": {Lyrics: lyric, Source: "manual", Translation: []string{"New text"}}}); e != nil {
+		t.Fatal(e)
+	}
+	resp = do("POST", "api/track/0/lyrics", `{"lyrics":"[00:01.00] Новый текст","source":"whisper"}`)
+	if resp.StatusCode != 200 {
+		t.Fatalf("re-save status %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	_, tr = readTrack()
+	if len(tr) != 1 || tr[0] != "New text" {
+		t.Fatalf("translation lost on identical text: %v", tr)
+	}
+	// Editing the text invalidates the stored translation.
+	resp = do("POST", "api/track/0/lyrics", `{"lyrics":"[00:01.00] Другой текст","source":"manual"}`)
+	if resp.StatusCode != 200 {
+		t.Fatalf("edit status %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	_, tr = readTrack()
+	if len(tr) != 0 {
+		t.Fatalf("translation survived a text edit: %v", tr)
+	}
+}
+
 func TestLyricLinesForTranslation(t *testing.T) {
 	raw := "[ar:Test]\n[00:23.19] <00:23.19>Нет, <00:23.80>я\n[01:05.50] строка два\n\n[00:01.00] <00:01.00>Hello"
 	got := lyricLinesForTranslation(raw)

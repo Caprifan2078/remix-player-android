@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -77,7 +78,12 @@ func (a *app) exportConvert(w http.ResponseWriter, r *http.Request) {
 	n, e := io.Copy(in, body)
 	if e != nil {
 		in.Close()
-		apiError(w, 400, e)
+		var tooLarge *http.MaxBytesError
+		if errors.As(e, &tooLarge) {
+			apiError(w, 413, fail("аудио больше 400 МБ"))
+		} else {
+			apiError(w, 400, e)
+		}
 		return
 	}
 	if e = in.Close(); e != nil {
@@ -111,8 +117,14 @@ func (a *app) exportConvert(w http.ResponseWriter, r *http.Request) {
 		apiError(w, 500, fmt.Errorf("ffmpeg: %v (%s)", runErr, msg))
 		return
 	}
-	data, e := os.ReadFile(outPath)
-	if e != nil || len(data) == 0 {
+	f, e := os.Open(outPath)
+	if e != nil {
+		apiError(w, 500, fail("ffmpeg не создал файл"))
+		return
+	}
+	defer f.Close()
+	st, e := f.Stat()
+	if e != nil || st.Size() == 0 {
 		apiError(w, 500, fail("ffmpeg не создал файл"))
 		return
 	}
@@ -122,7 +134,7 @@ func (a *app) exportConvert(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", typ)
 	w.Header().Set("Content-Disposition", `attachment; filename="remix.`+ext+`"`)
-	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", st.Size()))
 	w.WriteHeader(200)
-	_, _ = w.Write(data)
+	_, _ = io.Copy(w, f)
 }
