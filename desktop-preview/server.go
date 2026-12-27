@@ -77,7 +77,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	a.last.Store(time.Now().Unix())
 	switch {
-	case (p == "" || p == "style.css" || p == "app.js" || p == "cover.svg") && r.Method == "GET":
+	case (p == "" || p == "style.css" || p == "app.js" || p == "studio.js" || p == "cover.svg") && r.Method == "GET":
 		if p == "" {
 			p = "index.html"
 		}
@@ -86,7 +86,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		typ := map[string]string{"index.html": "text/html; charset=utf-8", "style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "cover.svg": "image/svg+xml"}[p]
+		typ := map[string]string{"index.html": "text/html; charset=utf-8", "style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "studio.js": "text/javascript; charset=utf-8", "cover.svg": "image/svg+xml"}[p]
 		w.Header().Set("Content-Type", typ)
 		w.Write(b)
 	case p == "api/library" && r.Method == "GET":
@@ -95,16 +95,25 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			apiError(w, 500, e)
 			return
 		}
+		meta, me := loadUserMeta(a.dir)
 		type row struct {
 			Title, Artist string
 			Favorite      bool
 			Root          int
 		}
 		ts := make([]row, 0, len(s.Tracks))
-		for _, t := range s.Tracks {
-			ts = append(ts, row{t.Title, t.Artist, t.Favorite, t.Root})
+		for i, t := range s.Tracks {
+			fav := t.Favorite
+			if v, ok := meta.Favorites[strconv.Itoa(i)]; ok {
+				fav = v
+			}
+			ts = append(ts, row{t.Title, t.Artist, fav, t.Root})
 		}
-		jsonReply(w, 200, map[string]any{"tracks": ts, "playlists": s.Playlists, "preferred": s.Preferred})
+		playlists := s.Playlists
+		if me == nil {
+			playlists = mergedPlaylists(s.Playlists, meta)
+		}
+		jsonReply(w, 200, map[string]any{"tracks": ts, "playlists": playlists, "preferred": s.Preferred})
 	case strings.HasPrefix(p, "api/track/") && r.Method == "GET":
 		s, e := Load(a.dir)
 		if e != nil {
@@ -119,11 +128,22 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		t := s.Tracks[i]
 		lyric := t.Lyrics
 		fallback := false
-		if strings.TrimSpace(lyric) == "" && t.Root != i {
+		source := ""
+		translation := s.Translations[i]
+		if ov, ok := lyricOverrideFor(a.dir, i); ok {
+			lyric = ov.Lyrics
+			source = ov.Source
+			if len(ov.Translation) > 0 {
+				translation = ov.Translation
+			} else if strings.TrimSpace(lyric) != strings.TrimSpace(t.Lyrics) {
+				// The saved text differs from the original: a translation of the old text is stale.
+				translation = nil
+			}
+		} else if strings.TrimSpace(lyric) == "" && t.Root != i {
 			lyric = s.Tracks[t.Root].Lyrics
 			fallback = lyric != ""
 		}
-		jsonReply(w, 200, map[string]any{"lyrics": lyric, "translation": s.Translations[i], "fallback": fallback})
+		jsonReply(w, 200, map[string]any{"lyrics": lyric, "translation": translation, "fallback": fallback, "source": source})
 	case strings.HasPrefix(p, "api/audio/") && (r.Method == "GET" || r.Method == "HEAD"):
 		s, e := Load(a.dir)
 		if e != nil {
@@ -156,6 +176,30 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", typ)
 		http.ServeContent(w, r, "track."+t.Ext, st.ModTime(), f)
+	case strings.HasPrefix(p, "api/track/") && strings.HasSuffix(p, "/favorite") && r.Method == "POST":
+		a.setFavorite(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "api/track/"), "/favorite"))
+	case p == "api/playlists" && r.Method == "POST":
+		a.playlists(w, r)
+	case strings.HasPrefix(p, "api/track/") && strings.HasSuffix(p, "/translate") && r.Method == "POST":
+		a.translateTrack(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "api/track/"), "/translate"))
+	case strings.HasPrefix(p, "api/track/") && strings.HasSuffix(p, "/lyrics") && (r.Method == "POST" || r.Method == "DELETE"):
+		a.trackLyrics(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "api/track/"), "/lyrics"))
+	case p == "api/lyrics/search" && r.Method == "POST":
+		a.lyricSearch(w, r)
+	case p == "api/catalog/search" && r.Method == "POST":
+		a.catalogSearch(w, r)
+	case p == "api/catalog/add" && r.Method == "POST":
+		a.catalogAdd(w, r)
+	case p == "api/whisper/status" && r.Method == "GET":
+		a.whisperStatus(w, r)
+	case p == "api/export/status" && r.Method == "GET":
+		a.exportStatus(w, r)
+	case p == "api/export/convert" && r.Method == "POST":
+		a.exportConvert(w, r)
+	case strings.HasPrefix(p, "api/stems/") && (r.Method == "GET" || r.Method == "POST"):
+		a.stemsRoute(w, r, strings.TrimPrefix(p, "api/stems/"))
+	case strings.HasPrefix(p, "api/transcribe/") && r.Method == "POST":
+		a.transcribe(w, r, strings.TrimPrefix(p, "api/transcribe/"))
 	case p == "api/status" && r.Method == "GET":
 		a.mu.Lock()
 		v := map[string]any{"busy": a.busy, "stage": a.stage, "n": a.n, "total": a.total}

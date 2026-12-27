@@ -1,6 +1,7 @@
 const fs=require('node:fs');
 const vm=require('node:vm');
-const source=fs.readFileSync('ui/app.js','utf8');
+const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'..','ui','app.js'),'utf8');
 const match=source.match(/setInterval\(\(\)=>\{if\(importing\)poll\(\)\},1000\);setInterval\(\(\)=>\{if\(!importing\)poll\(\)\},60000\)/);
 if(!match)throw Error('poll schedule missing');
 let calls=0, timers=[];
